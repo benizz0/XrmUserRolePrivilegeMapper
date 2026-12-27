@@ -31,6 +31,8 @@ La même interface tourne dans XrmToolBox et dans Dynamics (ressource web), en l
   l'enquête s'affichent sous les entités, avec la même recherche d'origine.
 - **Enquêtes** : un onglet par famille (entités, utilisateurs, équipes, divisions, rôles). Chacun inclut ou exclut les
   éléments choisis.
+- **Choix par une vue** : dans les onglets des utilisateurs et des équipes, une vue Dynamics, système ou personnelle, réduit la
+  liste. « Choisir les N trouvés » prend tout son résultat.
 - **Entités groupées** au choix : par catégorie, comme dans l'éditeur de rôles de Dynamics, ou par zone et groupe du
   sitemap quand l'enquête vient d'une app ou d'un sitemap.
 - **Entités liées côte à côte** : un devis et ses lignes, une opportunité et sa clôture. L'onglet « Liens entre entités »
@@ -183,4 +185,7 @@ Règles d'architecture, modèle de sécurité et pièges connus : [AGENTS.md](AG
 - « Noms en » ne change que les tables et les titres du sitemap, et revient à la langue de la personne à chaque ouverture.
   Les noms de vues, de formulaires et d'apps restent dans la langue où Dataverse les donne ; rôles, équipes et divisions
   n'ont qu'un nom.
+- Vues : elles servent seulement à choisir. L'enquête garde les personnes et les équipes choisies, pas la vue : elle ne suit
+  pas ses changements. Une vue comme « mes équipes » dépend de la personne connectée. Une vue limitée à ses premières lignes
+  (`top`) rend ici tout ce que ses filtres acceptent.
 - Si WebView2 ne démarre pas dans XrmToolBox, le message n'existe qu'en français et en anglais.
