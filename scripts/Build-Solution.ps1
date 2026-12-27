@@ -7,9 +7,10 @@
 param([switch]$SkipWebBuild)
 
 $ErrorActionPreference = 'Stop'
-$web = Join-Path $PSScriptRoot '..\web'
-$source = Join-Path $PSScriptRoot 'src'
-$output = Join-Path $PSScriptRoot 'bin'
+$root = Split-Path $PSScriptRoot
+$web = Join-Path $root 'web'
+$source = Join-Path $root 'solution\src'
+$output = Join-Path $root 'solution\bin'
 $bundle = Join-Path $web 'dist\index.html'
 
 if (-not $SkipWebBuild) {

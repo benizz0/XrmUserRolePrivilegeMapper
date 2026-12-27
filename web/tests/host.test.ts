@@ -1,0 +1,40 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { detectHost } from '../src/gateway/detectHost';
+
+const xrm = { getClientUrl: () => 'https://demo.example/org', getVersion: () => '9.2.0.0' };
+
+afterEach(() => vi.unstubAllGlobals());
+
+it('ressource web ouverte seule : contexte donné par ClientGlobalContext', async () => {
+  vi.stubGlobal('GetGlobalContext', () => xrm);
+  const host = await detectHost();
+  expect(host.kind).toBe('solution');
+  expect(host.surveys.location).toBe('Stockage de ce navigateur');
+  expect(host.gateway.connect).toBeUndefined();
+});
+
+it("ressource web dans une app : contexte pris sur la fenêtre d'accueil", async () => {
+  vi.stubGlobal('parent', { Xrm: { Utility: { getGlobalContext: () => xrm } } });
+  expect((await detectHost()).kind).toBe('solution');
+});
+
+it("fenêtre d'accueil d'une autre origine : pas d'erreur, on cherche plus loin", async () => {
+  const foreign = {
+    get Xrm() {
+      throw new DOMException('refusé', 'SecurityError');
+    },
+  };
+  vi.stubGlobal('parent', foreign);
+  vi.stubGlobal('opener', { Xrm: { Utility: { getGlobalContext: () => xrm } } });
+  expect((await detectHost()).kind).toBe('solution');
+});
+
+it("une WebView2 qui n'est pas la nôtre n'est pas prise pour XrmToolBox", async () => {
+  vi.stubGlobal('chrome', { webview: { postMessage: vi.fn(), addEventListener: vi.fn() } });
+  vi.stubGlobal('GetGlobalContext', () => xrm);
+  expect((await detectHost()).kind).toBe('solution');
+});
+
+it('hors de Dynamics, le développement ouvre la démonstration', async () => {
+  expect((await detectHost()).kind).toBe('demo');
+});

@@ -1,10 +1,25 @@
 # User Role Privilege Mapper
 
+[![CI](https://github.com/benizz0/XrmUserRolePrivilegeMapper/actions/workflows/ci.yml/badge.svg)](https://github.com/benizz0/XrmUserRolePrivilegeMapper/actions/workflows/ci.yml)
+
 Montre en graphe qui accède à quelles entités Dataverse / Dynamics 365, et pourquoi.
 La même interface tourne dans XrmToolBox et dans Dynamics (ressource web), en ligne comme on-premises.
 
-> **État** : première version. Requêtes et calcul des accès vérifiés sur un environnement Dataverse de test.
-> Restent à vérifier en conditions réelles : le plugin dans XrmToolBox, l'import de la solution, la sécurité hiérarchique.
+![Graphe d'une enquête : utilisateurs, équipes, rôles, entités et privilèges divers, reliés par des traits d'autant plus épais que la portée est large](docs/graphe.png)
+
+*Environnement fictif : toutes les personnes et équipes de cette image sont inventées.*
+
+> **État** : première version. Requêtes et calcul des accès comparés à un environnement Dataverse de test : rôles,
+> équipes, divisions et hiérarchie par manager concordent.
+> Restent à vérifier en conditions réelles : le plugin dans XrmToolBox, l'import de la solution, la hiérarchie par poste.
+
+- [Fonctions](#fonctions)
+- [Installer](#installer)
+- [Première enquête](#première-enquête)
+- [Lire le graphe](#lire-le-graphe)
+- [Où vont les données](#où-vont-les-données)
+- [Développer](#développer)
+- [Limites](#limites)
 
 ## Fonctions
 
@@ -20,52 +35,48 @@ La même interface tourne dans XrmToolBox et dans Dynamics (ressource web), en l
 - **Export du graphe** : image PNG, PlantUML, Mermaid, Graphviz DOT ou GraphML. L'export suit les filtres et le
   regroupement affichés.
 
-## Prérequis
+## Installer
 
 | Pour | Il faut |
 |---|---|
-| Utiliser le plugin | XrmToolBox 1.2026.9.78 ou plus récent, runtime Microsoft Edge WebView2 |
-| Utiliser la ressource web | Dynamics 365 / Dataverse 9.0 ou plus récent |
-| Compiler l'interface | Node.js 20.19+ ou 22.12+ |
-| Compiler le plugin | Visual Studio ou SDK .NET, avec prise en charge des fichiers `.slnx` |
+| Le plugin | XrmToolBox 1.2026.9.78 ou plus récent, runtime Microsoft Edge WebView2 |
+| La ressource web | Dynamics 365 / Dataverse 9.0 ou plus récent |
 
-## Compiler
+Il n'y a pas encore de version publiée. Les fichiers se compilent (voir [Développer](#développer)) ou se prennent dans
+une exécution de la [CI](https://github.com/benizz0/XrmUserRolePrivilegeMapper/actions/workflows/ci.yml), artefact
+`plugin-et-solution`, gardé 14 jours.
 
-Plugin (l'interface est compilée puis embarquée dans la DLL) :
-
-```powershell
-dotnet build UserRolePrivilegeMapper.slnx -c Release
-```
-
-Solution Dynamics, zips non managé et managé dans `solution\bin` :
-
-```powershell
-powershell -ExecutionPolicy Bypass -File solution\Build-Solution.ps1
-```
-
-Interface seule, sur un environnement fictif :
-
-```powershell
-npm --prefix web ci
-npm --prefix web run dev
-```
-
-Tests :
-
-```powershell
-npm --prefix web test
-```
-
-## Installer
-
-**XrmToolBox** : copier `UserRolePrivilegeMapper\bin\Release\UserRolePrivilegeMapper.dll` dans
-`%AppData%\MscrmTools\XrmToolBox\Plugins`, puis redémarrer XrmToolBox.
+**XrmToolBox** : le fermer, copier `UserRolePrivilegeMapper.dll` dans `%AppData%\MscrmTools\XrmToolBox\Plugins`, puis le
+rouvrir.
 
 **Dynamics** : importer un des zips, puis ouvrir
 `<organisation>/WebResources/urpm_/accessmapper/index.html`, ou ajouter cette ressource web au sitemap d'une app.
 
 L'outil lit avec les droits de la personne connectée. Pour un résultat complet, il faut pouvoir lire utilisateurs,
 équipes, divisions, rôles et personnalisations dans toute l'organisation.
+
+## Première enquête
+
+1. **Depuis une app** : choisir l'app. L'outil propose ses entités et celles atteintes par ses sous-grilles, ses vues et
+   ses dépendances. Décocher ce qui n'intéresse pas, puis « Ajouter à l'enquête ».
+2. Affiner dans les onglets : quelques entités, une équipe ou une division. Une liste vide veut dire « tout », sauf pour
+   les privilèges divers, où elle veut dire « aucun ».
+3. **Afficher le graphe**, puis cliquer une personne, un rôle, une entité ou un privilège pour ouvrir sa fiche.
+4. Dans la fiche, choisir une case du tableau : seuls restent les chemins qui donnent cet accès.
+5. **Enregistrer** pour retrouver l'enquête, ou « Exporter en JSON » pour la rejouer ailleurs. Dans un autre
+   environnement, les éléments sont retrouvés par leur nom, et ceux qui manquent sont signalés.
+
+Un graphe se lit bien jusqu'à une dizaine d'entités. Pour une question précise (« qui peut supprimer un compte ? »), une
+seule suffit.
+
+## Lire le graphe
+
+- **Trait épais et foncé** : portée large. Du plus fin au plus épais : utilisateur, division, division et enfants,
+  organisation.
+- **Double bordure** : plusieurs personnes aux accès identiques. « Regrouper les accès identiques » les sépare.
+- **Pointillés** : sécurité hiérarchique, du manager vers les personnes dont il voit les enregistrements.
+- **Chemin masqué** : un filtre change l'affichage, jamais le calcul. Si un rôle écarté donne aussi l'accès, la fiche le
+  signale.
 
 ## Où vont les données
 
@@ -76,17 +87,58 @@ L'outil ne fait que lire Dataverse et n'envoie rien ailleurs. Une enquête est u
 - export et import possibles dans les deux cas.
 
 **Une enquête contient des noms, des logins et l'URL de l'environnement ; un graphe exporté contient des noms et les
-droits de chacun.** Ne pas les publier ni les ajouter à ce dépôt.
+droits de chacun.** Ne pas les publier, ni les joindre à un ticket, ni les ajouter à ce dépôt.
 
-## Organisation du dépôt
+## Développer
+
+Il faut Node.js 20.19+ ou 22.12+, et Visual Studio ou le SDK .NET avec prise en charge des fichiers `.slnx`. Le plugin et
+ses tests se compilent sous Windows ; l'interface, partout.
+
+L'interface se travaille seule, sur un environnement fictif, sans Dynamics ni XrmToolBox :
+
+```powershell
+npm --prefix web ci
+npm --prefix web run dev
+```
+
+### Scripts
+
+| Script | Rôle |
+|---|---|
+| `scripts\Invoke-Checks.ps1` | Tous les contrôles de la CI, en local. À lancer avant une pull request. |
+| `scripts\Build-Solution.ps1` | Solutions Dynamics, non managée et managée, dans `solution\bin`. |
+| `scripts\Install-Plugin.ps1` | Compile le plugin et le copie dans XrmToolBox, qui doit être fermé. |
+| `scripts\Set-Version.ps1 1.2.0` | Change la version du plugin, de la solution et de l'interface. |
+| `scripts\Test-Confidentiality.ps1` | Cherche secrets, adresses et URL d'environnement dans le dépôt. |
+
+Si Windows refuse de les lancer : `powershell -ExecutionPolicy Bypass -File scripts\Invoke-Checks.ps1`.
+
+Pour compiler le plugin seul, interface comprise : `dotnet build UserRolePrivilegeMapper.slnx -c Release`.
+
+### Tests
+
+| Dossier | Couvre | Commande |
+|---|---|---|
+| `web/tests/` | Règles de sécurité, enquêtes, graphe, exports, accès aux données, parcours dans l'interface | `npm --prefix web test` |
+| `UserRolePrivilegeMapper.Tests/` | Relais vers `IOrganizationService`, fichiers d'enquête, métadonnées lues par XrmToolBox | `dotnet test UserRolePrivilegeMapper.Tests` |
+
+Aucun test ne contacte un environnement réel. Le dessin du graphe et la fenêtre WebView2 ne sont pas couverts : les
+regarder à l'écran.
+
+La [CI](.github/workflows/ci.yml) lance ces contrôles à chaque pull request et à chaque arrivée sur `main`, puis garde le
+plugin et les solutions compilés.
+
+### Organisation du dépôt
 
 | Dossier | Rôle |
 |---|---|
 | `web/` | Interface et calcul des accès (TypeScript), compilés en un seul fichier HTML. |
 | `UserRolePrivilegeMapper/` | Plugin XrmToolBox : affiche l'interface dans WebView2 et relaie vers `IOrganizationService`. |
-| `solution/` | Sources et script de la solution Dynamics. |
+| `UserRolePrivilegeMapper.Tests/` | Tests du plugin. |
+| `solution/` | Sources de la solution Dynamics. |
+| `scripts/` | Compilation, installation, version et contrôles. |
 
-Règles d'architecture et pièges connus : [AGENTS.md](AGENTS.md).
+Règles d'architecture, modèle de sécurité et pièges connus : [AGENTS.md](AGENTS.md).
 
 ## Limites
 
