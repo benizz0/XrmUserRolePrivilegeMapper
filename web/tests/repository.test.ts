@@ -54,6 +54,15 @@ describe('paquets de la solution', () => {
     }
   });
 
+  // Seul accès à l'outil depuis l'ancien client web, 8.2 compris : la liste des solutions n'a pas d'emplacement de bouton connu.
+  it.each(['8.2', '9.1', '9.2'])("%s : la page de configuration de la solution ouvre l'outil", (target) => {
+    const files = buildManifests(config, target, true);
+    const page = only(files['solution.xml'], /<ConfigurationPage>([^<]+)</);
+    expect(files['customizations.xml']).toContain(`<Name>${page}</Name>`);
+    // Le schéma d'import impose l'ordre : entre Managed et Publisher.
+    expect(files['solution.xml']).toMatch(/<\/Managed>\s*<ConfigurationPage>[^<]+<\/ConfigurationPage>\s*<Publisher>/);
+  });
+
   it("8.2 : rien de ce que son schéma d'import refuse", () => {
     const files = buildManifests(config, '8.2', false);
     expect(files['solution.xml']).not.toContain('behavior=');
@@ -73,6 +82,8 @@ describe('paquets de la solution', () => {
     expect(() => buildManifests(online, '9.1', false)).toThrow('OnPremise');
     const hyphen = { ...config, webResources: [{ ...config.webResources[0]!, name: 'urpm_/access-mapper/index.html' }] };
     expect(() => buildManifests(hyphen, '9.2', false)).toThrow('8.2');
+    const missingPage = { ...config, page: 'urpm_/accessmapper/absent.html' };
+    expect(() => buildManifests(missingPage, '9.2', false)).toThrow('absent.html');
     expect(() => buildManifests(config, '7.0', false)).toThrow('inconnue');
   });
 

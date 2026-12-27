@@ -32,6 +32,7 @@ function fillTemplate(name, tokens) {
 const WEB_RESOURCE_NAME = /^\w[\w.]*(\/[\w.]+)*$/;
 const GUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const GENERATED_BY = ['OnPremise', 'CrmLive'];
+const HTML = 1;
 
 function checkConfig(config) {
   assert(/^\d+(\.\d+){3}$/.test(config.version), `Version à quatre nombres attendue : ${config.version}`);
@@ -48,6 +49,10 @@ function checkConfig(config) {
     assert(WEB_RESOURCE_NAME.test(name), `Ressource web ${name} : nom refusé par Dynamics 8.2.`);
     assert(name.startsWith(`${config.customizationPrefix}_`), `Ressource web ${name} : préfixe de l'éditeur absent.`);
   }
+  assert(
+    config.webResources.some(({ name, type }) => name === config.page && type === HTML),
+    `Page ${config.page} : ressource web HTML absente de la solution.`,
+  );
 }
 
 /** Forme donnée par un export de Dynamics : le nom sans séparateur, suivi de l'identifiant. */
@@ -89,6 +94,7 @@ export function buildManifests(config, targetKey, managed) {
       GENERATED_BY: target.generatedBy,
       VERSION: config.version,
       MANAGED: managed ? '1' : '0',
+      CONFIGURATION_PAGE: escapeXml(config.page),
       ROOT_COMPONENTS: config.webResources
         .map(({ name }) => `      <RootComponent type="61" schemaName="${escapeXml(name)}"${behavior} />`)
         .join('\n'),

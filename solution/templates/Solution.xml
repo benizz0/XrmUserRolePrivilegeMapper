@@ -12,6 +12,7 @@
     </Descriptions>
     <Version>{{VERSION}}</Version>
     <Managed>{{MANAGED}}</Managed>
+    <ConfigurationPage>{{CONFIGURATION_PAGE}}</ConfigurationPage>
     <Publisher>
       <UniqueName>userroleprivilegemapper</UniqueName>
       <LocalizedNames>
