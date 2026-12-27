@@ -98,6 +98,14 @@ export default {
     others: 'Others',
   } satisfies Record<Category, string>,
 
+  /** Solution et application Dynamics, écrites par `scripts/build.mjs`. L'interface n'affiche pas ces textes. */
+  solution: {
+    name: 'User Role Privilege Mapper',
+    description: 'Shows who can access which tables, and why.',
+    /** Groupe du menu de l'application. L'entrée qu'il contient porte le titre de l'outil, `app.title`. */
+    group: 'Security',
+  },
+
   app: {
     title: 'Access map',
     survey: 'Survey',

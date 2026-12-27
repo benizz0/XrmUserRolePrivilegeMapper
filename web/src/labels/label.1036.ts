@@ -87,6 +87,12 @@ export default {
     others: 'Autres',
   },
 
+  solution: {
+    name: 'Cartographie des accès',
+    description: 'Montre en graphe qui accède à quelles entités, et pourquoi.',
+    group: 'Sécurité',
+  },
+
   app: {
     title: 'Cartographie des accès',
     survey: 'Enquête',
