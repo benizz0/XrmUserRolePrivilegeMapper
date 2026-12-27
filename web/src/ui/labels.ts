@@ -1,6 +1,6 @@
 import type { Scope } from '../core/access';
 import type { GraphEdge, NodeKind } from '../core/graph';
-import { Depth, type Directory, type Verb } from '../core/model';
+import { Depth, type Action, type Directory, type Verb } from '../core/model';
 import { labels, setLanguage } from '../labels';
 
 /** Change la langue des textes à venir, et celle annoncée aux lecteurs d'écran. Ne redessine rien. */
@@ -45,19 +45,29 @@ export const MARKS = {
 } as const;
 export type Mark = keyof typeof MARKS;
 
-/** Profondeur à montrer pour une arête. Le choix d'une action ne concerne que les tables. */
-export function edgeDepth(edge: GraphEdge, verb: Verb | null): Depth {
-  if (verb && !edge.verbs.Hold) return edge.verbs[verb] ?? Depth.None;
-  return Object.values(edge.verbs).reduce<Depth>((best, d) => (d > best ? d : best), Depth.None);
+/** Droits à montrer pour une arête. `verbs` vide : toutes les actions. Ce choix ne concerne que les tables. */
+const shownRights = (edge: GraphEdge, verbs: readonly Verb[]): [Action, Depth][] =>
+  (Object.entries(edge.verbs) as [Action, Depth][]).filter(([a]) => a === 'Hold' || verbs.length === 0 || verbs.includes(a));
+
+/** La plus large des portées à montrer. `None` : l'arête ne donne aucune des actions choisies. */
+export function edgeDepth(edge: GraphEdge, verbs: readonly Verb[]): Depth {
+  return shownRights(edge, verbs).reduce<Depth>((best, [, d]) => (d > best ? d : best), Depth.None);
+}
+
+/** Une ligne par action : le trait ne montre que la portée la plus large. */
+export function edgeTooltip(edge: GraphEdge, verbs: readonly Verb[]): string {
+  return shownRights(edge, verbs)
+    .map(([action, depth]) => labels.common.pair(labels.actions[action], labels.depths[depth]))
+    .join('\n');
 }
 
 /** Une ligne par arête exportée : « Lire, Ajouter (Division) · Créer (Utilisateur) ». */
-export function edgeText(edge: GraphEdge, verb: Verb | null): string {
+export function edgeText(edge: GraphEdge, verbs: readonly Verb[]): string {
   if (edge.verbs.Hold) return labels.depths[edge.verbs.Hold];
-  const actions = (Object.entries(edge.verbs) as [Verb, Depth][]).filter(([v]) => !verb || v === verb);
+  const rights = shownRights(edge, verbs);
   return [...DEPTHS]
     .reverse()
-    .map((depth) => [depth, actions.filter(([, d]) => d === depth).map(([v]) => labels.actions[v])] as const)
+    .map((depth) => [depth, rights.filter(([, d]) => d === depth).map(([a]) => labels.actions[a])] as const)
     .filter(([, names]) => names.length > 0)
     .map(([depth, names]) => `${names.join(', ')} (${labels.depths[depth]})`)
     .join(' · ');

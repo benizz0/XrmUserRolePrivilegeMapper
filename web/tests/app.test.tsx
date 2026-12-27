@@ -953,6 +953,53 @@ describe('graphe', () => {
     expect(exported[0]!.content).toMatch(/^@startuml\n[\s\S]*"Compte"[\s\S]*"Exporter vers Excel"[\s\S]*@enduml\s*$/);
   });
 
+  it('plusieurs actions se choisissent, restent visibles menu fermé, et les exports suivent', async () => {
+    await store((s) => {
+      choose(s);
+      s.options.verbs = ['Create', 'Read', 'Delete'];
+    });
+    start();
+    await click('Enquête test');
+    const summary = await vi.waitFor(() => {
+      const found = [...root.querySelectorAll<HTMLElement>('.toolbar summary')].find((s) => s.textContent!.startsWith('Action'));
+      if (!found) throw new Error('Menu des actions absent');
+      return found;
+    });
+    const menu = summary.closest('details')!;
+    const shows = (text: string) => vi.waitFor(() => expect(summary.textContent).toBe(text));
+    const exportDot = async () => {
+      const count = exported.length;
+      await click('Graphviz DOT');
+      await vi.waitFor(() => expect(exported).toHaveLength(count + 1));
+      return exported[count]!.content;
+    };
+    await shows('Action : Toutes');
+    const all = await exportDot();
+    expect(all).toContain('Lire');
+
+    menu.open = true;
+    await check('Supprimer');
+    await shows('Action : Supprimer');
+    await check('Créer');
+    // Dans l'ordre de l'enquête, pas dans celui des clics.
+    await shows('Action : Créer, Supprimer');
+    expect(menu.open).toBe(true);
+    const some = await exportDot();
+    expect(some).toMatch(/Créer|Supprimer/);
+    expect(some).not.toContain('Lire');
+    expect(some).toContain('Exporter vers Excel');
+
+    (await field('Créer')).focus();
+    document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(menu.open).toBe(false);
+    expect(document.activeElement).toBe(summary);
+    await shows('Action : Créer, Supprimer');
+
+    await click('Toutes');
+    await shows('Action : Toutes');
+    expect(await exportDot()).toBe(all);
+  });
+
   it('sans personne dans la portée, propose de revoir les filtres', async () => {
     await store((s) => {
       choose(s);

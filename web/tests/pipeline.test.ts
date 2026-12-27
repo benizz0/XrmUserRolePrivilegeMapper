@@ -635,11 +635,12 @@ describe('export texte', () => {
     for (const edge of xml.querySelectorAll('edge')) expect(ids).toContain(edge.getAttribute('target'));
   });
 
-  it("libellé d'arête : actions groupées par portée, limitées à l'action choisie", () => {
+  it("libellé d'arête : actions groupées par portée, limitées aux actions choisies", () => {
     const edge = { ...graph.edges[1]!, verbs: { Create: 1, Read: 8, Append: 8 } as const };
-    expect(edgeText(edge, null)).toBe('Lire, Ajouter (Organisation) · Créer (Utilisateur)');
-    expect(edgeText(edge, 'Create')).toBe('Créer (Utilisateur)');
-    expect(edgeText(graph.edges[1]!, 'Read')).toBe('Organisation');
+    expect(edgeText(edge, [])).toBe('Lire, Ajouter (Organisation) · Créer (Utilisateur)');
+    expect(edgeText(edge, ['Create'])).toBe('Créer (Utilisateur)');
+    expect(edgeText(edge, ['Create', 'Read', 'Delete'])).toBe('Lire (Organisation) · Créer (Utilisateur)');
+    expect(edgeText(graph.edges[1]!, ['Read'])).toBe('Organisation');
   });
 });
 

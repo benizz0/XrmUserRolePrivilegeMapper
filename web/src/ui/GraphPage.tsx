@@ -11,6 +11,7 @@ import type { Survey } from '../core/survey';
 import { loadAssignments } from '../data/directory';
 import type { DataverseGateway } from '../gateway/types';
 import { errorText, formatDate, labels } from '../labels';
+import { ActionMenu } from './ActionMenu';
 import { DetailsPanel, type Question } from './DetailsPanel';
 import { ExportMenu } from './ExportMenu';
 import { GraphCanvas } from './GraphCanvas';
@@ -36,7 +37,7 @@ export function GraphPage({ gateway, directory, survey, onEdit, onExport }: Prop
   const [engine, setEngine] = useState<AccessEngine | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [attempt, setAttempt] = useState(0);
-  const [verb, setVerb] = useState<Verb | null>(null);
+  const [verbs, setVerbs] = useState<readonly Verb[]>([]);
   const [grouping, setGrouping] = useState<boolean | null>(null);
   const [byUnit, setByUnit] = useState(true);
   const [entities, setEntities] = useState<EntityGrouping>('none');
@@ -88,6 +89,11 @@ export function GraphPage({ gateway, directory, survey, onEdit, onExport }: Prop
     return question ? highlightAccess(graph, question.principal, question.target, question.action) : highlightNode(graph, node.id);
   }, [graph, node, question]);
 
+  const shownVerbs = useMemo(
+    () => (question && question.action !== 'Hold' ? [question.action] : verbs),
+    [question, verbs],
+  );
+
   const select = (id: string | null) => {
     setSelected(id);
     setQuestion(null);
@@ -132,7 +138,6 @@ export function GraphPage({ gateway, directory, survey, onEdit, onExport }: Prop
     );
   }
 
-  const shownVerb = question && question.action !== 'Hold' ? question.action : verb;
   const marks = (Object.keys(MARKS) as Mark[]).filter((mark) =>
     mark === 'rightsFrom' ? graph.nodes.some((n) => n.rightsFrom) : graph.edges.some((e) => e.kind === mark),
   );
@@ -146,15 +151,15 @@ export function GraphPage({ gateway, directory, survey, onEdit, onExport }: Prop
     edge: (edge) => {
       if (edge.kind === 'link') return { label: '', color: MARKS.link.color, width: MARKS.link.width };
       if (edge.kind !== 'privilege') return { label: '', color: '#8a8a8a', width: 1 };
-      const depth = edgeDepth(edge, shownVerb);
-      return { label: edgeText(edge, shownVerb), color: DEPTH_COLORS[depth], width: DEPTH_WIDTHS[depth] };
+      const depth = edgeDepth(edge, shownVerbs);
+      return { label: edgeText(edge, shownVerbs), color: DEPTH_COLORS[depth], width: DEPTH_WIDTHS[depth] };
     },
   };
-  /** Comme à l'écran : même ordre, et une action choisie cache les arêtes qui ne la donnent pas. */
+  /** Comme à l'écran : même ordre, et sans les arêtes qui ne donnent aucune des actions choisies. */
   const shownGraph = () => ({
     ...graph,
     nodes: [...layout.positions.keys()].map((id) => graph.nodes.find((n) => n.id === id)!),
-    edges: graph.edges.filter((e) => e.kind !== 'privilege' || edgeDepth(e, shownVerb) !== Depth.None),
+    edges: graph.edges.filter((e) => e.kind !== 'privilege' || edgeDepth(e, shownVerbs) !== Depth.None),
   });
 
   const options = graph.nodes.map((n) => ({ id: n.id, text: `${n.label} · ${labels.kinds[n.kind]}` }));
@@ -176,17 +181,7 @@ export function GraphPage({ gateway, directory, survey, onEdit, onExport }: Prop
             <option key={o.id} value={o.text} />
           ))}
         </datalist>
-        <label>
-          {labels.graph.action}{' '}
-          <select value={verb ?? ''} onChange={(e) => setVerb((e.currentTarget.value || null) as Verb | null)}>
-            <option value="">{labels.graph.allActions}</option>
-            {survey.options.verbs.map((v) => (
-              <option key={v} value={v}>
-                {labels.actions[v]}
-              </option>
-            ))}
-          </select>
-        </label>
+        <ActionMenu verbs={survey.options.verbs} chosen={verbs} onChange={setVerbs} />
         <label>
           <input type="checkbox" checked={byUnit} onChange={(e) => setByUnit(e.currentTarget.checked)} />
           {labels.graph.byUnit}
@@ -240,7 +235,7 @@ export function GraphPage({ gateway, directory, survey, onEdit, onExport }: Prop
           directory={directory}
           arrangement={arrangement}
           layout={layout}
-          verb={shownVerb}
+          verbs={shownVerbs}
           highlight={highlight}
           target={target}
           panelWidth={width}
