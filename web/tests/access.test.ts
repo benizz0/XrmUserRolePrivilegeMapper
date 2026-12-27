@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { AccessEngine, depthFromMask } from '../src/core/access';
-import { isKnown, withLineTables } from '../src/core/lineTables';
+import { checkedAction, withLineTables } from '../src/core/lineTables';
 import {
   AccessMode,
   Depth,
@@ -325,13 +325,38 @@ describe('tables de lignes', () => {
     expect(explain({ WriteQuote: Depth.Global }, line).granted).toBe(false);
   });
 
-  it('les autres actions ne sont pas vérifiées : ni accordées, ni connues', () => {
+  it('écrire une ligne de devis demande « Écrire » sur le devis, supprimer demande « Ajouter à »', () => {
+    const depths = (privileges: Record<string, Depth>) =>
+      (['Write', 'Delete'] as const).map((action) => engineWith(privileges).explainUser(boss, line, action).depth);
+    expect(depths({ WriteQuote: Depth.Local, DeleteQuote: Depth.Global })).toEqual([Depth.Local, Depth.None]);
+    expect(depths({ AppendToQuote: Depth.Basic })).toEqual([Depth.None, Depth.Basic]);
+  });
+
+  it('la hiérarchie suit le droit contrôlé : elle donne « Ajouter à », pas « Supprimer »', () => {
+    const engine = engineWith({ AppendToQuote: Depth.Basic, DeleteQuote: Depth.Basic });
+    const reports = (target: EntityInfo) => engine.explainUser(boss, target, 'Delete').hierarchy.map((h) => h.report.id);
+    expect([reports(line), reports(quote)]).toEqual([['alice'], []]);
+  });
+
+  it('un compte en lecture seule ne supprime pas de ligne', () => {
+    const reader = user('reader', 'root', { accessMode: AccessMode.Read });
+    const engine = new AccessEngine(
+      directory({ users: [reader], roles: [role('r', 'root')] }),
+      assignments({ userRoles: [{ from: 'reader', to: 'r' }] }, { r: { ReadQuote: Depth.Global, AppendToQuote: Depth.Global } }),
+    );
+    expect((['Read', 'Delete'] as const).map((a) => engine.explainUser(reader, line, a).granted)).toEqual([true, false]);
+  });
+
+  it('ne tranche ni la création, qui demande deux droits, ni ce qui n’est pas mesuré', () => {
     const all = Object.fromEntries(quote.privileges.map((p) => [p.id, Depth.Global]));
-    for (const action of ['Create', 'Write', 'Delete', 'AppendTo'] as const) {
+    for (const action of ['Create', 'AppendTo'] as const) {
       expect(engineWith(all).explainUser(boss, line, action).granted, action).toBe(false);
-      expect([isKnown(line, action), isKnown(quote, action)], action).toEqual([false, true]);
+      expect([checkedAction(line, action), checkedAction(quote, action)], action).toEqual([null, action]);
     }
-    expect(isKnown(line, 'Read')).toBe(true);
+    const invoice = { ...quote, logicalName: 'invoice' };
+    const invoiceLine = withLineTables([invoice, bare('invoicedetail')])[1]!;
+    const known = (['Read', 'Write', 'Delete'] as const).map((action) => checkedAction(invoiceLine, action));
+    expect(known).toEqual(['Read', null, null]);
   });
 });
 

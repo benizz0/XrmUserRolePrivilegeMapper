@@ -346,7 +346,7 @@ describe('entités liées', () => {
     const { graph } = await graphOf((s) => void (s.filters.entities.refs = [pick('entities', 'Ligne de devis')]));
     expect(graph.nodes.filter((n) => n.kind === 'entity')).toMatchObject([{ label: 'Ligne de devis', rightsFrom: 'Devis' }]);
     const actions = graph.edges.filter((e) => e.kind === 'privilege').flatMap((e) => Object.keys(e.verbs));
-    expect([...new Set(actions)]).toEqual(['Read']);
+    expect(new Set(actions)).toEqual(new Set(['Read', 'Write', 'Delete']));
   });
 
   it('se suivent dans la colonne, la principale en premier', async () => {

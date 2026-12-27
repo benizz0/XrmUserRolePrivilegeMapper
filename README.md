@@ -158,8 +158,9 @@ Règles d'architecture, modèle de sécurité et pièges connus : [AGENTS.md](AG
 - Tables retirées de la sécurité hiérarchique : aucun attribut documenté ne les liste, elles sont traitées comme actives.
 - Équipes liées à un groupe Entra ID : Dataverse n'y ajoute un membre qu'à sa connexion. Les autres n'apparaissent pas.
 - Tables de lignes (produits d'une opportunité, d'un devis, d'une commande ou d'une facture, éléments de tarif) : elles
-  n'ont aucun privilège propre. Seule la lecture est affichée. Pour les autres actions, la fiche cite la règle documentée
-  par Microsoft et met « ? », faute de l'avoir vérifiée. Les autres tables sans privilège n'apparaissent pas.
+  n'ont aucun privilège propre. La lecture est affichée pour toutes, écrire et supprimer pour les lignes de devis seulement.
+  Le reste est marqué « ? » : créer demande deux droits, qui peuvent venir de deux rôles, et la règle documentée par
+  Microsoft n'est pas vérifiée pour les autres tables. La fiche la cite. Les autres tables sans privilège n'apparaissent pas.
 - Privilèges divers : Dataverse ne publie pas leur libellé. Les plus courants ont un nom français, les autres un nom tiré
   de leur nom technique, toujours affiché à côté.
 - Interface en français seulement.

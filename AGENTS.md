@@ -84,8 +84,11 @@ Points vérifiés dans la documentation Microsoft, faciles à casser par une sim
 - En mode d'accès restreint, un privilège divers ne reste que si son `accessright` vaut 1 (lecture). Mesuré sur le mode 3,
   supposé identique pour le mode 2. `prvPromoteToAdmin` fait exception : perdu malgré son `accessright`.
 - Table de lignes (`quotedetail`, etc.) : aucun privilège propre, Dataverse contrôle ceux de la table principale. Lire
-  demande « Lire » : documenté et mesuré. Documenté pour la 8.2 mais pas mesuré, donc pas calculé : écrire demande
-  « Écrire », supprimer « Ajouter à », créer « Créer » et « Ajouter à ».
+  demande « Lire », écrire « Écrire », supprimer « Ajouter à » (« Supprimer » n'y sert à rien), créer « Créer » et
+  « Ajouter à ». La portée est celle de l'enregistrement principal. Documenté pour la 8.2 sur les cinq tables. Mesuré en
+  ligne : lire sur les cinq, le reste sur `quotedetail` seulement ; ce qui n'est pas mesuré n'est pas calculé.
+- Pour mesurer un droit, attendre que le résultat soit stable : Dataverse annonce un changement de rôle dans
+  `RetrieveUserPrivileges` avant que tous ses serveurs l'appliquent.
 - Réglages dans `organization.orgdborgsettings` : `ManagersMustBeInSameOrParentBusinessUnitAsReports`,
   `AuthorizationEnableHSMForDisabledUsers`, `EnableOwnershipAcrossBusinessUnits`.
 

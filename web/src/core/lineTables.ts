@@ -13,11 +13,15 @@ const MAIN_TABLE = new Map([
 ]);
 
 /**
- * Lire une ligne demande « Lire » sur la table principale : documenté, et mesuré. Pour le reste, la même source dit :
- * écrire demande « Écrire », supprimer « Ajouter à », créer « Créer » et « Ajouter à ». Un rôle de lecture pourrait donc
- * supprimer des lignes : trop surprenant pour être affiché sans l'avoir mesuré.
+ * Droit contrôlé sur la table principale, pour les seules actions mesurées dans un vrai environnement : lire partout, le
+ * reste sur les lignes de devis. Pour les autres tables, la source dit la même chose, mais un rôle de lecture qui supprime
+ * des lignes est trop surprenant pour être affiché sans l'avoir mesuré. Créer n'y est pas : il faut « Créer » et
+ * « Ajouter à », qui peuvent venir de deux rôles, donc aucun trait du graphe ne le dirait.
  */
-const MEASURED: readonly Action[] = ['Read'];
+const MEASURED: Partial<Record<Action, Action>> = { Read: 'Read' };
+const MEASURED_ON = new Map<string, Partial<Record<Action, Action>>>([
+  ['quote', { Read: 'Read', Write: 'Write', Delete: 'AppendTo' }],
+]);
 
 /** Rattache chaque table de lignes aux privilèges de sa table principale. */
 export function withLineTables(entities: readonly EntityInfo[]): EntityInfo[] {
@@ -29,5 +33,10 @@ export function withLineTables(entities: readonly EntityInfo[]): EntityInfo[] {
   });
 }
 
-/** false : table de lignes, et action dont la règle n'est pas vérifiée. Ne pas la présenter comme un refus. */
-export const isKnown = (target: Securable, action: Action): boolean => !target.main || MEASURED.includes(action);
+/**
+ * Droit que Dataverse contrôle pour cette action. null : table de lignes, et action qui n'est pas mesurée ou qui demande
+ * deux droits. Ne pas la présenter comme un refus.
+ */
+export function checkedAction({ main }: Securable, action: Action): Action | null {
+  return main ? (MEASURED_ON.get(main.logicalName) ?? MEASURED)[action] ?? null : action;
+}

@@ -346,7 +346,7 @@ describe('graphe', () => {
     await sees('Attribution directe, rôle Responsable des ventes');
   });
 
-  it('une table de lignes dit d’où viennent ses droits, et ce qui n’est pas vérifié', async () => {
+  it('une table de lignes dit d’où viennent ses droits, et ce qui reste indéterminé', async () => {
     await store((s) => {
       s.filters.entities.refs = ['quote', 'quotedetail'].map((id) => ({ id, key: id, label: id }));
     });
@@ -355,11 +355,11 @@ describe('graphe', () => {
     await sees('Droits de la table principale');
     await sees('Entités liées');
     await find('Ligne de devis · Entités');
-    await sees('Viennent de Devis : lire une ligne y demande « Lire ».');
+    await sees('Viennent de Devis : lire une ligne y demande « Lire », écrire demande « Écrire »');
     expect(root.querySelector('.details td.none')!.textContent).toBe('?');
-    await sees('« ? » : non vérifié');
-    await click('Nadia Ferrand, Lire');
-    await sees('Dataverse contrôle celui sur Devis.');
+    await sees('« ? » : règle non vérifiée, ou qui demande deux droits');
+    await click('Nadia Ferrand, Supprimer');
+    await sees('Dataverse contrôle ici « Ajouter à » sur Devis.');
 
     await click('Fermer');
     await check('Garder proches');

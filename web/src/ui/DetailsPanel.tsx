@@ -1,6 +1,6 @@
 import { useMemo } from 'preact/hooks';
 import { modeLimit, type AccessEngine, type Explanation, type Grant } from '../core/access';
-import { isKnown } from '../core/lineTables';
+import { checkedAction } from '../core/lineTables';
 import { nodeId, type AccessGraph, type GraphNode, type NodeKind, type SurveyScope, type Targets } from '../core/graph';
 import {
   Depth,
@@ -155,11 +155,14 @@ function Identity({ engine, graph, targets, node, directory, onOpen }: Props & {
   }
   if (node.kind === 'entity') {
     rows.push(['Nom logique', <code>{node.members[0]}</code>]);
-    const main = targets.entities.find((e) => e.logicalName === node.members[0])?.main?.displayName;
-    if (main) {
+    const entity = targets.entities.find((e) => e.logicalName === node.members[0]);
+    if (entity?.main) {
+      const others = 'écrire demande « Écrire », supprimer « Ajouter à », créer « Créer » et « Ajouter à »';
       rows.push([
         'Droits',
-        `Viennent de ${main} : lire une ligne y demande « Lire ». Pour les autres actions, Microsoft documente, sans que ce soit vérifié : écrire demande « Écrire », supprimer « Ajouter à », créer « Créer » et « Ajouter à ».`,
+        checkedAction(entity, 'Write')
+          ? `Viennent de ${entity.main.displayName} : lire une ligne y demande « Lire », ${others}.`
+          : `Viennent de ${entity.main.displayName} : lire une ligne y demande « Lire ». Pour les autres actions, Microsoft documente, sans que ce soit vérifié : ${others}.`,
       ]);
     }
     const near = graph.edges
@@ -190,6 +193,7 @@ function Why({ engine, scope, graph, targets, question, onAsk }: Props & { quest
   const principal = principalOf(engine, node);
   const result = explain(engine, principal, subject.target, question.action);
   const { main } = subject.target;
+  const checked = checkedAction(subject.target, question.action);
   const holder = node.members.length > 1 ? 'chaque membre' : node.label;
   const hidden = result.grants.filter((g) => !scope.role(g.role.rootId) || (g.team && !scope.team(g.team.id))).length;
   return (
@@ -198,7 +202,11 @@ function Why({ engine, scope, graph, targets, question, onAsk }: Props & { quest
         {node.label} · {question.action !== 'Hold' && `${ACTION_LABELS[question.action]} · `}
         {subject.label}
       </h3>
-      {main && <p>Cette table n'a pas de droit propre : Dataverse contrôle celui sur {main.displayName}.</p>}
+      {main && checked && checked !== 'Hold' && (
+        <p>
+          Cette table n'a pas de droit propre : Dataverse contrôle ici « {ACTION_LABELS[checked]} » sur {main.displayName}.
+        </p>
+      )}
       {!result.granted && <p>Aucun rôle ne donne ce privilège.</p>}
       {result.granted && (
         <p class="verdict">
@@ -273,7 +281,7 @@ function GrantItem(props: {
   );
 }
 
-const UNKNOWN = 'Non vérifié pour une table de lignes';
+const UNKNOWN = 'Règle non vérifiée, ou qui demande deux droits';
 
 function DepthCell(props: { depth: Depth | null; label: string; active: boolean; onClick?: () => void }) {
   if (props.depth === null) {
@@ -304,14 +312,14 @@ interface AccessRow {
   /** Nœud de la ligne. */
   id: string;
   label: string;
-  /** null : règle non vérifiée, voir `isKnown`. */
+  /** null : indéterminé, voir `checkedAction`. */
   depths: (Depth | null)[];
 }
 
 /** Une ligne qui n'a que des « ? » reste affichée : l'enlever la ferait passer pour un refus. */
 const opens = (row: AccessRow) => row.depths.some((d) => d !== Depth.None);
 const depthsOf = (target: Securable, actions: readonly Action[], depth: (action: Action) => Depth) =>
-  actions.map((action) => (isKnown(target, action) ? depth(action) : null));
+  actions.map((action) => (checkedAction(target, action) ? depth(action) : null));
 
 function AccessTable(props: {
   title: string;
@@ -358,7 +366,7 @@ function AccessTable(props: {
               ))}
             </tbody>
           </table>
-          {rows.some((row) => row.depths.includes(null)) && <p class="muted">« ? » : {UNKNOWN.toLowerCase()}, dont les droits viennent de sa table principale.</p>}
+          {rows.some((row) => row.depths.includes(null)) && <p class="muted">« ? » : {UNKNOWN.toLowerCase()}, pour une table de lignes.</p>}
         </div>
       )}
     </section>

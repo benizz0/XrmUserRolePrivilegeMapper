@@ -1,4 +1,4 @@
-import { isKnown } from './lineTables';
+import { checkedAction } from './lineTables';
 import {
   AccessMode,
   Depth,
@@ -160,10 +160,11 @@ export class AccessEngine {
 
   roleDepth(role: Role, target: Securable, action: Action): Depth {
     const privileges = this.assignments.rolePrivileges.get(role.rootId);
-    if (!privileges || !isKnown(target, action)) return Depth.None;
+    const checked = checkedAction(target, action);
+    if (!privileges || !checked) return Depth.None;
     let best: Depth = Depth.None;
     for (const privilege of target.privileges) {
-      if (privilege.verb !== action) continue;
+      if (privilege.verb !== checked) continue;
       const depth = privileges.get(privilege.id) ?? Depth.None;
       if (depth > best) best = depth;
     }
@@ -181,7 +182,7 @@ export class AccessEngine {
     return {
       ...summarize(grants),
       // Sans le privilège lui-même, la hiérarchie n'ouvre rien : le contrôle de privilège passe en premier.
-      hierarchy: grants.length > 0 && !target.organizationOwned ? this.hierarchyFor(user, action) : [],
+      hierarchy: grants.length > 0 && !target.organizationOwned ? this.hierarchyFor(user, checkedAction(target, action)!) : [],
     };
   }
 
