@@ -1,3 +1,4 @@
+import { labels } from '../labels';
 import { CATEGORIES, entityCategories } from './entityCategories';
 import type { GraphNode, NodeKind } from './graph';
 import type { Directory, EntityInfo, Guid } from './model';
@@ -67,9 +68,9 @@ function entityGroups(
   by: EntityGrouping,
 ): ((logicalName: string) => Group | undefined) | null {
   if (by === 'category') {
-    const labels = entityCategories(entities);
-    const groups = new Map(CATEGORIES.map((label, rank) => [label, { id: `category${rank}`, label, rank }]));
-    return (name) => groups.get(labels.get(name)!);
+    const categories = entityCategories(entities);
+    const groups = new Map(CATEGORIES.map((c, rank) => [c, { id: `category${rank}`, label: labels.categories[c], rank }]));
+    return (name) => groups.get(categories.get(name)!);
   }
   return by === 'siteMap' ? siteMapGroups(survey.origin.siteMap) : null;
 }
@@ -84,7 +85,7 @@ function siteMapGroups(places: readonly SiteMapPlace[]): (logicalName: string) =
     if (!groups.has(label)) groups.set(label, { id: `place${groups.size}`, label, rank: groups.size });
     byEntity.set(entity, groups.get(label)!);
   }
-  const elsewhere: Group = { id: 'elsewhere', label: 'Hors du sitemap', rank: groups.size };
+  const elsewhere: Group = { id: 'elsewhere', label: labels.graph.outsideSiteMap, rank: groups.size };
   return (name) => byEntity.get(name) ?? elsewhere;
 }
 

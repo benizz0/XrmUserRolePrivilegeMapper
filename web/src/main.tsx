@@ -1,12 +1,19 @@
 import { render } from 'preact';
 import { detectHost } from './gateway/detectHost';
+import { errorText, matchLanguage } from './labels';
 import { App } from './ui/App';
-import { errorText } from './ui/labels';
+import { showLanguage } from './ui/labels';
 import './ui/styles.css';
 
 const root = document.getElementById('app')!;
 
+// Tant que l'hôte n'a pas répondu, et s'il ne répond pas : la langue du navigateur.
+showLanguage(matchLanguage(navigator.language));
+
 detectHost().then(
-  (host) => render(<App host={host} />, root),
+  (host) => {
+    if (host.language.initial !== null) showLanguage(matchLanguage(host.language.initial));
+    render(<App host={host} />, root);
+  },
   (error: unknown) => render(<p class="fatal">{errorText(error)}</p>, root),
 );

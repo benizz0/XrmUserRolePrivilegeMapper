@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'preact/hooks';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { Directory } from '../core/model';
 import {
   addPlaces,
@@ -15,20 +15,21 @@ import {
 import type { SourceKind } from '../data/analysis';
 import { loadDirectory } from '../data/directory';
 import type { Host, HostContext, SurveySummary } from '../gateway/types';
+import { activeLanguage, errorText, labels, LANGUAGES } from '../labels';
+import { showLanguage } from './labels';
 import { GraphPage } from './GraphPage';
 import { ImportDialog, type Picked } from './ImportDialog';
-import { DIMENSION_LABELS, errorText } from './labels';
 import { SurveyEditor } from './SurveyEditor';
 import { SurveyList } from './SurveyList';
 
 type Page = 'surveys' | 'edit' | 'graph';
 
 const listItems = (items: FilterItem[]): string =>
-  items.slice(0, 8).map((i) => `${i.ref.label} (${DIMENSION_LABELS[i.dimension].toLowerCase()})`).join(', ') +
+  items.slice(0, 8).map((i) => labels.app.item(i.ref.label, labels.dimensions[i.dimension])).join(', ') +
   (items.length > 8 ? '…' : '');
 
 const fileName = (survey: Survey, extension: string): string =>
-  `${survey.name.replace(/[^\p{L}\p{N} _-]+/gu, '').trim() || 'enquete'}.${extension}`;
+  `${survey.name.replace(/[^\p{L}\p{N} _-]+/gu, '').trim() || labels.app.fileName}.${extension}`;
 
 export function App({ host }: { host: Host }) {
   const [context, setContext] = useState<HostContext | null>(null);
@@ -40,17 +41,25 @@ export function App({ host }: { host: Host }) {
   const [missing, setMissing] = useState<FilterItem[]>([]);
   const [dropped, setDropped] = useState<FilterItem[]>([]);
   const [importing, setImporting] = useState<SourceKind | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const [attempt, setAttempt] = useState(0);
+  /** Changer cet état redessine toute l'application, donc relit tous les textes. */
+  const [language, setLanguage] = useState(activeLanguage);
 
   const run = useCallback(async (work: () => Promise<void>) => {
     setError(null);
     try {
       await work();
     } catch (e) {
-      setError(errorText(e));
+      setError(e);
     }
   }, []);
+
+  const chooseLanguage = (lcid: number) => {
+    showLanguage(lcid);
+    setLanguage(lcid);
+    void run(() => host.language.save(lcid));
+  };
 
   const refreshList = useCallback(async () => {
     const list = await host.surveys.list();
@@ -76,16 +85,23 @@ export function App({ host }: { host: Host }) {
     };
   }, [host, attempt, run, refreshList]);
 
-  const catalog = useMemo(() => (directory ? buildCatalog(directory) : null), [directory]);
+  // Le catalogue copie le nom des privilèges divers, seul nom d'élément qui suive la langue de l'interface.
+  const catalog = useMemo(() => (directory ? buildCatalog(directory) : null), [directory, language]);
 
-  useEffect(() => host.setUnsaved(dirty), [host, dirty]);
+  // L'hôte garde la question à poser avant de fermer : elle suit la langue.
+  useEffect(() => host.setUnsaved(dirty), [host, dirty, language]);
 
-  // Après un changement de connexion, les identifiants de l'enquête ouverte sont ceux de l'ancien environnement.
+  // Après un changement de connexion, les identifiants de l'enquête ouverte sont ceux de l'ancien environnement. Après un
+  // changement de langue, seuls des noms changent : la nouvelle enquête fait refaire le graphe avec eux, et l'avis sur les
+  // éléments introuvables, déjà retirés de l'enquête, reste affiché.
+  const resolvedIn = useRef<Directory | null>(null);
   useEffect(() => {
+    const sameEnvironment = resolvedIn.current === directory;
+    resolvedIn.current = directory;
     if (!catalog || !survey) return;
     const resolved = resolveSurvey(survey, catalog);
     setSurvey(resolved.survey);
-    setMissing(resolved.missing);
+    if (!sameEnvironment) setMissing(resolved.missing);
   }, [catalog]);
 
   const show = (next: Survey, target: Page, changed: boolean, lost: FilterItem[] = []) => {
@@ -98,7 +114,7 @@ export function App({ host }: { host: Host }) {
   };
 
   const blank = (source: string | null = null) =>
-    createSurvey(source ?? 'Nouvelle enquête', context?.environment ?? '', context?.url ?? '', source);
+    createSurvey(source ?? labels.app.newSurvey, context?.environment ?? '', context?.url ?? '', source);
 
   const open = (id: string, target: Page) =>
     run(async () => {
@@ -129,14 +145,14 @@ export function App({ host }: { host: Host }) {
       let imported = read.survey;
       // Une enquête déjà présente n'est jamais écrasée par un import.
       if (surveys.some((s) => s.id === imported.id)) {
-        imported = { ...imported, id: newGuid(), name: `${imported.name} (importée)` };
+        imported = { ...imported, id: newGuid(), name: labels.app.importedCopy(imported.name) };
       }
       show(imported, 'edit', true, read.dropped);
     });
 
   const remove = (summary: SurveySummary) =>
     run(async () => {
-      if (!window.confirm(`Supprimer l'enquête « ${summary.name} » ? Elle ne pourra pas être récupérée.`)) return;
+      if (!window.confirm(labels.app.confirmRemove(summary.name))) return;
       await host.surveys.remove(summary.id);
       if (survey?.id === summary.id) setSurvey(null);
       await refreshList();
@@ -170,7 +186,7 @@ export function App({ host }: { host: Host }) {
   };
 
   const leave = (target: Page) => {
-    if (target === 'surveys' && dirty && !window.confirm('Quitter sans enregistrer les modifications ?')) return;
+    if (target === 'surveys' && dirty && !window.confirm(labels.app.confirmLeave)) return;
     if (target === 'surveys') {
       setDirty(false);
       setSurvey(null);
@@ -181,14 +197,14 @@ export function App({ host }: { host: Host }) {
   return (
     <div class="app">
       <header class="topbar">
-        <h1>Cartographie des accès</h1>
+        <h1>{labels.app.title}</h1>
         {survey && (
-          <nav aria-label="Enquête">
+          <nav aria-label={labels.app.survey}>
             <button type="button" class="quiet" onClick={() => leave('surveys')}>
-              Enquêtes
+              {labels.app.surveys}
             </button>
             <button type="button" class="quiet" aria-current={page === 'edit' ? 'page' : undefined} onClick={() => leave('edit')}>
-              Filtres
+              {labels.app.filters}
             </button>
             <button
               type="button"
@@ -197,7 +213,7 @@ export function App({ host }: { host: Host }) {
               disabled={!directory}
               onClick={() => leave('graph')}
             >
-              Graphe
+              {labels.app.graph}
             </button>
           </nav>
         )}
@@ -206,60 +222,65 @@ export function App({ host }: { host: Host }) {
         {survey && (
           <>
             <button type="button" onClick={() => exportSurvey(survey.id)}>
-              Exporter en JSON
+              {labels.app.exportJson}
             </button>
             <button type="button" class="primary" disabled={!dirty} onClick={save}>
-              {dirty ? 'Enregistrer' : 'Enregistrée'}
+              {dirty ? labels.app.save : labels.app.saved}
             </button>
           </>
         )}
-        <span class="environment">{context?.connected ? context.environment : 'Non connecté'}</span>
+        <span class="environment">{context?.connected ? context.environment : labels.app.notConnected}</span>
         {host.gateway.connect && (
           <button type="button" class="quiet" onClick={() => run(() => host.gateway.connect!())}>
-            {context?.connected ? 'Changer' : 'Se connecter'}
+            {context?.connected ? labels.app.changeConnection : labels.app.connect}
           </button>
         )}
+        <select
+          aria-label={labels.language.label}
+          title={labels.language.label}
+          value={language}
+          onChange={(e) => chooseLanguage(Number(e.currentTarget.value))}
+        >
+          {LANGUAGES.map(({ lcid, labels: { name, locale } }) => (
+            <option key={lcid} value={lcid} lang={locale}>
+              {name}
+            </option>
+          ))}
+        </select>
       </header>
 
-      {error && (
+      {error !== null && (
         <div class="notice error" role="alert">
-          <p>{error}</p>
+          <p>{errorText(error)}</p>
           {!directory && context?.connected !== false && (
             <button type="button" onClick={() => setAttempt((n) => n + 1)}>
-              Réessayer
+              {labels.common.retry}
             </button>
           )}
           <button type="button" class="quiet" onClick={() => setError(null)}>
-            Fermer
+            {labels.common.close}
           </button>
         </div>
       )}
       {survey && missing.length > 0 && (
         <div class="notice" role="status">
-          <p>
-            {missing.length === 1 ? 'Un élément de cette enquête est introuvable' : `${missing.length} éléments de cette enquête sont introuvables`}{' '}
-            dans {context?.environment} et {missing.length === 1 ? 'a été retiré' : 'ont été retirés'} :{' '}
-            {listItems(missing)}
-          </p>
+          <p>{labels.app.missing(missing.length, context?.environment ?? '', listItems(missing))}</p>
           <button type="button" class="quiet" onClick={() => setMissing([])}>
-            Fermer
+            {labels.common.close}
           </button>
         </div>
       )}
       {survey && dropped.length > 0 && (
         <div class="notice" role="status">
-          <p>
-            Cette enquête mélangeait inclusions et exclusions dans un même onglet, qui n'a plus qu'un mode. Exclusions à
-            vérifier avant d'enregistrer : {listItems(dropped)}
-          </p>
+          <p>{labels.app.dropped(listItems(dropped))}</p>
           <button type="button" class="quiet" onClick={() => setDropped([])}>
-            Fermer
+            {labels.common.close}
           </button>
         </div>
       )}
       {directory && directory.warnings.length > 0 && page !== 'surveys' && (
         <div class="notice" role="status">
-          <p>{directory.warnings.join(' ')}</p>
+          <p>{directory.warnings.map((warning) => warning()).join(' ')}</p>
         </div>
       )}
 
@@ -303,7 +324,7 @@ export function App({ host }: { host: Host }) {
             }
           />
         )}
-        {page !== 'surveys' && !directory && !error && <p class="placeholder">Lecture de l'environnement…</p>}
+        {page !== 'surveys' && !directory && !error && <p class="placeholder">{labels.app.readingEnvironment}</p>}
       </main>
 
       {importing && directory && catalog && (

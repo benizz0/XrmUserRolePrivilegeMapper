@@ -3,7 +3,6 @@ import type { Directory } from '../core/model';
 import type { Ref, SiteMapPlace, Survey } from '../core/survey';
 import {
   analyze,
-  EVIDENCE_LABELS,
   listSources,
   type Analysis,
   type EntitySuggestion,
@@ -12,7 +11,7 @@ import {
   type SourceKind,
 } from '../data/analysis';
 import type { DataverseGateway } from '../gateway/types';
-import { errorText } from './labels';
+import { errorText, labels } from '../labels';
 
 export interface Picked {
   source: Source;
@@ -32,11 +31,7 @@ interface Props {
   onClose(): void;
 }
 
-const KINDS: { kind: SourceKind; label: string }[] = [
-  { kind: 'app', label: 'App' },
-  { kind: 'sitemap', label: 'Sitemap' },
-  { kind: 'solution', label: 'Solution' },
-];
+const KINDS: readonly SourceKind[] = ['app', 'sitemap', 'solution'];
 
 /** Ces indices prouvent que des données de la table s'affichent dans l'app : cochés d'office. */
 const VISIBLE_EVIDENCE: readonly EvidenceKind[] = ['subgrid', 'quickView', 'viewJoin'];
@@ -76,10 +71,10 @@ export function ImportDialog({ gateway, directory, roles, filters, initialKind, 
 
   const start = async (source: Source) => {
     setError(null);
-    setProgress('Lecture des composants');
+    setProgress(labels.sources.readingComponents);
     try {
       const result = await analyze(gateway, directory, source, (step, done, total) => {
-        if (alive.current) setProgress(total ? `${step} : ${done} sur ${total}` : step);
+        if (alive.current) setProgress(total ? labels.sources.progress(step, done ?? 0, total) : step);
       });
       if (!alive.current) return;
       setAnalysis(result);
@@ -119,7 +114,7 @@ export function ImportDialog({ gateway, directory, roles, filters, initialKind, 
             class="link"
             onClick={() => setEntities(new Set(all ? [...entities].filter((n) => !names.includes(n)) : [...entities, ...names]))}
           >
-            {all ? 'Tout décocher' : 'Tout cocher'}
+            {all ? labels.sources.uncheckAll : labels.sources.checkAll}
           </button>
         </h3>
         <ul class="suggestions">
@@ -146,9 +141,9 @@ export function ImportDialog({ gateway, directory, roles, filters, initialKind, 
   return (
     <dialog ref={dialog} class="import" onClose={onClose} aria-labelledby="import-title">
       <header>
-        <h2 id="import-title">{analysis ? analysis.source.name : "Partir de l'existant"}</h2>
+        <h2 id="import-title">{analysis ? analysis.source.name : labels.sources.title}</h2>
         <button type="button" class="quiet" onClick={() => dialog.current!.close()}>
-          Fermer
+          {labels.common.close}
         </button>
       </header>
       {error && (
@@ -163,22 +158,22 @@ export function ImportDialog({ gateway, directory, roles, filters, initialKind, 
       )}
       {!analysis && !progress && (
         <>
-          <div class="tabs" role="tablist" aria-label="Origine">
+          <div class="tabs" role="tablist" aria-label={labels.sources.origin}>
             {KINDS.map((k) => (
-              <button type="button" role="tab" key={k.kind} aria-selected={k.kind === kind} onClick={() => setKind(k.kind)}>
-                {k.label}
+              <button type="button" role="tab" key={k} aria-selected={k === kind} onClick={() => setKind(k)}>
+                {labels.sources.kinds[k]}
               </button>
             ))}
           </div>
           <input
             type="search"
-            placeholder="Rechercher"
-            aria-label="Rechercher une origine"
+            placeholder={labels.common.search}
+            aria-label={labels.sources.search}
             value={search}
             onInput={(e) => setSearch(e.currentTarget.value)}
           />
-          {!sources && !error && <p class="muted">Chargement…</p>}
-          {sources && shown.length === 0 && <p>Aucun résultat.</p>}
+          {!sources && !error && <p class="muted">{labels.common.loading}</p>}
+          {sources && shown.length === 0 && <p>{labels.common.noResult}</p>}
           <ul class="rows sources">
             {shown.map((s) => (
               <li key={s.id}>
@@ -198,24 +193,20 @@ export function ImportDialog({ gateway, directory, roles, filters, initialKind, 
                 {w}
               </p>
             ))}
-            {analysis.entities.length === 0 && <p>Aucune entité trouvée.</p>}
+            {analysis.entities.length === 0 && <p>{labels.sources.noEntity}</p>}
             {analysis.entities.length > 0 && excludes('entities') && (
-              <p class="notice">
-                L'onglet Entités de cette enquête est en mode « Exclure » : les entités cochées seront écartées du graphe.
-              </p>
+              <p class="notice">{labels.sources.entitiesExcluded}</p>
             )}
-            {group(analysis.source.kind === 'solution' ? 'Dans la solution' : "Dans l'app", analysis.entities.filter((s) => s.primary))}
-            {group('Atteintes par dépendance', analysis.entities.filter((s) => !s.primary))}
+            {group(analysis.source.kind === 'solution' ? labels.sources.inSolution : labels.sources.inApp, analysis.entities.filter((s) => s.primary))}
+            {group(labels.sources.byDependency, analysis.entities.filter((s) => !s.primary))}
             {analysis.roleIds.length > 0 && (
               <section>
-                <h3>Rôles</h3>
+                <h3>{labels.kinds.role}</h3>
                 {excludes('roles') ? (
-                  <p class="notice">
-                    L'onglet Rôles de cette enquête est en mode « Exclure » : les rôles cochés seront écartés du graphe.
-                  </p>
+                  <p class="notice">{labels.sources.rolesExcluded}</p>
                 ) : (
                   analysis.source.kind === 'app' && (
-                    <p class="muted">Cocher un rôle limite le graphe à ce rôle et masque les accès venus des autres.</p>
+                    <p class="muted">{labels.sources.rolesLimit}</p>
                   )
                 )}
                 <ul class="suggestions">
@@ -239,7 +230,7 @@ export function ImportDialog({ gateway, directory, roles, filters, initialKind, 
           </div>
           <footer>
             <button type="button" onClick={() => setAnalysis(null)}>
-              Choisir une autre origine
+              {labels.sources.chooseAnother}
             </button>
             <button
               type="button"
@@ -254,7 +245,7 @@ export function ImportDialog({ gateway, directory, roles, filters, initialKind, 
                 })
               }
             >
-              Ajouter à l'enquête
+              {labels.sources.apply}
             </button>
           </footer>
         </>
@@ -267,13 +258,11 @@ const SHOWN_EVIDENCE = 3;
 
 function EvidenceLine({ suggestion }: { suggestion: EntitySuggestion }) {
   const { evidence } = suggestion;
+  const lines = evidence.map((e) => labels.common.pair(labels.evidence[e.kind], e.from));
   return (
-    <p class="muted" title={evidence.map((e) => `${EVIDENCE_LABELS[e.kind]} : ${e.from}`).join('\n')}>
-      {evidence
-        .slice(0, SHOWN_EVIDENCE)
-        .map((e) => `${EVIDENCE_LABELS[e.kind]} : ${e.from}`)
-        .join(' · ')}
-      {evidence.length > SHOWN_EVIDENCE && ` · ${evidence.length - SHOWN_EVIDENCE} de plus`}
+    <p class="muted" title={lines.join('\n')}>
+      {lines.slice(0, SHOWN_EVIDENCE).join(' · ')}
+      {lines.length > SHOWN_EVIDENCE && ` · ${labels.sources.moreEvidence(lines.length - SHOWN_EVIDENCE)}`}
     </p>
   );
 }

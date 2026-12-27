@@ -1,6 +1,7 @@
 import { parseForm, parseSiteMap, parseViewJoins } from '../core/customizationXml';
 import type { Directory, EntityInfo, Guid } from '../core/model';
 import { addPlaces, type SiteMapPlace } from '../core/survey';
+import { errorText, labels } from '../labels';
 import { chunk, fetchXml, isEqual, isIn, where } from '../gateway/fetchXml';
 import { ComponentType, type ComponentRef, type DataverseGateway, type Row } from '../gateway/types';
 
@@ -15,17 +16,15 @@ export interface Source {
   uniqueId?: Guid;
 }
 
-export const EVIDENCE_LABELS = {
-  sitemap: 'Navigation',
-  component: 'Composant inclus',
-  subgrid: 'Sous-grille',
-  quickView: 'Affichage rapide',
-  viewJoin: 'Jointure de vue',
-  lookup: 'Recherche sur formulaire',
-  process: 'Flux de processus',
-  dependency: 'Dépendance Dynamics',
-} as const;
-export type EvidenceKind = keyof typeof EVIDENCE_LABELS;
+export type EvidenceKind =
+  | 'sitemap'
+  | 'component'
+  | 'subgrid'
+  | 'quickView'
+  | 'viewJoin'
+  | 'lookup'
+  | 'process'
+  | 'dependency';
 
 export interface Evidence {
   kind: EvidenceKind;
@@ -71,8 +70,8 @@ export async function listSources(gateway: DataverseGateway, kind: SourceKind): 
       return {
         kind,
         id: text(r, 'sitemapid'),
-        name: name || 'Sitemap par défaut',
-        detail: r.isappaware === true ? "Sitemap d'app" : 'Sitemap classique',
+        name: name || labels.sources.defaultSiteMap,
+        detail: r.isappaware === true ? labels.sources.appSiteMap : labels.sources.classicSiteMap,
       };
     }
     return { kind, id: text(r, 'solutionid'), name: text(r, 'friendlyname'), detail: `${text(r, 'uniquename')} ${text(r, 'version')}` };
@@ -153,7 +152,7 @@ class Analyzer {
   }
 
   async run(): Promise<Analysis> {
-    this.progress('Lecture des composants');
+    this.progress(labels.sources.readingComponents);
     const components = await this.loadComponents();
     const ids = (type: number) => components.filter((c) => c.type === type).map((c) => c.id);
 
@@ -161,7 +160,7 @@ class Analyzer {
     const siteMaps = this.source.kind === 'sitemap' ? [this.source.id] : ids(ComponentType.SiteMap);
     const dashboards = await this.readSiteMaps(siteMaps);
 
-    this.progress('Lecture des formulaires et des vues');
+    this.progress(labels.sources.readingForms);
     await Promise.all([
       this.loadForms([...ids(ComponentType.Form), ...dashboards]),
       this.loadViews(ids(ComponentType.View)),
@@ -232,7 +231,7 @@ class Analyzer {
         return entity ? [{ ...place, entity: entity.logicalName }] : [];
       });
       this.siteMap = addPlaces(this.siteMap, places);
-      for (const entity of content.required) this.add(this.entityOf(entity), 'sitemap', `${name} (condition d'affichage)`);
+      for (const entity of content.required) this.add(this.entityOf(entity), 'sitemap', labels.sources.displayCondition(name));
       dashboards.push(...content.dashboards);
     }
     return dashboards;
@@ -328,7 +327,7 @@ class Analyzer {
     for (const row of this.processes.values()) {
       this.add(this.entityOf(text(row, 'primaryentity')), 'process', text(row, 'name'));
       // Un flux de processus stocke ses instances dans une table qui porte son nom unique.
-      this.add(this.entityOf(text(row, 'uniquename')), 'process', `${text(row, 'name')} (instances)`);
+      this.add(this.entityOf(text(row, 'uniquename')), 'process', labels.sources.instances(text(row, 'name')));
     }
   }
 
@@ -344,7 +343,7 @@ class Analyzer {
       }
     }
     if (fields.size === 0) return;
-    this.progress('Lecture des colonnes de recherche');
+    this.progress(labels.sources.readingLookups);
     for (const lookup of await this.gateway.getLookups([...fields.keys()])) {
       const from = fields.get(lookup.entity)?.get(lookup.attribute);
       if (from) this.add(this.entityOf(lookup.target), 'lookup', `${lookup.attribute}, ${from}`);
@@ -353,19 +352,19 @@ class Analyzer {
 
   /** Complète la lecture des XML par le suivi de dépendances de la plateforme. */
   private async readDependencies(chartIds: Guid[]): Promise<void> {
-    const labels = new Map<Guid, string>();
+    const names = new Map<Guid, string>();
     const components: ComponentRef[] = [];
-    const push = (id: Guid, type: number, label: string) => {
-      labels.set(id, label);
+    const push = (id: Guid, type: number, name: string) => {
+      names.set(id, name);
       components.push({ id, type });
     };
     for (const [id, row] of this.forms) push(id, ComponentType.Form, this.describeForm(row));
     for (const [id, row] of this.views) push(id, ComponentType.View, this.describeView(row));
     for (const [id, row] of this.processes) push(id, ComponentType.Process, text(row, 'name'));
-    for (const id of chartIds) push(id, ComponentType.Chart, 'Graphique');
+    for (const id of chartIds) push(id, ComponentType.Chart, labels.sources.chart);
     if (components.length === 0) return;
 
-    const step = 'Recherche des dépendances';
+    const step = labels.sources.readingDependencies;
     this.progress(step, 0, components.length);
     try {
       const required = await this.gateway.getRequiredComponents(components, (done, total) =>
@@ -376,11 +375,10 @@ class Analyzer {
           item.required.type === ComponentType.Entity
             ? this.byMetadataId.get(item.required.id)
             : this.requiredOwner(item.required) ?? this.byMetadataId.get(item.requiredParentId ?? '');
-        this.add(entity, 'dependency', labels.get(item.source.id) ?? '');
+        this.add(entity, 'dependency', names.get(item.source.id) ?? '');
       }
     } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error);
-      this.warnings.push(`Dépendances Dynamics non lues (${reason}). Les propositions viennent des formulaires et des vues.`);
+      this.warnings.push(labels.sources.dependenciesUnread(errorText(error)));
     }
   }
 

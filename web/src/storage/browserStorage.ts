@@ -1,8 +1,8 @@
-import type { FileExchange, SurveyStore, SurveySummary } from '../gateway/types';
+import type { FileExchange, LanguageStore, SurveyStore, SurveySummary } from '../gateway/types';
+import { LabelError, labels } from '../labels';
 
 /** Stockage interne du navigateur. L'URL de l'organisation est dans la clé : on-premises, plusieurs partagent un site. */
 export class BrowserSurveyStore implements SurveyStore {
-  readonly location = 'Stockage de ce navigateur';
   private readonly prefix: string;
 
   constructor(
@@ -10,6 +10,10 @@ export class BrowserSurveyStore implements SurveyStore {
     private readonly storage: Storage = window.localStorage,
   ) {
     this.prefix = `urpm:${organizationUrl.toLowerCase()}:`;
+  }
+
+  get location() {
+    return labels.surveys.inBrowser;
   }
 
   list(): Promise<SurveySummary[]> {
@@ -36,7 +40,7 @@ export class BrowserSurveyStore implements SurveyStore {
 
   async load(id: string): Promise<string> {
     const json = this.storage.getItem(this.prefix + id);
-    if (json === null) throw new Error("Cette enquête n'existe plus dans ce navigateur.");
+    if (json === null) throw new LabelError(() => labels.errors.surveyGone);
     return json;
   }
 
@@ -44,12 +48,34 @@ export class BrowserSurveyStore implements SurveyStore {
     try {
       this.storage.setItem(this.prefix + id, json);
     } catch {
-      throw new Error("Le stockage du navigateur est plein ou bloqué. Exportez l'enquête en JSON pour la garder.");
+      throw new LabelError(() => labels.errors.storageFull);
     }
   }
 
   async remove(id: string): Promise<void> {
     this.storage.removeItem(this.prefix + id);
+  }
+}
+
+/** Aucune URL d'organisation ne vaut `language` : la clé ne se confond pas avec celle d'une enquête. */
+const LANGUAGE_KEY = 'urpm:language';
+
+export class BrowserLanguage implements LanguageStore {
+  readonly initial: number | null;
+
+  constructor(
+    hostLanguage?: number,
+    private readonly storage: Storage = window.localStorage,
+  ) {
+    this.initial = Number(storage.getItem(LANGUAGE_KEY)) || hostLanguage || null;
+  }
+
+  async save(lcid: number): Promise<void> {
+    try {
+      this.storage.setItem(LANGUAGE_KEY, String(lcid));
+    } catch {
+      throw new LabelError(() => labels.language.notSaved);
+    }
   }
 }
 

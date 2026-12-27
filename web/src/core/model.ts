@@ -97,7 +97,8 @@ export interface TaskPrivilege extends Securable {
   id: Guid;
   /** Nom technique, identique d'un environnement à l'autre. */
   name: string;
-  label: string;
+  /** Dans la langue de l'interface, qui peut changer : une copie est à refaire. */
+  readonly label: string;
   /** Conservé par un compte limité à la lecture. */
   readOnly: boolean;
   privileges: readonly { id: Guid; verb: 'Hold' }[];
@@ -128,7 +129,8 @@ export interface Directory {
   positions: Position[];
   entities: EntityInfo[];
   privileges: TaskPrivilege[];
-  warnings: string[];
+  /** Fonctions : la langue peut changer pendant qu'ils sont affichés. */
+  warnings: (() => string)[];
 }
 
 export interface Pair {

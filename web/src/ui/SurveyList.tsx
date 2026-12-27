@@ -1,5 +1,6 @@
 import type { SourceKind } from '../data/analysis';
 import type { SurveySummary } from '../gateway/types';
+import { formatDateTime, labels } from '../labels';
 
 interface Props {
   surveys: SurveySummary[];
@@ -21,44 +22,41 @@ export function SurveyList(props: Props) {
   return (
     <div class="page">
       <section>
-        <h2>Nouvelle enquête</h2>
-        <p class="muted">
-          Une enquête choisit les entités, utilisateurs, équipes, divisions et rôles à cartographier. Partir d'une app
-          propose aussi les entités de ses sous-grilles, vues et dépendances.
-        </p>
+        <h2>{labels.app.newSurvey}</h2>
+        <p class="muted">{labels.surveys.intro}</p>
         <div class="actions">
           <button type="button" class="primary" disabled={!ready} onClick={() => props.onCreateFrom('app')}>
-            Depuis une app
+            {labels.surveys.fromApp}
           </button>
           <button type="button" disabled={!ready} onClick={() => props.onCreateFrom('sitemap')}>
-            Depuis un sitemap
+            {labels.surveys.fromSiteMap}
           </button>
           <button type="button" disabled={!ready} onClick={() => props.onCreateFrom('solution')}>
-            Depuis une solution
+            {labels.surveys.fromSolution}
           </button>
           <button type="button" disabled={!ready} onClick={props.onCreate}>
-            Vide
+            {labels.surveys.empty}
           </button>
           <button type="button" disabled={!ready} onClick={props.onImport}>
-            Importer un JSON
+            {labels.surveys.importJson}
           </button>
         </div>
-        {loading && <p class="muted">Lecture des utilisateurs, équipes, rôles et entités…</p>}
+        {loading && <p class="muted">{labels.surveys.reading}</p>}
       </section>
       <section>
-        <h2>Enquêtes enregistrées</h2>
+        <h2>{labels.surveys.savedSurveys}</h2>
         <p class="muted">{location}</p>
         {surveys.length === 0 ? (
-          <p>Aucune enquête enregistrée.</p>
+          <p>{labels.surveys.none}</p>
         ) : (
           <table class="list">
             <thead>
               <tr>
-                <th scope="col">Nom</th>
-                <th scope="col">Environnement d'origine</th>
-                <th scope="col">Modifiée le</th>
+                <th scope="col">{labels.surveys.name}</th>
+                <th scope="col">{labels.surveys.environment}</th>
+                <th scope="col">{labels.surveys.modifiedOn}</th>
                 <th scope="col">
-                  <span class="sr">Actions</span>
+                  <span class="sr">{labels.surveys.actions}</span>
                 </th>
               </tr>
             </thead>
@@ -71,16 +69,16 @@ export function SurveyList(props: Props) {
                     </button>
                   </th>
                   <td>{s.environment || '—'}</td>
-                  <td>{new Date(s.modifiedOn).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' })}</td>
+                  <td>{formatDateTime(new Date(s.modifiedOn))}</td>
                   <td class="actions">
                     <button type="button" class="quiet" disabled={!ready} onClick={() => props.onEdit(s.id)}>
-                      Modifier
+                      {labels.surveys.edit}
                     </button>
                     <button type="button" class="quiet" onClick={() => props.onExport(s.id)}>
-                      Exporter
+                      {labels.surveys.export}
                     </button>
                     <button type="button" class="quiet" onClick={() => props.onRemove(s)}>
-                      Supprimer
+                      {labels.surveys.remove}
                     </button>
                   </td>
                 </tr>

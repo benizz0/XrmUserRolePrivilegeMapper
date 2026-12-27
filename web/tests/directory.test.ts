@@ -19,7 +19,7 @@ describe("lecture de l'annuaire", () => {
     );
     expect(directory.roles.length).toBeGreaterThan(0);
     expect(directory.roles.every((r) => !r.memberInheritance)).toBe(true);
-    expect(directory.warnings.join()).toContain("l'héritage des rôles");
+    expect(directory.warnings.map((w) => w()).join()).toContain("l'héritage des rôles");
   });
 
   it.each([

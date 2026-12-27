@@ -35,6 +35,7 @@ Une interface, deux hôtes. `web/src/gateway/detectHost.ts` choisit l'hôte au d
   réseau, aucune dépendance à l'hôte.
 - `web/src/data/` : requêtes et analyse d'une app, d'un sitemap ou d'une solution.
 - `web/src/ui/` : composants Preact et graphe Cytoscape.
+- `web/src/labels/` : tous les textes, un fichier `label.<LCID>.ts` par langue. 1033 sert de modèle et de repli.
 - `UserRolePrivilegeMapper/` : relais C#, testé par `UserRolePrivilegeMapper.Tests/`.
 
 ### Règles à respecter
@@ -54,6 +55,10 @@ Une interface, deux hôtes. `web/src/gateway/detectHost.ts` choisit l'hôte au d
 - Un lien entre entités (`core/entityLinks.ts`) n'ouvre aucun droit et n'ajoute aucune entité. Les droits d'une table de
   lignes viennent d'une autre liste, `core/lineTables.ts`, que l'enquête ne change pas.
 - Une règle de droits non vérifiée s'affiche « ? », jamais comme un refus ni comme un accès.
+- **Aucun texte affiché hors de `web/src/labels`**, boîtes de dialogue de XrmToolBox comprises : la page envoie leurs
+  textes. Seule exception, le message d'échec de démarrage de WebView2, écrit en C# faute de page.
+- La langue change sans recharger la page. Lire `labels` au moment d'afficher, jamais dans une constante de module. Un
+  texte gardé avant d'être affiché se garde comme fonction : `LabelError` pour une erreur, `Directory.warnings`.
 - Un onglet de filtre a un seul mode, `include` ou `exclude`. Sans choix, il veut dire « tout » dans les deux modes, sauf
   les privilèges divers : toujours en `include`, et « aucun » sans choix.
 
@@ -130,7 +135,8 @@ s'accompagne d'un test qui vérifie la même forme que son équivalent Web API.
 
 ## Conventions
 
-- Interface, commentaires et documentation en français ; identifiants de code en anglais.
+- Commentaires, documentation et journaux techniques en français ; identifiants de code en anglais. Un texte d'interface
+  s'ajoute dans chaque `label.<LCID>.ts`.
 - Un commentaire explique une raison ou une contrainte, pas ce que fait la ligne.
 - Couleurs du graphe : `web/src/ui/labels.ts`. Une couleur n'est jamais la seule information.
 

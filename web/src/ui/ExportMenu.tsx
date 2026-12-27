@@ -1,4 +1,5 @@
 import { TEXT_FORMATS } from '../core/graphText';
+import { labels } from '../labels';
 
 interface Props {
   onImage(): void;
@@ -20,17 +21,17 @@ export function ExportMenu({ onImage, onText }: Props) {
         if (e.key === 'Escape') e.currentTarget.open = false;
       }}
     >
-      <summary>Exporter le graphe</summary>
+      <summary>{labels.export.menu}</summary>
       <div>
         <button type="button" class="quiet" onClick={(e) => choose(e, onImage)}>
-          Image PNG
+          {labels.export.image}
         </button>
         {TEXT_FORMATS.map((format) => (
           <button type="button" class="quiet" key={format.extension} onClick={(e) => choose(e, () => onText(format))}>
             {format.label} <small>.{format.extension}</small>
           </button>
         ))}
-        <p class="muted">Le fichier contient les noms affichés.</p>
+        <p class="muted">{labels.export.note}</p>
       </div>
     </details>
   );

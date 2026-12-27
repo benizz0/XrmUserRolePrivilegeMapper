@@ -4,7 +4,8 @@ import type { Arrangement } from '../core/arrangement';
 import type { AccessGraph, Highlight } from '../core/graph';
 import { NODE_HEIGHT, NODE_WIDTH, type Layout } from '../core/layout';
 import { Depth, type Action, type Directory, type Verb } from '../core/model';
-import { DEPTH_COLORS, DEPTH_LABELS, DEPTH_WIDTHS, edgeDepth, KIND_COLORS, KIND_LABELS, ACTION_LABELS, MARKS } from './labels';
+import { labels } from '../labels';
+import { DEPTH_COLORS, DEPTH_WIDTHS, edgeDepth, KIND_COLORS, MARKS } from './labels';
 
 interface Props {
   /** Remplie au montage : la page s'en sert pour exporter l'image. */
@@ -214,7 +215,7 @@ export function GraphCanvas(props: Props) {
           group: node.members.length > 1,
           color: KIND_COLORS[node.kind],
           rightsFrom: node.rightsFrom,
-          tooltip: [node.label, unit, node.rightsFrom && `Droits de ${node.rightsFrom}`].filter(Boolean).join('\n'),
+          tooltip: [node.label, unit, node.rightsFrom && labels.graph.rightsFrom(node.rightsFrom)].filter(Boolean).join('\n'),
         },
         position: { ...positions.get(node.id)! },
       });
@@ -223,7 +224,7 @@ export function GraphCanvas(props: Props) {
       elements.push({
         classes: 'header',
         grabbable: false,
-        data: { id: `header:${header.kind}`, label: KIND_LABELS[header.kind] },
+        data: { id: `header:${header.kind}`, label: labels.kinds[header.kind] },
         position: { x: header.x, y: header.y },
       });
     }
@@ -264,12 +265,12 @@ export function GraphCanvas(props: Props) {
           color: DEPTH_COLORS[depth],
           width: DEPTH_WIDTHS[depth],
           tooltip: Object.entries(edge.verbs)
-            .map(([v, d]) => `${ACTION_LABELS[v as Action]} : ${DEPTH_LABELS[d]}`)
+            .map(([v, d]) => labels.common.pair(labels.actions[v as Action], labels.depths[d]))
             .join('\n'),
         });
       });
-      cy.current!.edges('[kind = "hierarchy"]').data('tooltip', 'Accès hiérarchique');
-      cy.current!.edges('[kind = "link"]').data('tooltip', 'Entités liées, sans effet sur les accès');
+      cy.current!.edges('[kind = "hierarchy"]').data('tooltip', labels.graph.hierarchyAccess);
+      cy.current!.edges('[kind = "link"]').data('tooltip', labels.graph.linkNote);
     });
   }, [graph, verb, layout]);
 
@@ -309,17 +310,17 @@ export function GraphCanvas(props: Props) {
 
   return (
     <div class="canvas">
-      <div class="canvas-surface" ref={container} role="img" aria-label="Graphe des accès. Le détail est lisible dans le panneau." />
+      <div class="canvas-surface" ref={container} role="img" aria-label={labels.graph.description} />
       <div class="tooltip" ref={tooltip} hidden />
       <div class="zoom">
-        <button type="button" title="Agrandir" aria-label="Agrandir" onClick={() => zoomBy(1.3)}>
+        <button type="button" title={labels.graph.zoomIn} aria-label={labels.graph.zoomIn} onClick={() => zoomBy(1.3)}>
           +
         </button>
-        <button type="button" title="Réduire" aria-label="Réduire" onClick={() => zoomBy(1 / 1.3)}>
+        <button type="button" title={labels.graph.zoomOut} aria-label={labels.graph.zoomOut} onClick={() => zoomBy(1 / 1.3)}>
           −
         </button>
         <button type="button" onClick={showAll}>
-          Tout voir
+          {labels.graph.showAll}
         </button>
       </div>
     </div>

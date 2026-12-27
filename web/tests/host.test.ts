@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { detectHost } from '../src/gateway/detectHost';
 
-const xrm = { getClientUrl: () => 'https://demo.example/org', getVersion: () => '9.2.0.0' };
+const xrm = { getClientUrl: () => 'https://demo.example/org', getVersion: () => '9.2.0.0', userSettings: { languageId: 1036 } };
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -11,6 +11,7 @@ it('ressource web ouverte seule : contexte donné par ClientGlobalContext', asyn
   expect(host.kind).toBe('solution');
   expect(host.surveys.location).toBe('Stockage de ce navigateur');
   expect(host.gateway.connect).toBeUndefined();
+  expect(host.language.initial).toBe(1036);
 });
 
 it("ressource web dans une app : contexte pris sur la fenêtre d'accueil", async () => {

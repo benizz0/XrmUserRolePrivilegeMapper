@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSurvey, serializeSurvey } from '../src/core/survey';
-import { BrowserFiles, BrowserSurveyStore, warnBeforeUnload } from '../src/storage/browserStorage';
+import { BrowserFiles, BrowserLanguage, BrowserSurveyStore, warnBeforeUnload } from '../src/storage/browserStorage';
 
 const ORG = 'https://demo.example/org';
 
@@ -47,6 +47,26 @@ describe('enquêtes dans le navigateur', () => {
     await expect(new BrowserSurveyStore(ORG).load('absente')).rejects.toThrow("n'existe plus");
     const full = { setItem: () => { throw new DOMException('quota', 'QuotaExceededError'); } } as unknown as Storage;
     await expect(new BrowserSurveyStore(ORG, full).save('a', '{}')).rejects.toThrow('Exportez');
+  });
+});
+
+describe('langue dans le navigateur', () => {
+  it("le choix l'emporte sur la langue de l'hôte, et n'est pas pris pour une enquête", async () => {
+    expect(new BrowserLanguage().initial).toBeNull();
+    expect(new BrowserLanguage(1036).initial).toBe(1036);
+    await new BrowserLanguage(1036).save(1033);
+    expect(new BrowserLanguage(1036).initial).toBe(1033);
+    expect(await new BrowserSurveyStore(ORG).list()).toEqual([]);
+  });
+
+  it('valeur abîmée : la langue de l’hôte', () => {
+    localStorage.setItem('urpm:language', 'français');
+    expect(new BrowserLanguage(1036).initial).toBe(1036);
+  });
+
+  it('stockage plein : message lisible', async () => {
+    const full = { getItem: () => null, setItem: () => { throw new DOMException('quota', 'QuotaExceededError'); } } as unknown as Storage;
+    await expect(new BrowserLanguage(1036, full).save(1033)).rejects.toThrow("n'a pas pu être enregistrée");
   });
 });
 

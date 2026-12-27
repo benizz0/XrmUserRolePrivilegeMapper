@@ -13,12 +13,12 @@ import {
   type Securable,
   type TaskPrivilege,
 } from '../core/model';
+import { errorText, labels } from '../labels';
 import { chunk, fetchXml, isEqual, isIn, mapLimit, where } from '../gateway/fetchXml';
 import type { DataverseGateway, Row } from '../gateway/types';
 
 const text = (row: Row, key: string): string => (row[key] === null || row[key] === undefined ? '' : String(row[key]));
 const guid = (row: Row, key: string): Guid | null => (row[key] ? String(row[key]) : null);
-const message = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 /** Lit un réglage booléen d'`orgdborgsettings` ; absent = valeur par défaut documentée. */
 export function readOrgSetting(xml: string, name: string, fallback: boolean): boolean {
@@ -27,7 +27,7 @@ export function readOrgSetting(xml: string, name: string, fallback: boolean): bo
 }
 
 export async function loadDirectory(gateway: DataverseGateway): Promise<Directory> {
-  const warnings: string[] = [];
+  const warnings: Directory['warnings'] = [];
   const [organizations, units, users, teams, roles, positions, entities, unbound] = await Promise.all([
     gateway.fetchAll(
       fetchXml('organization', {
@@ -67,12 +67,12 @@ export async function loadDirectory(gateway: DataverseGateway): Promise<Director
     gateway
       .fetchAll(fetchXml('position', { attributes: ['positionid', 'name', 'parentpositionid'], order: 'positionid' }))
       .catch((error: unknown) => {
-        warnings.push(`Postes illisibles, hiérarchie par poste ignorée : ${message(error)}`);
+        warnings.push(() => labels.warnings.positions(errorText(error)));
         return [] as Row[];
       }),
     gateway.getEntities(),
     gateway.fetchAll(UNBOUND_PRIVILEGES).catch((error: unknown) => {
-      warnings.push(`Privilèges divers illisibles : ${message(error)}`);
+      warnings.push(() => labels.warnings.privileges(errorText(error)));
       return [] as Row[];
     }),
   ]);
@@ -144,7 +144,9 @@ function readTaskPrivileges(rows: Row[], entities: readonly EntityInfo[]): TaskP
     found.set(id, {
       id,
       name,
-      label: privilegeLabel(name),
+      get label() {
+        return privilegeLabel(name);
+      },
       organizationOwned: !row.canbebasic && !row.canbelocal && !row.canbedeep,
       // Non documenté, mesuré avec RetrieveUserPrivileges : un compte restreint garde les privilèges au droit
       // d'accès « lecture », sauf la promotion d'un administrateur.
@@ -165,7 +167,7 @@ function readHierarchy(organization: Row, settings: string): HierarchySettings {
   };
 }
 
-async function loadRoles(gateway: DataverseGateway, warnings: string[]): Promise<Role[]> {
+async function loadRoles(gateway: DataverseGateway, warnings: Directory['warnings']): Promise<Role[]> {
   const attributes = ['roleid', 'name', 'businessunitid', 'parentrootroleid'];
   let inheritanceKnown = true;
   let rows: Row[];
@@ -175,9 +177,7 @@ async function loadRoles(gateway: DataverseGateway, warnings: string[]): Promise
     // Colonne absente de certaines versions on-premises ; une autre cause échouera aussi sur la seconde requête.
     inheritanceKnown = false;
     rows = await gateway.fetchAll(fetchXml('role', { attributes, order: 'roleid' }));
-    warnings.push(
-      "Cette version n'indique pas l'héritage des rôles d'équipe : le niveau Utilisateur reçu par une équipe est limité aux enregistrements de l'équipe.",
-    );
+    warnings.push(() => labels.warnings.inheritance);
   }
   return rows.map((r) => ({
     id: text(r, 'roleid'),

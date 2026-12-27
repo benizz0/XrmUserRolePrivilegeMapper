@@ -1,5 +1,5 @@
 import { AccessMode, VERBS, type EntityInfo, type Verb } from '../core/model';
-import { BrowserFiles, BrowserSurveyStore, warnBeforeUnload } from '../storage/browserStorage';
+import { BrowserFiles, BrowserLanguage, BrowserSurveyStore, warnBeforeUnload } from '../storage/browserStorage';
 import type { ComponentRef, DataverseGateway, Host, LookupTarget, RequiredComponent, Row } from './types';
 
 /**
@@ -416,6 +416,7 @@ export function createDemoHost(): Host {
     gateway: createDemoGateway(),
     surveys: new BrowserSurveyStore('demo'),
     files: new BrowserFiles(),
+    language: new BrowserLanguage(),
     setUnsaved: warnBeforeUnload,
   };
 }

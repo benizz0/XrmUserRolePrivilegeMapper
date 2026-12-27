@@ -1,9 +1,11 @@
 import type { EntityInfo } from '../core/model';
+import { LabelError, labels } from '../labels';
 import type {
   ComponentRef,
   DataverseGateway,
   FileExchange,
   HostContext,
+  LanguageStore,
   LookupTarget,
   Progress,
   RequiredComponent,
@@ -18,9 +20,12 @@ export interface WebViewChannel {
   addEventListener(type: 'message', listener: (event: { data: unknown }) => void): void;
 }
 
+/** Erreurs que l'hôte désigne sans les rédiger : les textes sont ici. Voir AccessMapperControl.cs. */
+type ErrorCode = 'notConnected';
+
 type HostMessage =
   | { id: number; kind: 'result'; value: unknown }
-  | { id: number; kind: 'error'; message: string }
+  | { id: number; kind: 'error'; message: string; code?: ErrorCode | null }
   | { id: number; kind: 'rows'; rows: Row[] }
   | { id: number; kind: 'progress'; done: number; total: number }
   | { kind: 'event'; name: string };
@@ -72,7 +77,7 @@ export class WebViewBridge {
         return;
       case 'error':
         this.pending.delete(message.id);
-        call.reject(new Error(message.message));
+        call.reject(message.code ? new LabelError(() => labels.errors[message.code!]) : new Error(message.message));
         return;
       case 'result':
         this.pending.delete(message.id);
@@ -95,8 +100,11 @@ export class WebViewGateway implements DataverseGateway {
 }
 
 export class WebViewSurveyStore implements SurveyStore {
-  readonly location = 'Dossier Settings de XrmToolBox';
   constructor(private readonly bridge: WebViewBridge) {}
+
+  get location() {
+    return labels.surveys.inXrmToolBox;
+  }
 
   list = () => this.bridge.call<SurveySummary[]>('surveys.list');
   load = (id: string) => this.bridge.call<string>('surveys.load', { id });
@@ -120,7 +128,20 @@ export class WebViewFiles implements FileExchange {
   exportFile = async (fileName: string, content: string | Blob) =>
     this.bridge.call<boolean>('files.export', {
       fileName,
+      fileType: labels.dialogs.file(/\.[^.]*$/.exec(fileName)?.[0] ?? ''),
       ...(typeof content === 'string' ? { text: content } : { base64: await toBase64(content) }),
     });
-  importJson = async () => (await this.bridge.call<{ json: string | null }>('files.import')).json;
+  importJson = async () => (await this.bridge.call<{ json: string | null }>('files.import', { fileType: labels.dialogs.surveyFile })).json;
 }
+
+/** Le choix est gardé par l'hôte : le stockage de la page est dans un dossier temporaire. */
+export async function webViewLanguage(bridge: WebViewBridge): Promise<LanguageStore> {
+  return {
+    initial: await bridge.call<number>('language.get').catch(() => null),
+    save: (lcid) => bridge.call<void>('language.save', { lcid }),
+  };
+}
+
+/** L'hôte pose cette question avant de fermer ; null : rien à perdre. */
+export const setUnsaved = (bridge: WebViewBridge, unsaved: boolean): void =>
+  void bridge.call('setUnsaved', { question: unsaved ? labels.dialogs.closeUnsaved : null });

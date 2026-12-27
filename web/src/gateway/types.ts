@@ -90,11 +90,19 @@ export interface FileExchange {
   importJson(): Promise<string | null>;
 }
 
+/** Langue de l'interface. Un LCID, comme dans Dynamics et Windows. */
+export interface LanguageStore {
+  /** Choix de la personne, sinon langue que l'hôte lui connaît. null : l'hôte n'en sait rien. */
+  readonly initial: number | null;
+  save(lcid: number): Promise<void>;
+}
+
 export interface Host {
   kind: 'solution' | 'xrmtoolbox' | 'demo';
   gateway: DataverseGateway;
   surveys: SurveyStore;
   files: FileExchange;
+  language: LanguageStore;
   /** Permet à l'hôte de prévenir avant une fermeture qui perdrait l'enquête en cours. */
   setUnsaved(unsaved: boolean): void;
 }
