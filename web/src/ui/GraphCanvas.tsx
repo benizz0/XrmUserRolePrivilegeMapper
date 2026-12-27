@@ -19,6 +19,8 @@ interface Props {
   highlight: Highlight | null;
   /** Nœud à amener à l'écran ; un nouvel objet relance le mouvement. */
   target: { id: string } | null;
+  /** Largeur choisie pour le panneau voisin. */
+  panelWidth: number;
   onSelect(nodeId: string | null): void;
 }
 
@@ -146,11 +148,17 @@ const STYLE: cytoscape.StylesheetJson = [
 ];
 
 export function GraphCanvas(props: Props) {
-  const { cy, graph, directory, arrangement, layout, verb, highlight, target, onSelect } = props;
+  const { cy, graph, directory, arrangement, layout, verb, highlight, target, panelWidth, onSelect } = props;
   const container = useRef<HTMLDivElement>(null);
   const tooltip = useRef<HTMLDivElement>(null);
-  /** Vrai tant que l'utilisateur n'a pas déplacé la vue : le graphe suit alors la taille du cadre. */
+  /** Vrai tant que l'utilisateur n'a ni déplacé la vue ni réglé le panneau : le graphe suit alors la taille du cadre. */
   const fitted = useRef(true);
+  // Régler le panneau garde la position et le zoom. Fait pendant le rendu, donc avant que le cadre change de taille.
+  const lastPanelWidth = useRef(panelWidth);
+  if (lastPanelWidth.current !== panelWidth) {
+    lastPanelWidth.current = panelWidth;
+    fitted.current = false;
+  }
   const select = useRef(onSelect);
   select.current = onSelect;
   const unitNames = useMemo(() => new Map(directory.businessUnits.map((b) => [b.id, b.name])), [directory]);
