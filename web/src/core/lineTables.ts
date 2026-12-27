@@ -1,4 +1,4 @@
-import type { Action, EntityInfo, Securable } from './model';
+import type { Action, EntityInfo, Securable, Verb } from './model';
 
 /**
  * Tables sans privilège propre, dont Dataverse contrôle l'accès sur une autre table. Aucune API ne le dit. Source :
@@ -13,15 +13,19 @@ const MAIN_TABLE = new Map([
 ]);
 
 /**
- * Droit contrôlé sur la table principale, pour les seules actions mesurées dans un vrai environnement : lire partout, le
- * reste sur les lignes de devis. Pour les autres tables, la source dit la même chose, mais un rôle de lecture qui supprime
- * des lignes est trop surprenant pour être affiché sans l'avoir mesuré. Créer n'y est pas : il faut « Créer » et
- * « Ajouter à », qui peuvent venir de deux rôles, donc aucun trait du graphe ne le dirait.
+ * Droit contrôlé sur la table principale. Documenté par la même source et mesuré en ligne sur les cinq tables, y compris
+ * pour supprimer : un rôle de lecture qui a « Ajouter à » supprime des lignes, et « Supprimer » n'y sert à rien.
+ * Créer n'y est pas, voir `rightsToCreate`. Les autres actions ne sont ni documentées ni mesurées.
  */
-const MEASURED: Partial<Record<Action, Action>> = { Read: 'Read' };
-const MEASURED_ON = new Map<string, Partial<Record<Action, Action>>>([
-  ['quote', { Read: 'Read', Write: 'Write', Delete: 'AppendTo' }],
-]);
+const CHECKED: Partial<Record<Action, Verb>> = { Read: 'Read', Write: 'Write', Delete: 'AppendTo' };
+
+/**
+ * Droits qu'il faut tous avoir sur la table principale pour créer une ligne. Ils peuvent venir de rôles différents : aucun
+ * trait du graphe ne le dirait. Pour un produit, « Écrire » et « Ajouter » ne sont pas documentés, mais Dataverse les
+ * réclame ; « Ajouter » pas à chaque fois, sans que la condition soit connue.
+ */
+export const rightsToCreate = (main: EntityInfo): readonly Verb[] =>
+  main.logicalName === 'product' ? ['Create', 'Write', 'Append', 'AppendTo'] : ['Create', 'AppendTo'];
 
 /** Rattache chaque table de lignes aux privilèges de sa table principale. */
 export function withLineTables(entities: readonly EntityInfo[]): EntityInfo[] {
@@ -34,9 +38,9 @@ export function withLineTables(entities: readonly EntityInfo[]): EntityInfo[] {
 }
 
 /**
- * Droit que Dataverse contrôle pour cette action. null : table de lignes, et action qui n'est pas mesurée ou qui demande
- * deux droits. Ne pas la présenter comme un refus.
+ * Droit que Dataverse contrôle pour cette action. null : table de lignes, et action qui demande plusieurs droits ou dont
+ * la règle n'est pas vérifiée. Ne pas la présenter comme un refus.
  */
 export function checkedAction({ main }: Securable, action: Action): Action | null {
-  return main ? (MEASURED_ON.get(main.logicalName) ?? MEASURED)[action] ?? null : action;
+  return main ? CHECKED[action] ?? null : action;
 }

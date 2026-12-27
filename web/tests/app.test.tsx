@@ -355,9 +355,10 @@ describe('graphe', () => {
     await sees('Droits de la table principale');
     await sees('Entités liées');
     await find('Ligne de devis · Entités');
-    await sees('Viennent de Devis : lire une ligne y demande « Lire », écrire demande « Écrire »');
+    await sees('Viennent de Devis : lire une ligne y demande « Lire », écrire « Écrire »');
+    await sees('créer « Créer » + « Ajouter à ».');
     expect(root.querySelector('.details td.none')!.textContent).toBe('?');
-    await sees('« ? » : règle non vérifiée, ou qui demande deux droits');
+    await sees('« ? » : demande plusieurs droits, ou règle non vérifiée');
     await click('Nadia Ferrand, Supprimer');
     await sees('Dataverse contrôle ici « Ajouter à » sur Devis.');
 

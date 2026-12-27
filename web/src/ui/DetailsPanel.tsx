@@ -1,6 +1,6 @@
 import { useMemo } from 'preact/hooks';
 import { modeLimit, type AccessEngine, type Explanation, type Grant } from '../core/access';
-import { checkedAction } from '../core/lineTables';
+import { checkedAction, rightsToCreate } from '../core/lineTables';
 import { nodeId, type AccessGraph, type GraphNode, type NodeKind, type SurveyScope, type Targets } from '../core/graph';
 import {
   Depth,
@@ -155,14 +155,12 @@ function Identity({ engine, graph, targets, node, directory, onOpen }: Props & {
   }
   if (node.kind === 'entity') {
     rows.push(['Nom logique', <code>{node.members[0]}</code>]);
-    const entity = targets.entities.find((e) => e.logicalName === node.members[0]);
-    if (entity?.main) {
-      const others = 'écrire demande « Écrire », supprimer « Ajouter à », créer « Créer » et « Ajouter à »';
+    const main = targets.entities.find((e) => e.logicalName === node.members[0])?.main;
+    if (main) {
+      const toCreate = rightsToCreate(main).map((verb) => `« ${ACTION_LABELS[verb]} »`).join(' + ');
       rows.push([
         'Droits',
-        checkedAction(entity, 'Write')
-          ? `Viennent de ${entity.main.displayName} : lire une ligne y demande « Lire », ${others}.`
-          : `Viennent de ${entity.main.displayName} : lire une ligne y demande « Lire ». Pour les autres actions, Microsoft documente, sans que ce soit vérifié : ${others}.`,
+        `Viennent de ${main.displayName} : lire une ligne y demande « Lire », écrire « Écrire », supprimer « Ajouter à », créer ${toCreate}.`,
       ]);
     }
     const near = graph.edges
@@ -281,7 +279,7 @@ function GrantItem(props: {
   );
 }
 
-const UNKNOWN = 'Règle non vérifiée, ou qui demande deux droits';
+const UNKNOWN = 'Demande plusieurs droits, ou règle non vérifiée';
 
 function DepthCell(props: { depth: Depth | null; label: string; active: boolean; onClick?: () => void }) {
   if (props.depth === null) {

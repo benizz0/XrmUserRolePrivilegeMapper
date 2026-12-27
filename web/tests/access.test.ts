@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { AccessEngine, depthFromMask } from '../src/core/access';
-import { checkedAction, withLineTables } from '../src/core/lineTables';
+import { checkedAction, rightsToCreate, withLineTables } from '../src/core/lineTables';
 import {
   AccessMode,
   Depth,
@@ -325,7 +325,7 @@ describe('tables de lignes', () => {
     expect(explain({ WriteQuote: Depth.Global }, line).granted).toBe(false);
   });
 
-  it('écrire une ligne de devis demande « Écrire » sur le devis, supprimer demande « Ajouter à »', () => {
+  it('écrire une ligne demande « Écrire » sur la principale, supprimer demande « Ajouter à »', () => {
     const depths = (privileges: Record<string, Depth>) =>
       (['Write', 'Delete'] as const).map((action) => engineWith(privileges).explainUser(boss, line, action).depth);
     expect(depths({ WriteQuote: Depth.Local, DeleteQuote: Depth.Global })).toEqual([Depth.Local, Depth.None]);
@@ -347,16 +347,14 @@ describe('tables de lignes', () => {
     expect((['Read', 'Delete'] as const).map((a) => engine.explainUser(reader, line, a).granted)).toEqual([true, false]);
   });
 
-  it('ne tranche ni la création, qui demande deux droits, ni ce qui n’est pas mesuré', () => {
+  it('ne tranche ni la création, qui demande plusieurs droits, ni ce qui n’est pas vérifié', () => {
     const all = Object.fromEntries(quote.privileges.map((p) => [p.id, Depth.Global]));
     for (const action of ['Create', 'AppendTo'] as const) {
       expect(engineWith(all).explainUser(boss, line, action).granted, action).toBe(false);
       expect([checkedAction(line, action), checkedAction(quote, action)], action).toEqual([null, action]);
     }
-    const invoice = { ...quote, logicalName: 'invoice' };
-    const invoiceLine = withLineTables([invoice, bare('invoicedetail')])[1]!;
-    const known = (['Read', 'Write', 'Delete'] as const).map((action) => checkedAction(invoiceLine, action));
-    expect(known).toEqual(['Read', null, null]);
+    expect(rightsToCreate(quote)).toEqual(['Create', 'AppendTo']);
+    expect(rightsToCreate({ ...quote, logicalName: 'product' })).toEqual(['Create', 'Write', 'Append', 'AppendTo']);
   });
 });
 

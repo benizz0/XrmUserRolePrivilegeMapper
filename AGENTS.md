@@ -85,8 +85,9 @@ Points vérifiés dans la documentation Microsoft, faciles à casser par une sim
   supposé identique pour le mode 2. `prvPromoteToAdmin` fait exception : perdu malgré son `accessright`.
 - Table de lignes (`quotedetail`, etc.) : aucun privilège propre, Dataverse contrôle ceux de la table principale. Lire
   demande « Lire », écrire « Écrire », supprimer « Ajouter à » (« Supprimer » n'y sert à rien), créer « Créer » et
-  « Ajouter à ». La portée est celle de l'enregistrement principal. Documenté pour la 8.2 sur les cinq tables. Mesuré en
-  ligne : lire sur les cinq, le reste sur `quotedetail` seulement ; ce qui n'est pas mesuré n'est pas calculé.
+  « Ajouter à ». La portée est celle de l'enregistrement principal. Documenté pour la 8.2 et mesuré en ligne sur les cinq
+  tables, avec un écart : créer un `productpricelevel` demande aussi « Écrire » et, le plus souvent, « Ajouter » sur le
+  produit.
 - Pour mesurer un droit, attendre que le résultat soit stable : Dataverse annonce un changement de rôle dans
   `RetrieveUserPrivileges` avant que tous ses serveurs l'appliquent.
 - Réglages dans `organization.orgdborgsettings` : `ManagersMustBeInSameOrParentBusinessUnitAsReports`,
