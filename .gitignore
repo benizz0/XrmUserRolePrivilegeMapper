@@ -11,7 +11,7 @@ node_modules/
 dist/
 
 # Réglages propres à un poste
-.claude/settings.local.json
+.claude/
 .env
 .env.*
 *.log
