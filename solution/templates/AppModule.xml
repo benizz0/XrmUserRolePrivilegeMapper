@@ -2,17 +2,17 @@
     <AppModuleSiteMap>
       <SiteMapUniqueName>{{UNIQUE_NAME}}</SiteMapUniqueName>
       <SiteMap>
-        <Area Id="urpm_area" ShowGroups="true">
+        <Area Id="bnz_area" ShowGroups="true">
           <Titles>
             <Title LCID="1033" Title="User Role Privilege Mapper" />
             <Title LCID="1036" Title="Cartographie des accès" />
           </Titles>
-          <Group Id="urpm_group" IsProfile="false">
+          <Group Id="bnz_group" IsProfile="false">
             <Titles>
               <Title LCID="1033" Title="Security" />
               <Title LCID="1036" Title="Sécurité" />
             </Titles>
-            <SubArea Id="urpm_accessmap" Icon="$webresource:{{ICON}}" VectorIcon="$webresource:{{ICON}}" Url="$webresource:{{PAGE}}" AvailableOffline="false" PassParams="false">
+            <SubArea Id="bnz_accessmap" Icon="$webresource:{{ICON}}" VectorIcon="$webresource:{{ICON}}" Url="$webresource:{{PAGE}}" AvailableOffline="false" PassParams="false">
               <Titles>
                 <Title LCID="1033" Title="Access map" />
                 <Title LCID="1036" Title="Cartographie des accès" />

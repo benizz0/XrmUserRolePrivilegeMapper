@@ -56,6 +56,22 @@ describe('paquets de la solution', () => {
     }
   });
 
+  // Le préfixe est écrit dans la configuration et dans les modèles : le build ne contrôle que la configuration.
+  it.each(['8.2', '9.1', '9.2'])("%s : tous les noms portent le préfixe de l'éditeur", (target) => {
+    const files = buildManifests(config, target, true);
+    const publisher = parse(files['solution.xml']).getElementsByTagName('Publisher')[0]!;
+    const text = (tag: string) => publisher.getElementsByTagName(tag)[0]!.textContent;
+    expect(text('UniqueName')).toBe('Benizz0');
+    expect(text('CustomizationPrefix')).toBe(config.customizationPrefix);
+    // Les deux langues, comme le reste de la solution : un éditeur nommé en français seul n'a pas été essayé en anglais.
+    expect([...publisher.getElementsByTagName('LocalizedName')].map((n) => n.getAttribute('languagecode'))).toEqual(['1033', '1036']);
+    const names = [
+      ...all(files['solution.xml'], /schemaName="([^"]+)"/),
+      ...all(files['customizations.xml'], /<(?:Area|Group|SubArea) Id="([^"]+)"/),
+    ];
+    expect(names.filter((name) => !name.startsWith(`${config.customizationPrefix}_`))).toEqual([]);
+  });
+
   // Seul accès à l'outil depuis l'ancien client web, 8.2 compris : la liste des solutions n'a pas d'emplacement de bouton connu.
   it.each(['8.2', '9.1', '9.2'])("%s : la page de configuration de la solution ouvre l'outil", (target) => {
     const files = buildManifests(config, target, true);
@@ -120,11 +136,11 @@ describe('paquets de la solution', () => {
   it("refuse ce qu'un serveur refuserait à l'import", () => {
     const online = { ...config, targets: { ...config.targets, '9.1': { ...config.targets['9.1'], generatedBy: 'CrmLive' } } };
     expect(() => buildManifests(online, '9.1', false)).toThrow('OnPremise');
-    const hyphen = { ...config, webResources: [{ ...config.webResources[0]!, name: 'urpm_/access-mapper/index.html' }] };
+    const hyphen = { ...config, webResources: [{ ...config.webResources[0]!, name: 'bnz_/access-mapper/index.html' }] };
     expect(() => buildManifests(hyphen, '9.2', false)).toThrow('8.2');
-    const missingPage = { ...config, page: 'urpm_/accessmapper/absent.html' };
+    const missingPage = { ...config, page: 'bnz_/accessmapper/absent.html' };
     expect(() => buildManifests(missingPage, '9.2', false)).toThrow('absent.html');
-    const missingIcon = { ...config, appModule: { ...config.appModule, icon: 'urpm_/accessmapper/absent.svg' } };
+    const missingIcon = { ...config, appModule: { ...config.appModule, icon: 'bnz_/accessmapper/absent.svg' } };
     expect(() => buildManifests(missingIcon, '9.2', false)).toThrow('absent.svg');
     const tooOld = { ...config, targets: { ...config.targets, '8.2': { ...config.targets['8.2'], appModule: true } } };
     expect(() => buildManifests(tooOld, '8.2', false)).toThrow('9.0');

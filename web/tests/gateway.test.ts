@@ -201,7 +201,7 @@ it('sépare les enquêtes par organisation', async () => {
 });
 
 it('trouve ClientGlobalContext en gardant organisation et jeton de version', () => {
-  expect(globalContextScriptUrl('/org/%7B637%7D/WebResources/urpm_/accessmapper/index.html')).toBe(
+  expect(globalContextScriptUrl('/org/%7B637%7D/WebResources/bnz_/accessmapper/index.html')).toBe(
     '/org/%7B637%7D/WebResources/ClientGlobalContext.js.aspx',
   );
   expect(globalContextScriptUrl('/index.html')).toBeNull();
