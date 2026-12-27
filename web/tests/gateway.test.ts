@@ -122,6 +122,43 @@ describe('Web API', () => {
     expect(String(http.mock.calls[0]![0])).toContain('IsBPFEntity');
   });
 
+  describe('relations', () => {
+    const contact = {
+      ReferencingEntity: 'contact',
+      ReferencingAttribute: 'parentcustomerid',
+      ReferencedEntity: 'account',
+      CascadeConfiguration: { Assign: 'Cascade', Delete: 'Cascade', Merge: 'Cascade', Reparent: 'Active', Share: 'UserOwned' },
+    };
+    const read = async (entities: string[], value: unknown[]) => {
+      const http = vi.fn(async (_url: unknown) => json({ value }));
+      const found = await new WebApiGateway(xrm, http as unknown as typeof fetch).getRelationships(entities);
+      return { found, urls: http.mock.calls.map(([url]) => decodeURIComponent(String(url))) };
+    };
+
+    // La même forme est vérifiée pour le C# dans DataverseReaderTests.cs.
+    it('rend la cascade telle quelle, réduite aux actions utiles', async () => {
+      const { found, urls } = await read(['contact', 'task'], [contact, { ...contact, CascadeConfiguration: null }]);
+      const cascade = { assign: 'Cascade', delete: 'Cascade', reparent: 'Active', share: 'UserOwned', unshare: null };
+      const unknown = { assign: null, delete: null, reparent: null, share: null, unshare: null };
+      const lookup = { referencing: 'contact', attribute: 'parentcustomerid', referenced: 'account' };
+      expect(found).toEqual([{ ...lookup, cascade }, { ...lookup, cascade: unknown }]);
+      expect(urls).toHaveLength(1);
+      expect(urls[0]).toContain("$filter=ReferencingEntity eq 'contact' or ReferencingEntity eq 'task'");
+    });
+
+    it('au-delà de cent tables, lit tout en une requête sans filtre et ne garde que les tables voulues', async () => {
+      const many = ['contact', ...Array.from({ length: 100 }, (_, i) => `demo_${i}`)];
+      const { found, urls } = await read(many, [contact, { ...contact, ReferencingEntity: 'lead' }]);
+      expect(found.map((r) => r.referencing)).toEqual(['contact']);
+      expect(urls).toHaveLength(1);
+      expect(urls[0]).not.toContain('$filter');
+    });
+
+    it('sans table, ne demande rien', async () => {
+      expect(await read([], [contact])).toEqual({ found: [], urls: [] });
+    });
+  });
+
   it('langues activées', async () => {
     const http = vi.fn(async (_url: unknown) => json({ RetrieveProvisionedLanguages: [1036, 1033] }));
     expect(await new WebApiGateway(xrm, http as unknown as typeof fetch).getLanguages()).toEqual([1036, 1033]);
