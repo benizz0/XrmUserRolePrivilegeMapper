@@ -6,5 +6,5 @@ export default defineConfig({
   base: './',
   plugins: [viteSingleFile()],
   build: { target: 'es2020', outDir: 'dist', emptyOutDir: true },
-  test: { environment: 'jsdom', include: ['tests/**/*.test.ts'] },
+  test: { environment: 'jsdom', include: ['tests/**/*.test.{ts,tsx}'] },
 });

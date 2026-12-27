@@ -19,3 +19,6 @@ dist/
 # Enquêtes : elles contiennent noms, logins et URL d'un environnement réel
 [Ss]urveys/
 [Ee]nquetes/
+
+# Tests
+TestResults/
