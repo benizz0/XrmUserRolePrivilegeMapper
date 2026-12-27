@@ -535,7 +535,7 @@ describe('privilèges divers', () => {
     const loaded = await loadDirectory(broken);
     expect(loaded.privileges).toEqual([]);
     expect(loaded.users.length).toBe(directory.users.length);
-    expect(loaded.warnings[0]!()).toContain('interdit');
+    expect(loaded.warnings[0]!.text()).toContain('interdit');
   });
 });
 

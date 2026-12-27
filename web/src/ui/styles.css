@@ -95,12 +95,12 @@ button {
   cursor: pointer;
 }
 
-button:hover:not(:disabled) {
+button:hover:not(:disabled, [aria-disabled='true']) {
   background: var(--accent-soft);
   border-color: var(--accent);
 }
 
-button:disabled {
+button:is(:disabled, [aria-disabled='true']) {
   color: #7a7a7a;
   background: var(--plane);
   cursor: default;
@@ -199,6 +199,19 @@ label:has(> input:is([type='checkbox'], [type='radio'])) {
   color: var(--muted);
 }
 
+.refresh {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  /* L'heure change de largeur à chaque actualisation : le bouton ne doit pas bouger. */
+  font-variant-numeric: tabular-nums;
+}
+
+/* Sans effet sur une seule ligne ; à droite quand l'en-tête passe sur deux. */
+.topbar .refresh {
+  margin-left: auto;
+}
+
 main {
   flex: 1;
   min-height: 0;
@@ -247,6 +260,15 @@ main {
   display: grid;
   gap: 10px;
   justify-items: start;
+}
+
+.page section > header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
 }
 
 /* Deux colonnes si la place le permet, sinon une seule. */

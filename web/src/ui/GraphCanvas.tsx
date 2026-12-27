@@ -159,6 +159,7 @@ export function GraphCanvas(props: Props) {
     lastPanelWidth.current = panelWidth;
     fitted.current = false;
   }
+  const drawn = useRef(directory);
   const select = useRef(onSelect);
   select.current = onSelect;
   const unitNames = useMemo(() => new Map(directory.businessUnits.map((b) => [b.id, b.name])), [directory]);
@@ -258,6 +259,10 @@ export function GraphCanvas(props: Props) {
       instance.elements().remove();
       instance.add(elements);
     });
+    // Après une actualisation, l'endroit et le zoom que la personne avait choisis restent.
+    const refreshed = drawn.current !== directory;
+    drawn.current = directory;
+    if (refreshed && !fitted.current) return;
     instance.fit(undefined, FIT_PADDING);
     fitted.current = true;
   }, [graph, arrangement, layout, unitNames]);

@@ -47,6 +47,9 @@ La même interface tourne dans XrmToolBox et dans Dynamics (ressource web), en l
   formulaires, les vues et les dépendances Dynamics, et propose les entités liées avec la raison de chacune.
 - **Export du graphe** : image PNG, PlantUML, Mermaid, Graphviz DOT ou GraphML. L'export suit les filtres, le
   regroupement et l'ordre affichés. Mermaid place lui-même les éléments : lui seul peut s'écarter de cet ordre.
+- **Actualiser** : relit ce que montre l'écran, sans rouvrir l'outil, et donne l'heure de la dernière lecture. La liste relit les
+  enquêtes enregistrées ; les filtres, les éléments proposés et les vues ; le graphe, les rôles, équipes, utilisateurs et
+  privilèges. L'enquête non enregistrée, l'élément choisi et les options restent. En cas d'échec, l'affichage est conservé, avec un message.
 - **Français ou anglais** : l'interface prend la langue réglée dans Dynamics, ou celle de Windows dans XrmToolBox, et
   l'anglais pour toute autre langue. Le choix fait sous **Langues**, sur le menu principal, est gardé. Les exports suivent
   la même langue.
@@ -219,6 +222,9 @@ Règles d'architecture, modèle de sécurité et pièges connus : [AGENTS.md](AG
   faut plusieurs droits, qui peuvent venir de rôles différents. Les autres tables sans privilège n'apparaissent pas.
 - Privilèges divers : Dataverse ne publie pas leur libellé. Les plus courants ont un nom dans la langue de l'interface,
   les autres un nom tiré de leur nom technique, toujours affiché à côté.
+- Actualiser le graphe ne relit pas les tables : une table ajoutée ou renommée apparaît en actualisant depuis les filtres.
+- Un élément choisi puis supprimé dans Dynamics quitte l'enquête ouverte à l'actualisation, avec un message. Si c'était le seul
+  de son onglet, cet onglet ne filtre plus rien.
 - Les deux langues se choisissent sur le menu principal, pas dans une enquête ouverte : enregistrer avant d'y revenir.
 - La langue des noms ne change que les tables et les titres du sitemap, et revient à celle de la personne à chaque
   ouverture de l'outil. Les noms de vues, de formulaires et d'apps restent dans la langue où Dataverse les donne ; rôles, équipes et

@@ -1,6 +1,6 @@
 import type { Guid } from '../core/model';
 import { fetchXml, isEqual, where } from '../gateway/fetchXml';
-import type { DataverseGateway, Row } from '../gateway/types';
+import type { DataverseGateway } from '../gateway/types';
 import { errorText, LabelError, labels } from '../labels';
 
 /** Vues Dynamics des utilisateurs et des équipes. Elles aident à choisir ; l'enquête n'en garde rien. */
@@ -34,8 +34,11 @@ export interface Views extends Record<ViewKind, View[]> {
 /** Vues affichées dans une liste. Les autres types (recherche rapide, vue associée…) attendent un contexte. */
 const MAIN_VIEW = 0;
 
-/** Ne rejette pas : des vues système illisibles n'empêchent pas de se servir des vues personnelles, et inversement. */
-export async function listViews(gateway: DataverseGateway, dimension: ViewDimension): Promise<Views> {
+/**
+ * Ne rejette pas : des vues système illisibles n'empêchent pas de se servir des vues personnelles, et inversement. À leur
+ * place, celles de `known`, déjà affichées.
+ */
+export async function listViews(gateway: DataverseGateway, dimension: ViewDimension, known?: Views | null): Promise<Views> {
   const warnings: Views['warnings'] = [];
   const read = async (kind: ViewKind): Promise<View[]> => {
     const { table, key } = SOURCES[kind];
@@ -47,8 +50,9 @@ export async function listViews(gateway: DataverseGateway, dimension: ViewDimens
     const query = fetchXml(table, { attributes: [key, 'name', 'fetchxml'], body: active, order: key });
     const rows = await gateway.fetchAll(query).catch((error: unknown) => {
       warnings.push(() => labels.warnings.views[kind](errorText(error)));
-      return [] as Row[];
+      return null;
     });
+    if (!rows) return known?.[kind] ?? [];
     return rows
       .map((r) => ({ id: String(r[key]), name: String(r.name ?? ''), fetchXml: String(r.fetchxml ?? '') }))
       // Sans requête, la vue est calculée par Dynamics (`queryapi`), comme « Utilisateurs sans rôles de sécurité attribués ».

@@ -126,7 +126,16 @@ export interface Organization {
   matrixOwnership: boolean;
 }
 
-/** Annuaire de sécurité, chargé une fois par connexion. */
+/** Ce qui peut manquer à l'annuaire sans l'empêcher de se charger. */
+export type OptionalPart = 'inheritance' | 'positions' | 'privileges' | 'languages';
+
+export interface DirectoryWarning {
+  part: OptionalPart;
+  /** Fonction : la langue peut changer pendant qu'il est affiché. */
+  text(): string;
+}
+
+/** Annuaire de sécurité, lu à la connexion puis à chaque actualisation. */
 export interface Directory {
   organization: Organization;
   businessUnits: BusinessUnit[];
@@ -137,8 +146,14 @@ export interface Directory {
   languages: EnvironmentLanguages;
   entities: EntityInfo[];
   privileges: TaskPrivilege[];
-  /** Fonctions : la langue peut changer pendant qu'ils sont affichés. */
-  warnings: (() => string)[];
+  warnings: DirectoryWarning[];
+  /** Début de la dernière lecture : ce qui a changé pendant qu'elle durait a pu lui échapper. */
+  readAt: {
+    /** Tables et langues. Actualiser le graphe ne les relit pas. */
+    tables: Date;
+    /** Tout le reste. */
+    access: Date;
+  };
 }
 
 export interface Pair {

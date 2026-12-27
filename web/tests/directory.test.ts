@@ -20,7 +20,7 @@ describe("lecture de l'annuaire", () => {
     );
     expect(directory.roles.length).toBeGreaterThan(0);
     expect(directory.roles.every((r) => !r.memberInheritance)).toBe(true);
-    expect(directory.warnings.map((w) => w()).join()).toContain("l'héritage des rôles");
+    expect(directory.warnings.map((w) => w.text()).join()).toContain("l'héritage des rôles");
   });
 
   it.each([
@@ -54,8 +54,39 @@ describe("lecture de l'annuaire", () => {
     const directory = await loadDirectory({ ...demo, getLanguages: () => Promise.reject(new Error('refusé')) });
     expect(directory.languages.enabled).toEqual([]);
     expect(directory.entities[0]!.displayName).toBe('Compte');
-    expect(directory.warnings.map((w) => w()).join()).toContain('refusé');
+    expect(directory.warnings.map((w) => w.text()).join()).toContain('refusé');
     expect(inLanguage(directory, 1033)).toBe(directory);
+  });
+
+  it('actualisation sans les tables : elles sont gardées avec leur heure et leur avertissement, le reste est relu', async () => {
+    const known = await loadDirectory({ ...demo, getLanguages: () => Promise.reject(new Error('refusé')) });
+    known.readAt = { tables: new Date(0), access: new Date(0) };
+    const unused = () => Promise.reject(new Error('lecture inutile'));
+    const gateway = { ...altered((fetch, rows) => (fetch.includes('"team"') ? rows.slice(1) : rows)), getEntities: unused, getLanguages: unused };
+    const read = await loadDirectory(gateway, { known, tables: false });
+    expect(read.entities).toBe(known.entities);
+    expect(read.privileges.map((p) => p.id)).toEqual(known.privileges.map((p) => p.id));
+    expect(read.teams).toHaveLength(known.teams.length - 1);
+    expect(read.warnings.map((w) => w.part)).toEqual(['languages']);
+    expect(read.readAt.tables).toEqual(new Date(0));
+    expect(read.readAt.access.getTime()).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ['privileges', '"privilege"'],
+    ['positions', '"position"'],
+    ['inheritance', 'isinherited'],
+  ])('actualisation moins complète que l’affichage (%s) : un échec, sauf si cela manquait déjà', async (part, query) => {
+    const broken = altered((fetch, rows) => {
+      if (fetch.includes(query)) throw new Error('interdit');
+      return rows;
+    });
+    const complete = await loadDirectory(demo);
+    await expect(loadDirectory(broken, { known: complete, tables: true })).rejects.toThrow('interdit');
+    const partial = await loadDirectory(broken);
+    const again = await loadDirectory(broken, { known: partial, tables: true });
+    expect(again.warnings.map((w) => w.part)).toEqual([part]);
+    expect((await loadDirectory(demo, { known: partial, tables: true })).warnings).toEqual([]);
   });
 
   it('beaucoup d’utilisateurs : lit toute la table au lieu de multiplier les requêtes', async () => {

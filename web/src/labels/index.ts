@@ -50,6 +50,12 @@ export const formatDate = (date: Date): string => date.toLocaleDateString(labels
 export const formatDateTime = (date: Date): string =>
   date.toLocaleString(labels.locale, { dateStyle: 'medium', timeStyle: 'short' });
 
+/** Heure d'aujourd'hui, à la seconde pour voir la différence entre deux actualisations. La date s'y ajoute un autre jour. */
+export const formatMoment = (date: Date): string =>
+  date.toDateString() === new Date().toDateString()
+    ? date.toLocaleTimeString(labels.locale, { timeStyle: 'medium' })
+    : date.toLocaleString(labels.locale, { dateStyle: 'medium', timeStyle: 'medium' });
+
 /** Erreur dont le texte suit la langue, même si elle change pendant que l'erreur est affichée. */
 export class LabelError extends Error {
   constructor(readonly text: () => string) {

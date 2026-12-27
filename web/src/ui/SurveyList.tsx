@@ -20,6 +20,8 @@ interface Props {
   onCopy(id: string): void;
   onExport(id: string): void;
   onRemove(summary: SurveySummary): void;
+  /** Bouton qui relit cette liste. */
+  refresh: ComponentChildren;
   /** Placé avant les enquêtes enregistrées : leur nombre ne le repousse jamais hors de l'écran. */
   children: ComponentChildren;
 }
@@ -56,7 +58,10 @@ export function SurveyList(props: Props) {
       </section>
       {props.children}
       <section>
-        <h2>{labels.surveys.savedSurveys}</h2>
+        <header>
+          <h2>{labels.surveys.savedSurveys}</h2>
+          {props.refresh}
+        </header>
         <p class="muted">{location}</p>
         {local.length === 0 ? (
           <p>{surveys.length === 0 ? labels.surveys.none : labels.surveys.noneHere}</p>
@@ -75,7 +80,7 @@ export function SurveyList(props: Props) {
 }
 
 /** `foreign` : enquêtes d'un autre environnement, qui ne s'ouvrent qu'une fois copiées. */
-function SurveyTable(props: Omit<Props, 'children'> & { foreign?: boolean }) {
+function SurveyTable(props: Omit<Props, 'children' | 'refresh'> & { foreign?: boolean }) {
   const { surveys, ready, foreign } = props;
   return (
     <table class="list surveys">

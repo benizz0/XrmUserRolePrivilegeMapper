@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'preact/hooks';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { inLanguage } from '../core/environmentLanguage';
 import type { Directory } from '../core/model';
 import {
@@ -24,8 +24,10 @@ import { showLanguage } from './labels';
 import { GraphPage } from './GraphPage';
 import { ImportDialog, type Picked } from './ImportDialog';
 import { LanguageChoices } from './LanguageChoices';
+import { Refresh } from './Refresh';
 import { SurveyEditor } from './SurveyEditor';
 import { SurveyList } from './SurveyList';
+import { useAccess } from './useAccess';
 
 type Page = 'surveys' | 'edit' | 'graph';
 
@@ -50,6 +52,14 @@ export function App({ host }: { host: Host }) {
   const [importing, setImporting] = useState<SourceKind | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [attempt, setAttempt] = useState(0);
+  /** Dernière lecture de la liste des enquêtes. */
+  const [listedAt, setListedAt] = useState<Date | null>(null);
+  const [listing, setListing] = useState(false);
+  const [rereading, setRereading] = useState(false);
+  /** Échec d'une actualisation : ce qui était affiché le reste. */
+  const [refreshError, setRefreshError] = useState<unknown>(null);
+  /** Numéro de la dernière actualisation : après un changement de connexion, la réponse de l'ancienne est ignorée. */
+  const turn = useRef(0);
   /** Changer cet état redessine toute l'application, donc relit tous les textes. */
   const [language, setLanguage] = useState(activeLanguage);
   /** Langue des noms venus de l'environnement ; null : celle où Dataverse les donne à la personne. */
@@ -72,7 +82,9 @@ export function App({ host }: { host: Host }) {
   };
 
   const refreshList = useCallback(async () => {
+    const start = new Date();
     const list = await host.surveys.list();
+    setListedAt(start);
     setSurveys(list.sort((a, b) => b.modifiedOn.localeCompare(a.modifiedOn)));
   }, [host]);
 
@@ -100,12 +112,47 @@ export function App({ host }: { host: Host }) {
     });
     return () => {
       current = false;
+      turn.current++;
+      setRereading(false);
+      setRefreshError(null);
     };
   }, [host, attempt, run, refreshList]);
+
+  const refreshSurveys = async () => {
+    setRefreshError(null);
+    setListing(true);
+    await refreshList().catch(setRefreshError);
+    setListing(false);
+  };
+
+  const refreshDirectory = async (known: Directory, tables: boolean) => {
+    const mine = ++turn.current;
+    setRefreshError(null);
+    setRereading(true);
+    try {
+      const read = await loadDirectory(host.gateway, { known, tables });
+      if (mine === turn.current) setLoaded(read);
+    } catch (e) {
+      if (mine === turn.current) setRefreshError(e);
+    }
+    if (mine === turn.current) setRereading(false);
+  };
+
+  /** Relit ce que l'écran affiché utilise, et rien d'autre. */
+  const refresh = () => {
+    if (page === 'surveys') void refreshSurveys();
+    else if (loaded) void refreshDirectory(loaded, page === 'edit');
+  };
+
+  // Le message parle de l'écran où l'actualisation a échoué.
+  useEffect(() => setRefreshError(null), [page]);
 
   // Le catalogue copie les noms : celui des privilèges divers suit la langue de l'interface, celui des entités est dans
   // l'annuaire.
   const catalog = useMemo(() => (directory ? buildCatalog(directory) : null), [directory, language]);
+
+  const graph = useAccess(host.gateway, page === 'graph' ? directory : null, survey);
+  const failure = refreshError ?? (graph.access && graph.error);
 
   /** L'environnement connecté, complet une fois lu. */
   const here: EnvironmentOrigin = {
@@ -116,8 +163,9 @@ export function App({ host }: { host: Host }) {
 
   useEffect(() => host.setUnsaved(dirty), [host, dirty]);
 
-  // Après un changement de connexion, les identifiants de l'enquête ouverte sont ceux de l'ancien environnement. Une langue
-  // ne change que sur le menu principal, sans enquête ouverte : ici, l'annuaire vient toujours d'être relu.
+  // Après un changement de connexion, les identifiants de l'enquête ouverte sont ceux de l'ancien environnement ; après une
+  // actualisation, certains n'existent plus. Une langue ne change que sur le menu principal, sans enquête ouverte : ici,
+  // l'annuaire vient toujours d'être relu.
   useEffect(() => {
     if (!catalog || !survey) return;
     // Enregistrer dans un autre environnement écraserait l'originale, privée des éléments introuvables ici : sans
@@ -137,7 +185,9 @@ export function App({ host }: { host: Host }) {
     }
     // L'enquête du moment, pas celle du rendu : un choix fait entre les deux serait perdu.
     setSurvey((current) => current && resolveSurvey(current, catalog).survey);
-    setMissing(resolveSurvey(survey, catalog).missing);
+    // Ceux déjà signalés ont quitté l'enquête : cette recherche ne les retrouve pas, leur message doit rester.
+    const lost = resolveSurvey(survey, catalog).missing;
+    setMissing((known) => [...known, ...lost]);
   }, [catalog]);
 
   const show = (next: Survey, target: Page, changed: boolean, lost: FilterItem[] = []) => {
@@ -276,6 +326,14 @@ export function App({ host }: { host: Host }) {
             </button>
           </>
         )}
+        {survey && directory && page !== 'surveys' && (
+          <Refresh
+            hint={labels.refresh.hints[page]}
+            reading={rereading || graph.reading}
+            readAt={page === 'graph' ? (graph.access?.directory ?? directory).readAt.access : directory.readAt.tables}
+            onRefresh={refresh}
+          />
+        )}
         <span class="environment">{context?.environment}</span>
       </header>
 
@@ -293,6 +351,24 @@ export function App({ host }: { host: Host }) {
             </button>
           )}
           <button type="button" class="quiet" onClick={() => setError(null)}>
+            {labels.common.close}
+          </button>
+        </div>
+      )}
+      {failure !== null && (
+        <div class="notice error" role="alert">
+          <p>{labels.refresh.failed(errorText(failure))}</p>
+          <button type="button" onClick={refresh}>
+            {labels.common.retry}
+          </button>
+          <button
+            type="button"
+            class="quiet"
+            onClick={() => {
+              setRefreshError(null);
+              graph.clearError();
+            }}
+          >
             {labels.common.close}
           </button>
         </div>
@@ -323,7 +399,7 @@ export function App({ host }: { host: Host }) {
       )}
       {directory && directory.warnings.length > 0 && page !== 'surveys' && (
         <div class="notice" role="status">
-          <p>{directory.warnings.map((warning) => warning()).join(' ')}</p>
+          <p>{directory.warnings.map((warning) => warning.text()).join(' ')}</p>
         </div>
       )}
 
@@ -343,6 +419,9 @@ export function App({ host }: { host: Host }) {
             onCopy={copy}
             onExport={exportSurvey}
             onRemove={remove}
+            refresh={
+              <Refresh hint={labels.refresh.hints.surveys} reading={listing} readAt={listedAt} onRefresh={refresh} />
+            }
           >
             <LanguageChoices
               language={language}
@@ -358,6 +437,7 @@ export function App({ host }: { host: Host }) {
             survey={survey}
             catalog={catalog}
             users={directory.users}
+            readAt={directory.readAt.tables}
             hierarchy={directory.organization.hierarchy}
             onChange={(next) => {
               setSurvey(next);
@@ -369,9 +449,9 @@ export function App({ host }: { host: Host }) {
         )}
         {page === 'graph' && survey && directory && (
           <GraphPage
-            gateway={host.gateway}
-            directory={directory}
-            survey={survey}
+            access={graph.access}
+            error={graph.error}
+            onRetry={graph.retry}
             onEdit={() => setPage('edit')}
             onExport={(extension, content) =>
               run(async () => void (await host.files.exportFile(fileName(survey, extension), await content())))
