@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useMemo, useState } from 'preact/hooks';
 import { inLanguage, languageName, shownLanguage } from '../core/environmentLanguage';
 import type { Directory } from '../core/model';
 import {
@@ -105,21 +105,16 @@ export function App({ host }: { host: Host }) {
     organizationId: directory?.organization.id ?? '',
   };
 
-  // L'hôte garde la question à poser avant de fermer : elle suit la langue.
-  useEffect(() => host.setUnsaved(dirty), [host, dirty, language]);
+  useEffect(() => host.setUnsaved(dirty), [host, dirty]);
 
-  // Après un changement de connexion, les identifiants de l'enquête ouverte sont ceux de l'ancien environnement. Après un
-  // changement de langue, seuls des noms changent : la nouvelle enquête fait refaire le graphe avec eux, et l'avis sur les
-  // éléments introuvables, déjà retirés de l'enquête, reste affiché.
-  const resolvedIn = useRef<Directory | null>(null);
+  // Après un changement de connexion, les identifiants de l'enquête ouverte sont ceux de l'ancien environnement. Une langue
+  // ne change que sur le menu principal, sans enquête ouverte : ici, l'annuaire vient toujours d'être relu.
   useEffect(() => {
-    const sameEnvironment = resolvedIn.current === loaded;
-    resolvedIn.current = loaded;
     if (!catalog || !survey) return;
     // Enregistrer dans un autre environnement écraserait l'originale, privée des éléments introuvables ici : sans
     // modification l'enquête se referme, sinon elle continue en copie. Le GUID seul suffit, l'enquête ouverte étant
     // forcément née ou rattachée là où elle a été ouverte.
-    if (!sameEnvironment && survey.origin.organizationId !== here.organizationId) {
+    if (survey.origin.organizationId !== here.organizationId) {
       if (!dirty) {
         setSurvey(null);
         setPage('surveys');
@@ -133,7 +128,7 @@ export function App({ host }: { host: Host }) {
     }
     // L'enquête du moment, pas celle du rendu : un choix fait entre les deux serait perdu.
     setSurvey((current) => current && resolveSurvey(current, catalog).survey);
-    if (!sameEnvironment) setMissing(resolveSurvey(survey, catalog).missing);
+    setMissing(resolveSurvey(survey, catalog).missing);
   }, [catalog]);
 
   const show = (next: Survey, target: Page, changed: boolean, lost: FilterItem[] = []) => {
@@ -273,7 +268,7 @@ export function App({ host }: { host: Host }) {
           </>
         )}
         <span class="environment">{context?.connected ? context.environment : labels.app.notConnected}</span>
-        {directory && directory.languages.enabled.length > 1 && (
+        {page === 'surveys' && directory && directory.languages.enabled.length > 1 && (
           <label title={labels.language.namesHint}>
             {labels.language.names}{' '}
             <select value={shownLanguage(directory.languages) ?? ''} onChange={(e) => setNamesIn(Number(e.currentTarget.value))}>
@@ -290,18 +285,20 @@ export function App({ host }: { host: Host }) {
             {context?.connected ? labels.app.changeConnection : labels.app.connect}
           </button>
         )}
-        <select
-          aria-label={labels.language.label}
-          title={labels.language.label}
-          value={language}
-          onChange={(e) => chooseLanguage(Number(e.currentTarget.value))}
-        >
-          {LANGUAGES.map(({ lcid, labels: { name, locale } }) => (
-            <option key={lcid} value={lcid} lang={locale}>
-              {name}
-            </option>
-          ))}
-        </select>
+        {page === 'surveys' && (
+          <select
+            aria-label={labels.language.label}
+            title={labels.language.label}
+            value={language}
+            onChange={(e) => chooseLanguage(Number(e.currentTarget.value))}
+          >
+            {LANGUAGES.map(({ lcid, labels: { name, locale } }) => (
+              <option key={lcid} value={lcid} lang={locale}>
+                {name}
+              </option>
+            ))}
+          </select>
+        )}
       </header>
 
       {error !== null && (

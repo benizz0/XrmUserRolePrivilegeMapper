@@ -46,9 +46,11 @@ La même interface tourne dans XrmToolBox et dans Dynamics (ressource web), en l
 - **Export du graphe** : image PNG, PlantUML, Mermaid, Graphviz DOT ou GraphML. L'export suit les filtres, le
   regroupement et l'ordre affichés. Mermaid place lui-même les éléments : lui seul peut s'écarter de cet ordre.
 - **Français ou anglais** : l'interface prend la langue réglée dans Dynamics, ou celle de Windows dans XrmToolBox, et
-  l'anglais pour toute autre langue. Le choix fait en haut à droite est gardé. Les exports suivent la même langue.
-- **Noms dans une autre langue** : « Noms en » affiche les tables et les titres du sitemap dans une des langues activées dans
-  l'environnement. Au départ, celle de la personne connectée. Sans traduction, c'est la langue de base, puis le nom logique.
+  l'anglais pour toute autre langue. Le choix fait en haut à droite du menu principal est gardé. Les exports suivent la
+  même langue.
+- **Noms dans une autre langue** : « Noms en », sur le menu principal, affiche les tables et les titres du sitemap dans une
+  des langues activées dans l'environnement. Au départ, celle de la personne connectée. Sans traduction, c'est la langue de
+  base, puis le nom logique.
 
 ## Installer
 
@@ -213,9 +215,10 @@ Règles d'architecture, modèle de sécurité et pièges connus : [AGENTS.md](AG
   faut plusieurs droits, qui peuvent venir de rôles différents. Les autres tables sans privilège n'apparaissent pas.
 - Privilèges divers : Dataverse ne publie pas leur libellé. Les plus courants ont un nom dans la langue de l'interface,
   les autres un nom tiré de leur nom technique, toujours affiché à côté.
-- « Noms en » ne change que les tables et les titres du sitemap, et revient à la langue de la personne à chaque ouverture.
-  Les noms de vues, de formulaires et d'apps restent dans la langue où Dataverse les donne ; rôles, équipes et divisions
-  n'ont qu'un nom.
+- Les deux langues se choisissent sur le menu principal, pas dans une enquête ouverte : enregistrer avant d'y revenir.
+- « Noms en » ne change que les tables et les titres du sitemap, et revient à la langue de la personne à chaque ouverture
+  de l'outil. Les noms de vues, de formulaires et d'apps restent dans la langue où Dataverse les donne ; rôles, équipes et
+  divisions n'ont qu'un nom.
 - Vues : elles servent seulement à choisir. L'enquête garde les personnes et les équipes choisies, pas la vue : elle ne suit
   pas ses changements. Une vue comme « mes équipes » dépend de la personne connectée. Une vue limitée à ses premières lignes
   (`top`) rend ici tout ce que ses filtres acceptent. Quelques vues système calculées par Dynamics, comme « Utilisateurs sans

@@ -64,6 +64,8 @@ Une interface, deux hôtes. `web/src/gateway/detectHost.ts` choisit l'hôte au d
 - Deux langues indépendantes : celle de l'interface (`labels`) et celle des noms venus de l'environnement
   (`core/environmentLanguage.ts`). Les passerelles rendent toutes les traductions, `core` choisit : langue voulue, langue
   de base, nom logique. Une enquête garde les titres du sitemap dans toutes leurs langues.
+- Ces deux langues se choisissent seulement sur le menu principal, donc jamais avec une enquête ouverte : l'ouverture relit
+  les noms de l'enquête, rien d'autre ne le fait après un changement de langue.
 - Un onglet de filtre a un seul mode, `include` ou `exclude`. Sans choix, il veut dire « tout » dans les deux modes, sauf
   les privilèges divers : toujours en `include`, et « aucun » sans choix.
 

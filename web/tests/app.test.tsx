@@ -911,6 +911,26 @@ describe('graphe', () => {
   });
 });
 
+describe('choix des langues', () => {
+  const choices = () => root.querySelectorAll('.topbar select').length;
+
+  it('proposés sur le menu principal, jamais dans une enquête ouverte', async () => {
+    await store();
+    start();
+    await field('Noms en');
+    expect(choices()).toBe(2);
+    await click('Modifier');
+    await sees('Actions étudiées');
+    expect(choices()).toBe(0);
+    await click('Afficher le graphe');
+    await sees('utilisateurs retenus');
+    expect(choices()).toBe(0);
+    await click('Enquêtes');
+    await field('Noms en');
+    expect(choices()).toBe(2);
+  });
+});
+
 describe('langue', () => {
   const pick = async (lcid: number) => {
     const select = await vi.waitFor(() => root.querySelector<HTMLSelectElement>('.topbar select[aria-label]')!);
@@ -937,7 +957,7 @@ describe('langue', () => {
     return french!.filter((text) => text && !english!.includes(text) && !data.has(text) && visible.has(text));
   };
 
-  it('changer en plein travail traduit tout, sans perdre les modifications', async () => {
+  it('une enquête ouverte après le changement est entièrement traduite', async () => {
     await store((s) => {
       s.filters.entities.refs = [
         { id: 'account', key: 'account', label: 'Compte' },
@@ -946,11 +966,9 @@ describe('langue', () => {
       s.filters.privileges.refs = [{ id: '?', key: 'prvExportToExcel', label: 'Exporter vers Excel' }];
     });
     start();
-    await click('Modifier');
-    await check('Contact');
-    await sees('Un élément de cette enquête est introuvable');
-
     await pick(1033);
+    await click('Edit');
+    await check('Contact');
     await sees('One item of this survey was not found in Démo and was removed: Table disparue (entities)');
     await sees('Kept: 2, and nothing else.');
     expect(named('Save')!.disabled).toBe(false);
@@ -968,17 +986,16 @@ describe('langue', () => {
     expect(await frenchLeft()).toEqual([]);
   });
 
-  it('le graphe ouvert et ses exports suivent, privilèges divers compris', async () => {
+  it('le graphe et ses exports suivent, privilèges divers compris', async () => {
     await store((s) => {
       s.filters.entities.refs = [{ id: 'account', key: 'account', label: 'Compte' }];
       s.filters.privileges.refs = [{ id: '?', key: 'prvExportToExcel', label: 'Exporter vers Excel' }];
     });
     start();
-    await click('Enquête test');
-    await sees('utilisateurs retenus');
     await pick(1033);
+    await click('Enquête test');
     await sees('users kept');
-    // Le graphe est refait avec les nouveaux noms : la liste de recherche dit quand il est prêt.
+    // La liste de recherche dit quand le graphe est prêt.
     const wanted = 'Export to Excel · Miscellaneous privileges';
     const input = await vi.waitFor(() => {
       expect([...root.querySelectorAll<HTMLOptionElement>('datalist option')].map((o) => o.value)).toContain(wanted);
@@ -1029,16 +1046,14 @@ describe('langue des noms', () => {
   it('propose les langues activées, celle de la personne choisie, et renomme sans perdre les choix', async () => {
     const saved = await store((s) => void (s.filters.entities.refs = refs));
     start();
-    await click('Modifier');
     const select = (await field('Noms en')) as unknown as HTMLSelectElement;
     expect([...select.options].map((o) => o.textContent)).toEqual(['français', 'anglais']);
     expect(select.value).toBe('1036');
-    await sees('Table disparue');
 
     await pick(1033);
-    await sees('Account');
+    await click('Modifier');
     expect((await field('Account')).checked).toBe(true);
-    // Sans traduction : la langue de base. L'avis et l'interface ne bougent pas.
+    // Sans traduction : la langue de base. L'interface garde la sienne.
     expect((await field('Visite commerciale')).checked).toBe(true);
     await sees('Table disparue');
     await sees('Actions étudiées');
@@ -1052,11 +1067,13 @@ describe('langue des noms', () => {
         'account Account', 'demo_visite Visite commerciale', 'quote Quote',
       ]);
     });
+    await click('Enquêtes');
     await pick(1036);
+    await click('Modifier');
     expect((await field('Devis')).checked).toBe(true);
   });
 
-  it('le graphe ouvert, ses groupes et ses exports suivent', async () => {
+  it('le graphe, ses groupes et ses exports suivent', async () => {
     await store((s) => {
       s.filters.entities.refs = refs.slice(0, 2);
       s.origin.siteMap = [
@@ -1064,12 +1081,12 @@ describe('langue des noms', () => {
       ];
     });
     start();
+    await pick(1033);
     await click('Enquête test');
     await sees('utilisateurs retenus');
     const grouping = root.querySelector('.toolbar option[value=siteMap]')!.closest('select')!;
     grouping.value = 'siteMap';
     grouping.dispatchEvent(new Event('change', { bubbles: true }));
-    await pick(1033);
     await vi.waitFor(async () => {
       await click('Graphviz DOT');
       const { content } = exported[exported.length - 1]!;
@@ -1083,8 +1100,7 @@ describe('langue des noms', () => {
     ['langues illisibles', () => Promise.reject(new Error('refusé'))],
   ])('%s : rien à choisir', async (_case, getLanguages) => {
     start({ getLanguages });
-    await click('Vide');
-    await sees('Compte');
+    await vi.waitFor(() => expect(named('Vide')!.disabled).toBe(false));
     expect(root.querySelectorAll('.topbar select')).toHaveLength(1);
   });
 });
