@@ -111,7 +111,7 @@ function Links({ ids, graph, onOpen }: { ids: string[]; graph: AccessGraph; onOp
   );
 }
 
-function Identity({ engine, graph, targets, node, directory, onOpen }: Props & { directory: Directory }) {
+function Identity({ engine, scope, graph, targets, node, directory, onOpen }: Props & { directory: Directory }) {
   const unit = directory.businessUnits.find((b) => b.id === node.businessUnitId)?.name;
   const outgoing = (kind: string, prefix = '') =>
     graph.edges.filter((e) => e.source === node.id && e.kind === kind && e.target.startsWith(prefix)).map((e) => e.target);
@@ -127,7 +127,14 @@ function Identity({ engine, graph, targets, node, directory, onOpen }: Props & {
     const limit = labels.details.accessModes[modeLimit(people[0]!)];
     if (limit) rows.push([labels.details.accessMode, limit]);
     rows.push([labels.details.directRoles, <Links ids={outgoing('assigned')} graph={graph} onOpen={onOpen} />]);
-    rows.push([labels.details.teams, <Links ids={outgoing('member')} graph={graph} onOpen={onOpen} />]);
+    rows.push([
+      labels.details.teams,
+      scope.survey.options.hideTeams ? (
+        <span class="muted">{labels.details.teamsHidden}</span>
+      ) : (
+        <Links ids={outgoing('member')} graph={graph} onOpen={onOpen} />
+      ),
+    ]);
     const reports = outgoing('hierarchy');
     if (reports.length) rows.push([labels.details.reports, <Links ids={reports} graph={graph} onOpen={onOpen} />]);
   }
@@ -179,7 +186,7 @@ function Why({ engine, scope, graph, targets, question, onAsk }: Props & { quest
   const { main } = subject.target;
   const checked = checkedAction(subject.target, question.action);
   const holder = node.members.length > 1 ? labels.details.eachMember : node.label;
-  const hidden = result.grants.filter((g) => !scope.role(g.role.rootId) || (g.team && !scope.team(g.team.id))).length;
+  const hidden = result.grants.filter((g) => !scope.role(g.role.rootId) || (g.team && !scope.drawsTeam(g.team.id))).length;
   return (
     <section class="why" aria-live="polite">
       <h3>

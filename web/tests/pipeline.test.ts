@@ -161,6 +161,65 @@ describe('graphe', () => {
     expect(marc.nodes.has(id('Ventes Paris'))).toBe(false);
   });
 
+  it('masquer les équipes ne laisse que les rôles attribués directement, sans changer le calcul', async () => {
+    const { graph, labels, engine, layout } = await graphOf((s) => void (s.options.hideTeams = true));
+    expect(labels('team')).toEqual([]);
+    expect(graph.edges.filter((e) => e.kind === 'member' || e.source.startsWith('team:'))).toEqual([]);
+    expect(layout().headers.map((h) => h.kind)).toEqual(['user', 'role', 'entity']);
+    expect(labels('user')).toContain('Hugo Perrin');
+    // Rôle reçu seulement par une équipe, et personnes qui n'ont que des rôles d'équipe.
+    expect(labels('role')).toContain('Commercial');
+    expect(labels('role')).not.toContain('Projet Atlas');
+    expect(labels('user')).not.toContain('Technicien 1');
+    expect(graph.usersWithoutAccess.map((u) => u.name)).toContain('Technicien 1');
+    const hugo = directory.users.find((u) => u.name === 'Hugo Perrin')!;
+    const opportunity = directory.entities.find((e) => e.logicalName === 'opportunity')!;
+    expect(engine.explainUser(hugo, opportunity, 'Read').grants.some((g) => g.team?.name === 'Projet Atlas')).toBe(true);
+  });
+
+  it('une équipe masquée désigne encore ses membres', async () => {
+    const { labels } = await graphOf((s) => {
+      s.options.hideTeams = true;
+      s.filters.teams.refs = [pick('teams', 'Projet Atlas')];
+    });
+    expect(labels('user')).toEqual(['Hugo Perrin', 'Marc Leroy']);
+    expect(labels('team')).toEqual([]);
+  });
+
+  it('ne regroupe pas des personnes que seules des équipes masquées distinguent', async () => {
+    const survey = createSurvey('test', 'Démo', '');
+    survey.options.hideTeams = true;
+    const [first, second] = directory.users.filter((u) => u.name.startsWith('Commercial Paris'));
+    const role = directory.roles.find((r) => r.name === 'Commercial')!;
+    survey.filters.users.refs = [first!, second!].map((u) => ({ id: u.id, key: u.login, label: u.name }));
+    const scope = new SurveyScope(directory, survey);
+    const targets = scopedTargets(directory, scope);
+    const read = await loadAssignments(gateway, directory, [first!.id, second!.id], targets.entities);
+    const users = (memberships: typeof read.memberships) => {
+      const userRoles = [first!, second!].map((u) => ({ from: u.id, to: role.id }));
+      const engine = new AccessEngine(directory, { ...read, userRoles, memberships });
+      return buildGraph(engine, scope, targets, { groupIdenticalUsers: true }).nodes.filter((n) => n.kind === 'user');
+    };
+    expect(users(read.memberships)).toHaveLength(1);
+    expect(users(read.memberships.filter((m) => m.from !== second!.id))).toHaveLength(2);
+  });
+
+  it('les exports suivent le graphe sans équipes', async () => {
+    const { graph } = await graphOf((s) => void (s.options.hideTeams = true));
+    const style: GraphStyle = {
+      title: 't',
+      kindLabels: labels.kinds,
+      kindColors: { user: '#000000', team: '#000000', role: '#000000', entity: '#000000', privilege: '#000000' },
+      group: () => null,
+      edge: () => ({ label: '', color: '#000000', width: 1 }),
+    };
+    for (const format of TEXT_FORMATS) {
+      const text = format.write(graph, style);
+      expect(text, format.extension).toContain('Hugo Perrin');
+      expect(text, format.extension).not.toContain('Ventes Lyon');
+    }
+  });
+
   it('retire les rôles exclus de l’affichage, pas du calcul', async () => {
     const { labels, engine } = await graphOf((s) => {
       s.filters.roles = { mode: 'exclude', order: 'auto', refs: [pick('roles', 'Commercial')] };

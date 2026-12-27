@@ -819,6 +819,41 @@ describe('graphe', () => {
     await sees('Attribution directe, rôle Responsable des ventes');
   });
 
+  it('masquer les équipes s’enregistre, et le graphe comme la fiche disent ce qui manque', async () => {
+    const { id } = await store(choose);
+    start();
+    await click('Modifier');
+    const option = await field('Ne pas afficher les équipes');
+    expect(option.checked).toBe(false);
+    const note = document.getElementById(option.getAttribute('aria-describedby')!)!;
+    expect(note.textContent).toBe('Attention : les rôles hérités des équipes sont ignorés dans le graphe.');
+    option.click();
+    await click('Enregistrer');
+    await vi.waitFor(async () => expect(parseSurvey(await host.surveys.load(id)).options.hideTeams).toBe(true));
+
+    await click('Afficher le graphe');
+    await sees('utilisateurs retenus');
+    expect(drawn.layout!.headers.map((h) => h.kind)).toEqual(['user', 'role', 'entity', 'privilege']);
+    expect(root.querySelector('.status')!.textContent).toContain('Équipes masquées');
+    await find('Exporter vers Excel · Privilèges divers');
+    await click('Claire Dumas, Détenu');
+    await sees('Équipe Direction, rôle Lecture globale');
+    await sees('Un de ces chemins est masqué dans le graphe');
+    await find('Claire Dumas · Utilisateurs');
+    await sees('masquées dans le graphe');
+  });
+
+  it('sans aucun rôle direct, le graphe vide rappelle que les équipes sont masquées', async () => {
+    await store((s) => {
+      s.options.hideTeams = true;
+      s.filters.users.refs = [{ id: '?', key: 'technicien.1@demo.example', label: 'Technicien 1' }];
+    });
+    start();
+    await click('Enquête test');
+    await sees("Le seul utilisateur retenu n'a pas de droit affichable");
+    await sees('Équipes masquées');
+  });
+
   it('une table de lignes dit d’où viennent ses droits, et ce qui reste indéterminé', async () => {
     await store((s) => {
       s.filters.entities.refs = ['quote', 'quotedetail'].map((id) => ({ id, key: id, label: id }));

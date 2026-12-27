@@ -81,7 +81,7 @@ export function SurveyEditor(props: Props) {
   const changedLinks = [links.added.length && `+${links.added.length}`, links.removed.length && `−${links.removed.length}`]
     .filter(Boolean)
     .join(' ');
-  const check = (key: 'includeChildBusinessUnits' | 'includeDisabledUsers' | 'includeApplicationUsers' | 'hierarchy') => ({
+  const check = (key: Exclude<keyof Survey['options'], 'verbs'>) => ({
     type: 'checkbox' as const,
     checked: options[key],
     onChange: (e: Event) => setOption({ [key]: (e.currentTarget as HTMLInputElement).checked }),
@@ -143,6 +143,13 @@ export function SurveyEditor(props: Props) {
             <input {...check('includeApplicationUsers')} />
             {labels.editor.applicationUsers}
           </label>
+          <label>
+            <input {...check('hideTeams')} aria-describedby="hide-teams-note" />
+            {labels.editor.hideTeams}
+          </label>
+          <p class="muted" id="hide-teams-note">
+            {labels.editor.hideTeamsNote}
+          </p>
         </fieldset>
         <button type="button" class="primary" onClick={onShowGraph}>
           {labels.editor.showGraph}

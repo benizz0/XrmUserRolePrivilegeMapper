@@ -8,8 +8,8 @@ export const SURVEY_SCHEMA = 'user-role-privilege-mapper/survey';
 /**
  * 2 : ajout des privilèges sans table. Une enquête v1 se lit telle quelle, sans aucun choisi.
  * 3, pas encore publiée : un seul mode par onglet, un ordre d'affichage, les emplacements du sitemap avec leurs titres dans
- * toutes les langues, les liens entre entités et le GUID de l'organisation d'origine. Avant, chaque onglet avait deux
- * listes, `allow` et `deny` : voir `fromLists`.
+ * toutes les langues, les liens entre entités, le GUID de l'organisation d'origine et l'option qui masque les équipes.
+ * Avant, chaque onglet avait deux listes, `allow` et `deny` : voir `fromLists`.
  */
 export const SURVEY_VERSION = 3;
 
@@ -58,6 +58,8 @@ export interface SurveyOptions {
   includeDisabledUsers: boolean;
   includeApplicationUsers: boolean;
   hierarchy: boolean;
+  /** Ni équipes ni rôles reçus d'elles dans le graphe. Une équipe choisie désigne toujours ses membres. */
+  hideTeams: boolean;
 }
 
 /** Environnement d'une enquête. Une chaîne vide : inconnu. */
@@ -128,6 +130,7 @@ export function createSurvey(name: string, environment: string, url: string, sou
       includeDisabledUsers: false,
       includeApplicationUsers: false,
       hierarchy: true,
+      hideTeams: false,
     },
   };
 }
@@ -287,6 +290,7 @@ export function readSurvey(json: string): ReadSurvey {
       includeDisabledUsers: flag(options.includeDisabledUsers, base.options.includeDisabledUsers),
       includeApplicationUsers: flag(options.includeApplicationUsers, base.options.includeApplicationUsers),
       hierarchy: flag(options.hierarchy, base.options.hierarchy),
+      hideTeams: flag(options.hideTeams, base.options.hideTeams),
     },
   };
   return { survey, dropped };

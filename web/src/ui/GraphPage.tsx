@@ -146,6 +146,7 @@ function Graph({ access, options, onOptions, onEdit, onExport }: Props & { acces
         {lost}
         <div class="placeholder">
           <p>{graph.usersInScope === 0 ? labels.graph.noUser : labels.graph.noAccess(graph.usersInScope)}</p>
+          {graph.usersInScope > 0 && survey.options.hideTeams && <p>{labels.graph.teamsHidden}</p>}
           <button type="button" onClick={onEdit}>
             {labels.graph.editFilters}
           </button>
@@ -292,7 +293,8 @@ function Graph({ access, options, onOptions, onEdit, onExport }: Props & { acces
             )}
           </span>
         )}
-        . {labels.graph.sharesIgnored}
+        . {survey.options.hideTeams && `${labels.graph.teamsHidden} `}
+        {labels.graph.sharesIgnored}
       </p>
     </div>
   );

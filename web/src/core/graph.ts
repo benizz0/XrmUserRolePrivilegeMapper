@@ -88,6 +88,11 @@ export class SurveyScope {
     this.units = businessUnitsInScope(directory, survey);
   }
 
+  /** `team` dit aussi quels membres une équipe désigne : masquer les équipes ne doit pas les écarter. */
+  drawsTeam(id: Guid): boolean {
+    return !this.survey.options.hideTeams && this.team(id);
+  }
+
   /** Utilisateurs possibles avant de connaître les appartenances aux équipes. */
   candidate(user: User): boolean {
     const { filters, options } = this.survey;
@@ -202,11 +207,13 @@ export function buildGraph(
   for (const user of inScope) {
     const teams = teamsOf(user).map((t) => t.id).sort();
     const roles = openRoles(engine.directRoles(user.id)).filter(usableBy(user)).sort();
-    if (teams.length + roles.length === 0) {
+    const drawnTeams = teams.filter((id) => scope.drawsTeam(id));
+    if (drawnTeams.length + roles.length === 0) {
       usersWithoutAccess.push(user);
       continue;
     }
-    // La division compte : à rôle égal, elle change la portée. Le mode d'accès et la hiérarchie aussi.
+    // La division compte : à rôle égal, elle change la portée. Le mode d'accès et la hiérarchie aussi. Les équipes comptent
+    // même masquées : la fiche d'un groupe donne les accès réels de son premier membre pour tous.
     const signature = options.groupIdenticalUsers
       ? JSON.stringify([
           user.businessUnitId,
@@ -220,7 +227,7 @@ export function buildGraph(
       : user.id;
     const profile = profiles.get(signature);
     if (profile) profile.users.push(user);
-    else profiles.set(signature, { users: [user], teams, roles });
+    else profiles.set(signature, { users: [user], teams: drawnTeams, roles });
   }
 
   const unitName = (id: Guid) => engine.directory.businessUnits.find((b) => b.id === id)?.name ?? labels.graph.unknownUnit;
