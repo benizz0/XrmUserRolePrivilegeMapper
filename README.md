@@ -38,7 +38,9 @@ La même interface tourne dans XrmToolBox et dans Dynamics (ressource web), en l
 - **Utilisateurs d'application** : une case masque dans la liste les noms qui commencent par « # ». Un choix masqué, ou absent
   du graphe faute de l'option « Utilisateurs d'application », est signalé.
 - **Entités groupées** au choix : par catégorie, comme dans l'éditeur de rôles de Dynamics, ou par zone et groupe du
-  sitemap quand l'enquête vient d'une app ou d'un sitemap.
+  sitemap quand l'enquête vient d'une app ou d'un sitemap. Une entité absente de la navigation rejoint alors le groupe de
+  l'entité principale à laquelle elle est liée : les lignes de devis vont avec le devis. Liée à des groupes différents,
+  elle reste « Hors du sitemap ».
 - **Entités liées côte à côte** : un devis et ses lignes, une opportunité et sa clôture. L'onglet « Liens entre entités »
   retire un lien fourni ou en ajoute un. Un lien ne change aucun accès.
 - **Création assistée** : partir d'une app, d'un sitemap ou d'une solution. Depuis une app, l'outil lit aussi les

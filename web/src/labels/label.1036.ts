@@ -250,7 +250,7 @@ export default {
 
   links: {
     intro:
-      "Les entités liées se suivent dans le graphe, la principale en premier. Un lien ne change aucun accès, et n'ajoute pas au graphe une entité absente de l'enquête. Un ordre manuel des entités passe avant.",
+      "Les entités liées se suivent dans le graphe, la principale en premier. Groupée selon le sitemap, une entité absente de la navigation rejoint le groupe de sa principale. Un lien ne change aucun accès, et n'ajoute pas au graphe une entité absente de l'enquête. Un ordre manuel des entités passe avant.",
     main: 'Principale',
     linked: 'Liée',
     origin: 'Origine',

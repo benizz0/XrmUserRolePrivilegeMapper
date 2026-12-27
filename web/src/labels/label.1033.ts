@@ -267,7 +267,7 @@ export default {
 
   links: {
     intro:
-      'Related entities follow each other in the graph, the main one first. A link changes no access, and does not add to the graph an entity missing from the survey. A manual order of the entities takes precedence.',
+      'Related entities follow each other in the graph, the main one first. When grouped by sitemap, an entity missing from the navigation joins the group of its main entity. A link changes no access, and does not add to the graph an entity missing from the survey. A manual order of the entities takes precedence.',
     main: 'Main',
     linked: 'Related',
     origin: 'Origin',

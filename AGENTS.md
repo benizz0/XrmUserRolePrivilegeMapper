@@ -52,6 +52,9 @@ Une interface, deux hôtes. `web/src/gateway/detectHost.ts` choisit l'hôte au d
   privilège divers). Pas de second calcul à côté.
 - La disposition ne change que le dessin et les exports. Dans une colonne passent d'abord les groupes, puis l'ordre
   manuel, puis les liens entre entités, puis la place qui limite les croisements.
+- Groupée selon le sitemap, une entité hors navigation prend le groupe de ses principales, de lien en lien, si elles n'en
+  ont qu'un. Calculé depuis l'enquête, jamais depuis le graphe affiché : un filtre ou la case des entités liées ne déplace
+  rien. Les catégories de Dynamics ne suivent pas les liens.
 - Un lien entre entités (`core/entityLinks.ts`) n'ouvre aucun droit et n'ajoute aucune entité. Les droits d'une table de
   lignes viennent d'une autre liste, `core/lineTables.ts`, que l'enquête ne change pas.
 - Une règle de droits non vérifiée s'affiche « ? », jamais comme un refus ni comme un accès.
