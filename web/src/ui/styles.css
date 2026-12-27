@@ -367,6 +367,14 @@ legend {
   padding-top: 12px;
 }
 
+.picker select {
+  max-width: 100%;
+}
+
+.picker .notice {
+  margin: 0;
+}
+
 .mode {
   display: flex;
   flex-wrap: wrap;

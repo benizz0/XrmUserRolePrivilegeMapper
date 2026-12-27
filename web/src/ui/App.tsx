@@ -319,6 +319,7 @@ export function App({ host }: { host: Host }) {
         )}
         {page === 'edit' && survey && catalog && directory && (
           <SurveyEditor
+            gateway={host.gateway}
             survey={survey}
             catalog={catalog}
             hierarchy={directory.organization.hierarchy}
