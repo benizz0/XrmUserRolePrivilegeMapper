@@ -266,6 +266,116 @@ describe('enquête', () => {
   });
 });
 
+describe('pages d’un onglet', () => {
+  const name = (index: number) => `Table ${String(index).padStart(3, '0')}`;
+  const names = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => name(from + i));
+  /** 120 tables, donc trois pages : 50, 50 et 20. */
+  const open = async () => {
+    const [model] = await host.gateway.getEntities();
+    const tables = names(1, 120).map((displayName, i) => {
+      const logicalName = `demo_${i + 1}`;
+      return { ...model!, logicalName, displayName, names: { 1036: displayName }, metadataId: logicalName };
+    });
+    start({ getEntities: async () => tables });
+    await click('Vide');
+    await sees('Page 1 sur 3 · 120 résultats');
+  };
+  const rows = () => [...root.querySelectorAll('.choices .name')].map((n) => n.firstChild!.textContent);
+  const search = async (text: string) => {
+    const input = root.querySelector<HTMLInputElement>('.picker input[type=search]')!;
+    input.value = text;
+    input.dispatchEvent(new InputEvent('input', { bubbles: true }));
+  };
+  const status = () => root.querySelector('.picker span[role=status]')!;
+
+  it('se parcourent au clavier, sans perdre le focus au bout, et la zone annoncée reste la même', async () => {
+    await open();
+    const announced = status();
+    expect(rows()).toEqual(names(1, 50));
+    expect(named('Page précédente')!.disabled).toBe(true);
+    expect(named('Page suivante')!.closest('nav')!.getAttribute('aria-label')).toBe('Pages de la liste : Entités');
+
+    await click('Page suivante');
+    await sees('Page 2 sur 3 · 120 résultats');
+    expect(rows()).toEqual(names(51, 100));
+    await vi.waitFor(() => expect(document.activeElement).toBe(named('Page suivante')));
+    await click('Page suivante');
+    await sees('Page 3 sur 3');
+    expect(rows()).toEqual(names(101, 120));
+    expect(named('Page suivante')!.disabled).toBe(true);
+    await vi.waitFor(() => expect(document.activeElement).toBe(named('Page précédente')));
+
+    await search('Table 00');
+    await sees('9 résultats');
+    expect(named('Page suivante')).toBeUndefined();
+    await search('introuvable');
+    await vi.waitFor(() => expect(status().textContent).toBe('Aucun résultat.'));
+    expect(status()).toBe(announced);
+  });
+
+  it('cocher garde la page, et les choix restent d’une page à l’autre', async () => {
+    await open();
+    await check('Table 001');
+    await click('Page suivante');
+    await check('Table 051');
+    await sees("Retenus : 2, et rien d'autre.");
+    await sees('Page 2 sur 3');
+    await check('Exclure les choisis');
+    await sees('Tout est retenu, sauf 2.');
+    await sees('Page 2 sur 3');
+    expect((await field('Table 051')).checked).toBe(true);
+    await click('Page précédente');
+    expect((await field('Table 001')).checked).toBe(true);
+  });
+
+  it('une recherche ou un filtre ramène à la première page', async () => {
+    await open();
+    await click('Page suivante');
+    await sees('Page 2 sur 3');
+    // Assez large pour garder plusieurs pages : une page seulement bornée resterait la deuxième.
+    await search('Table');
+    await sees('Page 1 sur 3');
+    await click('Choisir les 120 trouvés');
+    await click('Page suivante');
+    await sees('Page 2 sur 3');
+    await check('Choisis seulement');
+    await sees('Page 1 sur 3');
+  });
+
+  it('« Choisir les N trouvés » porte sur toutes les pages', async () => {
+    await open();
+    await search('Table 0');
+    await sees('Page 1 sur 2 · 99 résultats');
+    await click('Page suivante');
+    await click('Choisir les 99 trouvés');
+    await sees("Retenus : 99, et rien d'autre.");
+    await click('Enregistrer');
+    await sees('Enregistrée');
+    const [summary] = await host.surveys.list();
+    const { refs } = parseSurvey(await host.surveys.load(summary!.id)).filters.entities;
+    expect(refs.map((r) => r.label).sort()).toEqual(names(1, 99));
+  });
+
+  it('décocher le dernier élément de la dernière page montre la précédente', async () => {
+    await open();
+    await search('Table 0');
+    await click('Choisir les 99 trouvés');
+    await search('Table 100');
+    await click('Choisir le seul trouvé');
+    await search('Table 101');
+    await click('Choisir le seul trouvé');
+    await search('');
+    await check('Choisis seulement');
+    await sees('Page 1 sur 3 · 101 résultats');
+    await click('Page suivante');
+    await click('Page suivante');
+    await vi.waitFor(() => expect(rows()).toEqual(['Table 101']));
+    await check('Table 101');
+    await sees('Page 2 sur 2 · 100 résultats');
+    expect(rows()).toEqual(names(51, 100));
+  });
+});
+
 describe('liens entre entités', () => {
   const type = async (label: string, value: string) => {
     const input = await field(label);
