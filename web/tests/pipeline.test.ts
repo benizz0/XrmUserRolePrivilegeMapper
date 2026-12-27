@@ -265,6 +265,8 @@ describe('groupes d’entités', () => {
       table('activitypointer', 'activite'),
       table('demo_appel', 'activite', { custom: true }),
       table('quote', 'devis'),
+      // Une table de lignes a les privilèges de sa table principale.
+      table('quotedetail', 'devis'),
       table('demo_visite', 'visite', { custom: true }),
       table('leadtoopportunitysalesprocess', 'flux', { processFlow: true }),
       table('demo_flux', 'flux2', { processFlow: true, custom: true }),
@@ -275,6 +277,7 @@ describe('groupes d’entités', () => {
       activitypointer: 'core',
       demo_appel: 'core',
       quote: 'sales',
+      quotedetail: 'sales',
       demo_visite: 'custom',
       leadtoopportunitysalesprocess: 'processFlows',
       demo_flux: 'processFlows',
@@ -315,6 +318,70 @@ describe('groupes d’entités', () => {
       ['Service', ['Compte']],
       ['Hors du sitemap', ['Contact', 'Visite commerciale']],
     ]);
+  });
+
+  describe('selon le sitemap, une entité hors navigation suit sa principale', () => {
+    const place = (entity: string, group: string) => ({ entity, area: title('Ventes'), group: title(group) });
+    const navigation = [place('quote', 'Affaires'), place('opportunity', 'Affaires'), place('account', 'Clients')];
+    const outside = 'Hors du sitemap';
+    const link = (main: string, linked: string): EntityLink => ({ main, linked });
+    /** Groupe d'une entité, quels que soient les liens fournis et ajoutés. */
+    const groupIn = (added: EntityLink[], removed: EntityLink[] = [], siteMap = navigation) => {
+      const survey = createSurvey('t', '', '');
+      survey.origin.siteMap = siteMap;
+      survey.links = { added, removed };
+      const { group } = arrange(directory, survey, { byUnit: false, entities: 'siteMap' });
+      return (entity: string) =>
+        group({ id: entity, kind: 'entity', label: '', members: [entity], businessUnitId: null })!.label;
+    };
+
+    it('par un lien fourni ou ajouté, mais pas par un lien retiré', () => {
+      expect(groupIn([])('quotedetail')).toBe('Ventes › Affaires');
+      expect(groupIn([], [link('quote', 'quotedetail')])('quotedetail')).toBe(outside);
+      expect(groupIn([])('demo_visite')).toBe(outside);
+      expect(groupIn([link('account', 'demo_visite')])('demo_visite')).toBe('Ventes › Clients');
+    });
+
+    it('jamais l’inverse, et une entité de la navigation garde sa place', () => {
+      expect(groupIn([], [], [place('quotedetail', 'Affaires')])('quote')).toBe(outside);
+      expect(groupIn([link('account', 'quote')])('quote')).toBe('Ventes › Affaires');
+    });
+
+    it('avec plusieurs principales, seulement si elles sont du même groupe', () => {
+      expect(groupIn([link('quote', 'task'), link('opportunity', 'task')])('task')).toBe('Ventes › Affaires');
+      expect(groupIn([link('quote', 'task'), link('account', 'task')])('task')).toBe(outside);
+      // Une principale qui n'a pas de groupe n'empêche pas de suivre l'autre.
+      expect(groupIn([link('quote', 'task'), link('contact', 'task')])('task')).toBe('Ventes › Affaires');
+    });
+
+    it('de lien en lien, sans tourner en rond', () => {
+      const chain = [link('quotedetail', 'task'), link('task', 'demo_region')];
+      expect(groupIn(chain)('demo_region')).toBe('Ventes › Affaires');
+      expect(groupIn([...chain, link('account', 'task')])('demo_region')).toBe(outside);
+      const loop = [link('task', 'demo_region'), link('demo_region', 'task')];
+      expect(groupIn(loop)('task')).toBe(outside);
+      expect(groupIn([...loop, link('account', 'demo_region')])('task')).toBe('Ventes › Clients');
+    });
+
+    it('même si la principale n’est pas montrée ; à l’écran, la suit quand elle l’est', async () => {
+      const framesOf = async (...names: string[]) => {
+        const { graph, arranged } = await graphOf((s) => {
+          s.filters.entities.refs = names.map((n) => pick('entities', n));
+          s.origin.siteMap = navigation;
+        });
+        const arrangement = arranged({ entities: 'siteMap' });
+        const { positions } = layoutColumns(linkEntities(graph, entityLinks({ added: [], removed: [] })), arrangement);
+        return [...positions.keys()]
+          .map((id) => graph.nodes.find((n) => n.id === id)!)
+          .filter((n) => n.kind === 'entity')
+          .map((n) => [n.label, arrangement.group(n)!.label]);
+      };
+      expect(await framesOf('Ligne de devis')).toEqual([['Ligne de devis', 'Ventes › Affaires']]);
+      const shown = await framesOf('Ligne de devis', 'Opportunité', 'Contact', 'Devis');
+      expect(shown[shown.length - 1]).toEqual(['Contact', outside]);
+      const names = shown.map(([name]) => name);
+      expect(names.indexOf('Ligne de devis')).toBe(names.indexOf('Devis') + 1);
+    });
   });
 
   it('titres du sitemap : langue choisie, sinon celle de base, sinon une autre, sinon l’identifiant', () => {

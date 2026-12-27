@@ -1,5 +1,6 @@
 import { labels } from '../labels';
 import { CATEGORIES, entityCategories } from './entityCategories';
+import { entityLinks, type EntityLink } from './entityLinks';
 import { translate, type EnvironmentLanguages } from './environmentLanguage';
 import type { GraphNode, NodeKind } from './graph';
 import type { Directory, Guid } from './model';
@@ -73,14 +74,22 @@ function entityGroups(
     const groups = new Map(CATEGORIES.map((c, rank) => [c, { id: `category${rank}`, label: labels.categories[c], rank }]));
     return (name) => groups.get(categories.get(name)!);
   }
-  return by === 'siteMap' ? siteMapGroups(survey.origin.siteMap, languages) : null;
+  return by === 'siteMap' ? siteMapGroups(survey.origin.siteMap, entityLinks(survey.links), languages) : null;
 }
 
 /** Une langue sans traduction ni repli laisse voir un autre titre, plus parlant que l'identifiant. */
 const titleIn = (languages: EnvironmentLanguages, { names, id }: SiteMapTitle): string =>
   translate(names, languages) ?? Object.values(names)[0] ?? (id || labels.graph.untitled);
 
-function siteMapGroups(saved: readonly SiteMapPlace[], languages: EnvironmentLanguages): (logicalName: string) => Group {
+/**
+ * Groupe de la navigation. Une entité qui n'y est pas suit ses principales, de lien en lien, si toutes mènent au même
+ * groupe. Calculé sur l'enquête et non sur le graphe : un filtre ne doit pas déplacer les entités qui restent.
+ */
+function siteMapGroups(
+  saved: readonly SiteMapPlace[],
+  links: readonly EntityLink[],
+  languages: EnvironmentLanguages,
+): (logicalName: string) => Group {
   const places = saved.map(({ entity, area, group }) => ({
     entity,
     area: titleIn(languages, area),
@@ -96,7 +105,19 @@ function siteMapGroups(saved: readonly SiteMapPlace[], languages: EnvironmentLan
     byEntity.set(entity, groups.get(label)!);
   }
   const elsewhere: Group = { id: 'elsewhere', label: labels.graph.outsideSiteMap, rank: groups.size };
-  return (name) => byEntity.get(name) ?? elsewhere;
+  const mains = new Map<string, string[]>();
+  for (const { main, linked } of links) mains.set(linked, [...(mains.get(linked) ?? []), main]);
+  return (name) => {
+    const found = new Set<Group>();
+    // La boucle parcourt aussi les entités ajoutées en chemin, chacune une seule fois : des liens en boucle s'arrêtent.
+    const path = new Set([name]);
+    for (const current of path) {
+      const group = byEntity.get(current);
+      if (group) found.add(group);
+      else mains.get(current)?.forEach((main) => path.add(main));
+    }
+    return found.size === 1 ? [...found][0]! : elsewhere;
+  };
 }
 
 function unitGroups(directory: Directory, survey: Survey): Map<Guid, Group> {
