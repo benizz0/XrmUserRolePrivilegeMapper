@@ -1,6 +1,14 @@
 import { useMemo, useState } from 'preact/hooks';
 import { VERBS, type HierarchySettings } from '../core/model';
-import { DIMENSIONS, type Catalog, type Dimension, type Filter, type Ref, type Survey } from '../core/survey';
+import {
+  DIMENSIONS,
+  type Catalog,
+  type Dimension,
+  type Filter,
+  type FilterMode,
+  type Ref,
+  type Survey,
+} from '../core/survey';
 import type { SourceKind } from '../data/analysis';
 import { DIMENSION_LABELS, ACTION_LABELS } from './labels';
 
@@ -13,14 +21,47 @@ interface Props {
   onShowGraph(): void;
 }
 
-const HINTS: Record<Dimension, string> = {
-  entities: 'Choisir quelques entités : avec toutes, le graphe devient vite illisible.',
-  privileges: 'Droits sans table : export Excel, audit… Chacun de ceux choisis apparaît sous les entités du graphe.',
-  users: "S'ajoutent aux membres des équipes incluses.",
-  teams: 'Inclure une équipe revient à enquêter sur ses membres.',
-  businessUnits: "Limite les utilisateurs à ces divisions. Les droits venus d'ailleurs restent affichés.",
-  roles: "Limite les rôles dessinés. Le panneau de détail signale les chemins ainsi masqués.",
+const HINTS: Record<Dimension, Record<FilterMode, string>> = {
+  entities: {
+    include: 'Choisir quelques entités : avec toutes, le graphe devient vite illisible.',
+    exclude: 'Toutes les autres entités restent : le graphe devient vite illisible.',
+  },
+  privileges: {
+    include: 'Droits sans table : export Excel, audit… Chacun de ceux choisis apparaît sous les entités du graphe.',
+    exclude: '',
+  },
+  users: {
+    include: "S'ajoutent aux membres des équipes incluses.",
+    exclude: "Une personne choisie est écartée même si elle est membre d'une équipe incluse.",
+  },
+  teams: {
+    include: 'Inclure une équipe revient à enquêter sur ses membres.',
+    exclude: "Retire ces équipes du dessin, pas leurs membres. Le panneau de détail signale les chemins ainsi masqués.",
+  },
+  businessUnits: {
+    include: "Limite les utilisateurs à ces divisions. Les droits venus d'ailleurs restent affichés.",
+    exclude: 'Écarte les utilisateurs de ces divisions.',
+  },
+  roles: {
+    include: 'Limite les rôles dessinés. Le panneau de détail signale les chemins ainsi masqués.',
+    exclude: 'Retire ces rôles du dessin. Le panneau de détail signale les chemins ainsi masqués.',
+  },
 };
+
+const MODES: { mode: FilterMode; label: string }[] = [
+  { mode: 'include', label: 'Inclure seulement les choisis' },
+  { mode: 'exclude', label: 'Exclure les choisis' },
+];
+
+/** Ces privilèges s'ajoutent un à un : sans choix rien n'est retenu, exclure n'aurait aucun effet. */
+const isAdditive = (dimension: Dimension): boolean => dimension === 'privileges';
+
+function effect(dimension: Dimension, { mode, refs }: Filter): string {
+  const count = refs.length;
+  if (isAdditive(dimension)) return count === 0 ? "Rien de choisi : rien n'est ajouté." : `Ajoutés au graphe : ${count}.`;
+  if (count === 0) return 'Rien de choisi : tout est retenu.';
+  return mode === 'include' ? `Retenus : ${count}, et rien d'autre.` : `Tout est retenu, sauf ${count}.`;
+}
 
 const HIERARCHY_TEXT: Record<HierarchySettings['mode'], string> = {
   off: 'désactivée dans cet environnement',
@@ -111,11 +152,11 @@ export function SurveyEditor({ survey, catalog, hierarchy, onChange, onImport, o
       <div class="filters">
         <div class="tabs" role="tablist" aria-label="Filtres">
           {DIMENSIONS.map((d) => {
-            const count = survey.filters[d].allow.length + survey.filters[d].deny.length;
+            const { mode, refs } = survey.filters[d];
             return (
               <button type="button" role="tab" key={d} aria-selected={d === dimension} onClick={() => setDimension(d)}>
                 {DIMENSION_LABELS[d]}
-                {count > 0 && <span class="count">{count}</span>}
+                {refs.length > 0 && <span class="count">{mode === 'exclude' ? `sauf ${refs.length}` : refs.length}</span>}
               </button>
             );
           })}
@@ -141,49 +182,46 @@ interface PickerProps {
   onImport(kind: SourceKind): void;
 }
 
-type Choice = 'allow' | 'deny' | null;
-
 function FilterPicker({ dimension, items, filter, onChange, onImport }: PickerProps) {
   const [search, setSearch] = useState('');
   const [onlyChosen, setOnlyChosen] = useState(false);
-  const choices = useMemo(() => {
-    const map = new Map<string, Choice>();
-    for (const ref of filter.allow) map.set(ref.id, 'allow');
-    for (const ref of filter.deny) map.set(ref.id, 'deny');
-    return map;
-  }, [filter]);
+  const chosen = useMemo(() => new Set(filter.refs.map((r) => r.id)), [filter]);
   const matches = useMemo(() => {
     const needle = search.trim().toLowerCase();
     return items.filter(
       (r) =>
-        (!onlyChosen || choices.has(r.id)) &&
+        (!onlyChosen || chosen.has(r.id)) &&
         (!needle || r.label.toLowerCase().includes(needle) || r.key.toLowerCase().includes(needle)),
     );
-  }, [items, search, onlyChosen, choices]);
-  // Rien n'est retenu sans choix : exclure n'aurait aucun effet.
-  const additive = dimension === 'privileges';
-  const includeLabel = additive ? 'Choisir' : 'Inclure';
-  const choose = (refs: Ref[], choice: Choice) => {
-    const ids = new Set(refs.map((r) => r.id));
-    const allow = filter.allow.filter((r) => !ids.has(r.id));
-    const deny = filter.deny.filter((r) => !ids.has(r.id));
-    if (choice === 'allow') allow.push(...refs);
-    if (choice === 'deny') deny.push(...refs);
-    onChange({ allow, deny });
-  };
+  }, [items, search, onlyChosen, chosen]);
+  const toChoose = matches.filter((r) => !chosen.has(r.id));
+  const name = DIMENSION_LABELS[dimension];
   return (
     <div role="tabpanel" class="picker">
+      {!isAdditive(dimension) && (
+        <fieldset class="mode">
+          <legend class="sr">Mode de l'onglet {name}</legend>
+          {MODES.map(({ mode, label }) => (
+            <label key={mode}>
+              <input
+                type="radio"
+                name={`mode-${dimension}`}
+                checked={filter.mode === mode}
+                onChange={() => onChange({ ...filter, mode })}
+              />
+              {label}
+            </label>
+          ))}
+        </fieldset>
+      )}
       <p class="muted">
-        {additive
-          ? `Choisis : ${filter.allow.length || "aucun, rien n'est ajouté"}`
-          : `Inclusions : ${filter.allow.length || 'aucune, tout est retenu'}`}
-        {filter.deny.length > 0 && ` · Exclusions : ${filter.deny.length}`}. {HINTS[dimension]}
+        <strong role="status">{effect(dimension, filter)}</strong> {HINTS[dimension][filter.mode]}
       </p>
       <div class="actions">
         <input
           type="search"
           placeholder="Rechercher"
-          aria-label={`Rechercher dans ${DIMENSION_LABELS[dimension].toLowerCase()}`}
+          aria-label={`Rechercher dans ${name.toLowerCase()}`}
           value={search}
           onInput={(e) => setSearch(e.currentTarget.value)}
         />
@@ -191,13 +229,13 @@ function FilterPicker({ dimension, items, filter, onChange, onImport }: PickerPr
           <input type="checkbox" checked={onlyChosen} onChange={(e) => setOnlyChosen(e.currentTarget.checked)} />
           Choisis seulement
         </label>
-        {search && matches.length > 0 && (
-          <button type="button" onClick={() => choose(matches, 'allow')}>
-            {includeLabel} les {matches.length} trouvés
+        {search && toChoose.length > 0 && (
+          <button type="button" onClick={() => onChange({ ...filter, refs: [...filter.refs, ...toChoose] })}>
+            Choisir les {toChoose.length} trouvés
           </button>
         )}
-        {choices.size > 0 && (
-          <button type="button" class="quiet" onClick={() => onChange({ allow: [], deny: [] })}>
+        {chosen.size > 0 && (
+          <button type="button" class="quiet" onClick={() => onChange({ ...filter, refs: [] })}>
             Tout effacer
           </button>
         )}
@@ -210,35 +248,27 @@ function FilterPicker({ dimension, items, filter, onChange, onImport }: PickerPr
           </>
         )}
       </div>
-      <ul class="rows">
-        {matches.slice(0, VISIBLE_ROWS).map((ref) => {
-          const choice = choices.get(ref.id) ?? null;
-          return (
-            <li key={ref.id} data-choice={choice ?? undefined}>
+      <ul class="rows choices">
+        {matches.slice(0, VISIBLE_ROWS).map((ref) => (
+          <li key={ref.id}>
+            <label>
+              <input
+                type="checkbox"
+                checked={chosen.has(ref.id)}
+                onChange={(e) =>
+                  onChange({
+                    ...filter,
+                    refs: e.currentTarget.checked ? [...filter.refs, ref] : filter.refs.filter((r) => r.id !== ref.id),
+                  })
+                }
+              />
               <span class="name">
                 {ref.label} {ref.key !== ref.label && !ref.label.startsWith(`${ref.key} (`) && <small>{ref.key}</small>}
               </span>
-              <button
-                type="button"
-                aria-pressed={choice === 'allow'}
-                aria-label={`${includeLabel} ${ref.label}`}
-                onClick={() => choose([ref], choice === 'allow' ? null : 'allow')}
-              >
-                {includeLabel}
-              </button>
-              {!additive && (
-                <button
-                  type="button"
-                  aria-pressed={choice === 'deny'}
-                  aria-label={`Exclure ${ref.label}`}
-                  onClick={() => choose([ref], choice === 'deny' ? null : 'deny')}
-                >
-                  Exclure
-                </button>
-              )}
-            </li>
-          );
-        })}
+            </label>
+            {filter.mode === 'exclude' && chosen.has(ref.id) && <small>exclu</small>}
+          </li>
+        ))}
       </ul>
       {matches.length === 0 && <p>Aucun résultat.</p>}
       {matches.length > VISIBLE_ROWS && (

@@ -4,7 +4,16 @@ import { SurveyScope, type AccessGraph, type GraphNode, type NodeKind } from '..
 import { layoutColumns, NODE_HEIGHT, NODE_WIDTH } from '../src/core/layout';
 import { AccessMode, Depth, type Directory, type User } from '../src/core/model';
 import { privilegeLabel } from '../src/core/privilegeLabels';
-import { createSurvey, parseSurvey, resolveSurvey, serializeSurvey, type Catalog, type Ref } from '../src/core/survey';
+import {
+  createSurvey,
+  parseSurvey,
+  readSurvey,
+  resolveSurvey,
+  serializeSurvey,
+  SURVEY_VERSION,
+  type Catalog,
+  type Ref,
+} from '../src/core/survey';
 import { fetchXml, isEqual, isIn, where } from '../src/gateway/fetchXml';
 import { edgeDepth } from '../src/ui/labels';
 
@@ -130,15 +139,72 @@ describe("portée d'une enquête", () => {
     expect(kept()).toEqual(['actif', 'parti', 'robot']);
   });
 
-  it("l'exclusion l'emporte sur l'inclusion", () => {
+  it.each([
+    ['include', [], ['a', 'b', 'c']],
+    ['exclude', [], ['a', 'b', 'c']],
+    ['include', ['b'], ['b']],
+    ['exclude', ['b'], ['a', 'c']],
+  ] as const)('mode %s, choisis %j : il reste %j', (mode, chosen, kept) => {
     const survey = createSurvey('t', '', '');
-    survey.filters.users = { allow: [ref('a'), ref('b')], deny: [ref('b')] };
+    survey.filters.users = { mode, refs: chosen.map(ref) };
     const scope = new SurveyScope(directory, survey);
-    expect([user('a'), user('b'), user('c')].filter((u) => scope.user(u, [])).map((u) => u.id)).toEqual(['a']);
+    expect([user('a'), user('b'), user('c')].filter((u) => scope.user(u, [])).map((u) => u.id)).toEqual(kept);
+  });
+
+  it('chaque onglet a son mode : une équipe incluse ne ramène pas une personne exclue', () => {
+    const team = (id: string) => ({ id, name: id, businessUnitId: 'siege', type: 0 });
+    const survey = createSurvey('t', '', '');
+    survey.filters.teams = { mode: 'include', refs: [ref('t1')] };
+    survey.filters.users = { mode: 'exclude', refs: [ref('b')] };
+    const kept = () => {
+      const scope = new SurveyScope(directory, survey);
+      const people = [user('a'), user('b'), user('c')];
+      return people.filter((u) => scope.user(u, u.id === 'c' ? [team('t2')] : [team('t1')])).map((u) => u.id);
+    };
+    expect(kept()).toEqual(['a']);
+    survey.filters.users.mode = 'include';
+    expect(kept()).toEqual(['a', 'b']);
+    survey.filters.teams.mode = 'exclude';
+    expect(kept()).toEqual(['b']);
   });
 });
 
 describe('enquête', () => {
+  /** Une enquête telle que la version 2 l'enregistrait. */
+  const old = (filters: Record<string, { allow: Ref[]; deny: Ref[] }>) =>
+    readSurvey(JSON.stringify({ ...createSurvey('t', '', ''), version: 2, filters }));
+  const item = (id: string): Ref => ({ id, key: id, label: id });
+
+  it('relit les deux listes de la version 2, sans rien signaler si un onglet n’en utilisait qu’une', () => {
+    const { survey, dropped } = old({
+      entities: { allow: [item('account')], deny: [] },
+      roles: { allow: [], deny: [item('r')] },
+      teams: { allow: [], deny: [] },
+    });
+    expect(survey.version).toBe(SURVEY_VERSION);
+    expect(survey.filters.entities).toEqual({ mode: 'include', refs: [item('account')] });
+    expect(survey.filters.roles).toEqual({ mode: 'exclude', refs: [item('r')] });
+    expect(survey.filters.teams).toEqual({ mode: 'include', refs: [] });
+    expect(dropped).toEqual([]);
+  });
+
+  it('signale ce qu’un onglet mélangé de la version 2 excluait', () => {
+    const { survey, dropped } = old({
+      businessUnits: { allow: [item('france')], deny: [item('lyon')] },
+      users: { allow: [item('a')], deny: [item('a')] },
+    });
+    expect(survey.filters.businessUnits).toEqual({ mode: 'include', refs: [item('france')] });
+    // Inclure une liste devenue vide aurait tout montré, y compris la personne exclue.
+    expect(survey.filters.users).toEqual({ mode: 'exclude', refs: [item('a')] });
+    expect(dropped.map((d) => `${d.dimension} ${d.ref.id}`)).toEqual(['users a', 'businessUnits lyon']);
+  });
+
+  it('les privilèges divers ne s’excluent pas, même demandé par le fichier', () => {
+    const survey = createSurvey('t', '', '');
+    survey.filters.privileges = { mode: 'exclude', refs: [item('p')] };
+    expect(parseSurvey(serializeSurvey(survey)).filters.privileges).toEqual({ mode: 'include', refs: [] });
+  });
+
   it('une version plus récente est refusée, pas lue de travers', () => {
     const future = { ...JSON.parse(serializeSurvey(createSurvey('t', '', ''))), version: 99 };
     expect(() => parseSurvey(JSON.stringify(future))).toThrow('plus récente');
@@ -146,12 +212,12 @@ describe('enquête', () => {
 
   it('un nom porté par deux éléments ne suffit pas à les rattacher', () => {
     const survey = createSurvey('t', '', '');
-    survey.filters.roles.allow = [{ id: 'ancien', key: 'Vendeur', label: 'Vendeur' }];
+    survey.filters.roles.refs = [{ id: 'ancien', key: 'Vendeur', label: 'Vendeur' }];
     const empty: Catalog = { entities: [], privileges: [], users: [], teams: [], businessUnits: [], roles: [] };
     const role = (id: string): Ref => ({ id, key: 'vendeur', label: 'Vendeur' });
-    expect(resolveSurvey(survey, { ...empty, roles: [role('1')] }).survey.filters.roles.allow).toEqual([role('1')]);
+    expect(resolveSurvey(survey, { ...empty, roles: [role('1')] }).survey.filters.roles.refs).toEqual([role('1')]);
     const twice = resolveSurvey(survey, { ...empty, roles: [role('1'), role('2')] });
-    expect(twice.survey.filters.roles.allow).toEqual([]);
+    expect(twice.survey.filters.roles.refs).toEqual([]);
     expect(twice.missing).toHaveLength(1);
   });
 });

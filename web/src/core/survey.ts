@@ -2,8 +2,11 @@ import type { Directory, Guid, Verb } from './model';
 import { VERBS } from './model';
 
 export const SURVEY_SCHEMA = 'user-role-privilege-mapper/survey';
-/** 2 : ajout des privilèges sans table. Une enquête v1 se lit telle quelle, sans aucun choisi. */
-export const SURVEY_VERSION = 2;
+/**
+ * 2 : ajout des privilèges sans table. Une enquête v1 se lit telle quelle, sans aucun choisi.
+ * 3 : un seul mode par onglet. Avant, chacun avait deux listes, `allow` et `deny` : voir `fromLists`.
+ */
+export const SURVEY_VERSION = 3;
 
 /**
  * `key` sert à retrouver l'élément dans un autre environnement, où les identifiants diffèrent :
@@ -15,10 +18,12 @@ export interface Ref {
   label: string;
 }
 
-/** Liste blanche vide = tout est admis, sauf pour `privileges` où rien ne l'est. La liste noire l'emporte toujours. */
+export type FilterMode = 'include' | 'exclude';
+
+/** Sans élément choisi, tout est admis dans les deux modes, sauf pour `privileges` où rien ne l'est. */
 export interface Filter {
-  allow: Ref[];
-  deny: Ref[];
+  mode: FilterMode;
+  refs: Ref[];
 }
 
 export const DIMENSIONS = ['entities', 'privileges', 'users', 'teams', 'businessUnits', 'roles'] as const;
@@ -56,14 +61,16 @@ export function newGuid(): Guid {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
+const include = (refs: Ref[] = []): Filter => ({ mode: 'include', refs });
+
 function emptyFilters(): Record<Dimension, Filter> {
   return {
-    entities: { allow: [], deny: [] },
-    privileges: { allow: [], deny: [] },
-    users: { allow: [], deny: [] },
-    teams: { allow: [], deny: [] },
-    businessUnits: { allow: [], deny: [] },
-    roles: { allow: [], deny: [] },
+    entities: include(),
+    privileges: include(),
+    users: include(),
+    teams: include(),
+    businessUnits: include(),
+    roles: include(),
   };
 }
 
@@ -92,6 +99,7 @@ export function createSurvey(name: string, environment: string, url: string, sou
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const text = (v: unknown, fallback = ''): string => (typeof v === 'string' ? v : fallback);
 const flag = (v: unknown, fallback: boolean): boolean => (typeof v === 'boolean' ? v : fallback);
+const FIRST_VERSION_WITH_MODE = 3;
 const GUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 function parseRefs(value: unknown): Ref[] {
@@ -106,8 +114,32 @@ function parseRefs(value: unknown): Ref[] {
   return [...refs.values()];
 }
 
+export interface FilterItem {
+  dimension: Dimension;
+  ref: Ref;
+}
+
+/** Enquête d'avant la version 3. Les inclusions l'emportent ; ce qui était exclu en plus n'a plus de place. */
+function fromLists(allow: Ref[], deny: Ref[]): { filter: Filter; dropped: Ref[] } {
+  const denied = new Set(deny.map((r) => r.id));
+  const kept = allow.filter((r) => !denied.has(r.id));
+  return {
+    // Sans inclusion restante, le mode inclure voudrait dire « tout » et montrerait ce qui était exclu.
+    filter: kept.length === 0 && deny.length > 0 ? { mode: 'exclude', refs: deny } : include(kept),
+    dropped: allow.length > 0 ? deny : [],
+  };
+}
+
+export interface ReadSurvey {
+  survey: Survey;
+  /** Exclusions d'une ancienne enquête qui mélangeait les deux listes dans un même onglet. */
+  dropped: FilterItem[];
+}
+
+export const parseSurvey = (json: string): Survey => readSurvey(json).survey;
+
 /** Lit une enquête venant d'un fichier : rien n'est supposé valide. */
-export function parseSurvey(json: string): Survey {
+export function readSurvey(json: string): ReadSurvey {
   let raw: unknown;
   try {
     raw = JSON.parse(json);
@@ -124,11 +156,21 @@ export function parseSurvey(json: string): Survey {
   const base = createSurvey(text(raw.name, 'Enquête importée'), text(origin.environment), text(origin.url));
   const verbs = Array.isArray(options.verbs) ? VERBS.filter((v) => (options.verbs as unknown[]).includes(v)) : [];
   const parsed = emptyFilters();
+  const dropped: FilterItem[] = [];
   for (const dimension of DIMENSIONS) {
     const filter = filters[dimension];
-    if (isRecord(filter)) parsed[dimension] = { allow: parseRefs(filter.allow), deny: parseRefs(filter.deny) };
+    if (!isRecord(filter)) continue;
+    if (raw.version < FIRST_VERSION_WITH_MODE) {
+      const old = fromLists(parseRefs(filter.allow), parseRefs(filter.deny));
+      parsed[dimension] = old.filter;
+      dropped.push(...old.dropped.map((ref) => ({ dimension, ref })));
+    } else {
+      parsed[dimension] = { mode: filter.mode === 'exclude' ? 'exclude' : 'include', refs: parseRefs(filter.refs) };
+    }
   }
-  return {
+  // Rien n'y est retenu sans choix : exclure n'aurait pas de sens.
+  if (parsed.privileges.mode === 'exclude') parsed.privileges = include();
+  const survey: Survey = {
     ...base,
     id: typeof raw.id === 'string' && GUID.test(raw.id) ? raw.id.toLowerCase() : base.id,
     description: text(raw.description),
@@ -144,6 +186,7 @@ export function parseSurvey(json: string): Survey {
       hierarchy: flag(options.hierarchy, base.options.hierarchy),
     },
   };
+  return { survey, dropped };
 }
 
 export function serializeSurvey(survey: Survey): string {
@@ -180,7 +223,7 @@ export function buildCatalog(directory: Directory): Catalog {
 export interface ResolvedSurvey {
   survey: Survey;
   /** Éléments introuvables dans l'environnement connecté. */
-  missing: { dimension: Dimension; list: keyof Filter; ref: Ref }[];
+  missing: FilterItem[];
 }
 
 /** Rattache une enquête à l'environnement connecté : par identifiant, sinon par clé si elle est unique. */
@@ -194,13 +237,14 @@ export function resolveSurvey(survey: Survey, catalog: Catalog): ResolvedSurvey 
       const key = ref.key.toLowerCase();
       byKey.set(key, byKey.has(key) ? null : ref);
     }
-    for (const list of ['allow', 'deny'] as const) {
-      for (const ref of survey.filters[dimension][list]) {
-        const found = byId.get(ref.id) ?? byKey.get(ref.key.toLowerCase());
-        if (found) filters[dimension][list].push(found);
-        else missing.push({ dimension, list, ref });
-      }
+    const { refs, ...rest } = survey.filters[dimension];
+    const present: Ref[] = [];
+    for (const ref of refs) {
+      const found = byId.get(ref.id) ?? byKey.get(ref.key.toLowerCase());
+      if (found) present.push(found);
+      else missing.push({ dimension, ref });
     }
+    filters[dimension] = { ...rest, refs: present };
   }
   return { survey: { ...survey, filters }, missing };
 }

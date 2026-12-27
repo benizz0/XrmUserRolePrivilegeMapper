@@ -55,10 +55,10 @@ describe('graphe', () => {
     expect(labels('team')).not.toContain('Invités (accès)');
   });
 
-  it('une équipe en liste blanche désigne ses membres ; la liste noire l’emporte', async () => {
+  it('une équipe incluse désigne ses membres, sauf ceux exclus', async () => {
     const { labels } = await graphOf((s) => {
-      s.filters.teams.allow = [pick('teams', 'Projet Atlas')];
-      s.filters.users.deny = [pick('users', 'Hugo')];
+      s.filters.teams.refs = [pick('teams', 'Projet Atlas')];
+      s.filters.users = { mode: 'exclude', refs: [pick('users', 'Hugo')] };
     });
     expect(labels('user')).toEqual(['Marc Leroy']);
     expect(labels('team')).toEqual(['Projet Atlas']);
@@ -67,7 +67,7 @@ describe('graphe', () => {
   it('division avec ou sans ses enfants', async () => {
     const france = (children: boolean) =>
       graphOf((s) => {
-        s.filters.businessUnits.allow = [pick('businessUnits', 'France')];
+        s.filters.businessUnits.refs = [pick('businessUnits', 'France')];
         s.options.includeChildBusinessUnits = children;
       });
     expect((await france(false)).labels('user')).toEqual(['Marc Leroy']);
@@ -75,9 +75,18 @@ describe('graphe', () => {
     expect((await france(true)).labels('user')).not.toContain('Tom Wauters');
   });
 
+  it('exclure une division écarte aussi ses enfants', async () => {
+    const { labels } = await graphOf((s) => {
+      s.filters.businessUnits = { mode: 'exclude', refs: [pick('businessUnits', 'France')] };
+    });
+    expect(labels('user')).toContain('Tom Wauters');
+    expect(labels('user')).not.toContain('Marc Leroy');
+    expect(labels('user')).not.toContain('Hugo Perrin');
+  });
+
   it('regroupe les utilisateurs aux accès identiques sans changer leur nombre', async () => {
     const configure = (s: Survey) => {
-      s.filters.entities.allow = [pick('entities', 'Compte')];
+      s.filters.entities.refs = [pick('entities', 'Compte')];
     };
     const single = await graphOf(configure);
     const grouped = await graphOf(configure, true);
@@ -102,7 +111,7 @@ describe('graphe', () => {
 
   it("ne regroupe pas deux modes d'accès différents aux mêmes rôles", async () => {
     const { graph } = await graphOf((s) => {
-      s.filters.users.allow = [pick('users', 'Nadia'), pick('users', 'Yann')];
+      s.filters.users.refs = [pick('users', 'Nadia'), pick('users', 'Yann')];
     }, true);
     expect(graph.nodes.filter((n) => n.kind === 'user')).toHaveLength(2);
   });
@@ -136,7 +145,7 @@ describe('graphe', () => {
 
   it('retire les rôles exclus de l’affichage, pas du calcul', async () => {
     const { labels, engine } = await graphOf((s) => {
-      s.filters.roles.deny = [pick('roles', 'Commercial')];
+      s.filters.roles = { mode: 'exclude', refs: [pick('roles', 'Commercial')] };
     });
     expect(labels('role')).not.toContain('Commercial');
     const hugo = directory.users.find((u) => u.name === 'Hugo Perrin')!;
@@ -147,7 +156,7 @@ describe('graphe', () => {
 
 describe('privilèges divers', () => {
   const withPrivileges = (...labels: string[]) => (s: Survey) => {
-    s.filters.privileges.allow = labels.map((l) => pick('privileges', l));
+    s.filters.privileges.refs = labels.map((l) => pick('privileges', l));
   };
 
   it('écarte ceux des tables, et garde ceux dont le nom ressemble à une action de table', () => {
@@ -336,7 +345,7 @@ describe('XML de personnalisation', () => {
 describe('enquête', () => {
   it('fait l’aller-retour en JSON', () => {
     const survey = createSurvey('Ventes', 'Démo', 'https://demo.example', 'App Espace Ventes');
-    survey.filters.entities.allow = [pick('entities', 'Compte')];
+    survey.filters.entities.refs = [pick('entities', 'Compte')];
     survey.options.verbs = ['Read', 'Share'];
     expect(parseSurvey(serializeSurvey(survey))).toEqual(survey);
   });
@@ -349,11 +358,9 @@ describe('enquête', () => {
 
   it("lit une enquête v1, d'avant les privilèges divers", () => {
     const survey = createSurvey('ancienne', '', '');
-    survey.filters.entities.allow = [pick('entities', 'Compte')];
-    const { privileges: _, ...filters } = survey.filters;
-    const read = parseSurvey(JSON.stringify({ ...survey, version: 1, filters }));
-    expect(read).toEqual({ ...survey, version: 2 });
-    expect(read.filters.privileges).toEqual({ allow: [], deny: [] });
+    survey.filters.entities.refs = [pick('entities', 'Compte')];
+    const filters = { entities: { allow: survey.filters.entities.refs, deny: [] } };
+    expect(parseSurvey(JSON.stringify({ ...survey, version: 1, filters }))).toEqual(survey);
   });
 
   it('nettoie un fichier abîmé, identifiant compris', () => {
@@ -361,17 +368,17 @@ describe('enquête', () => {
       '{"schema":"user-role-privilege-mapper/survey","version":1,"id":"../../x","filters":{"users":{"allow":[{"id":"A"},{"id":"a"},null,3]}},"options":{"verbs":["Hack"]}}',
     );
     expect(survey.id).toMatch(/^[0-9a-f-]{36}$/);
-    expect(survey.filters.users.allow).toEqual([{ id: 'a', key: 'a', label: 'a' }]);
+    expect(survey.filters.users.refs).toEqual([{ id: 'a', key: 'a', label: 'a' }]);
     expect(survey.options.verbs.length).toBeGreaterThan(0);
   });
 
   it('se rattache à un autre environnement par clé, et signale ce qui manque', () => {
     const survey = createSurvey('x', '', '');
-    survey.filters.roles.allow = [{ id: 'autre-id', key: 'COMMERCIAL', label: 'Commercial' }];
-    survey.filters.users.deny = [{ id: 'inconnu', key: 'inconnu', label: 'Inconnu' }];
+    survey.filters.roles.refs = [{ id: 'autre-id', key: 'COMMERCIAL', label: 'Commercial' }];
+    survey.filters.users = { mode: 'exclude', refs: [{ id: 'inconnu', key: 'inconnu', label: 'Inconnu' }] };
     const { survey: resolved, missing } = resolveSurvey(survey, buildCatalog(directory));
-    expect(resolved.filters.roles.allow).toEqual([pick('roles', 'Commercial')]);
-    expect(missing).toEqual([{ dimension: 'users', list: 'deny', ref: survey.filters.users.deny[0] }]);
+    expect(resolved.filters.roles.refs).toEqual([pick('roles', 'Commercial')]);
+    expect(missing).toEqual([{ dimension: 'users', ref: survey.filters.users.refs[0] }]);
   });
 });
 

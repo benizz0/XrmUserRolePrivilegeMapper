@@ -29,7 +29,8 @@ La même interface tourne dans XrmToolBox et dans Dynamics (ressource web), en l
   direct, rôle reçu par une équipe, sécurité hiérarchique. Le chemin qui l'emporte est mis en avant.
 - **Privilèges divers** : droits sans table, comme l'export vers Excel ou la lecture de l'audit. Ceux choisis dans
   l'enquête s'affichent sous les entités, avec la même recherche d'origine.
-- **Enquêtes** : listes d'inclusion et d'exclusion d'entités, d'utilisateurs, d'équipes, de divisions et de rôles.
+- **Enquêtes** : un onglet par famille (entités, utilisateurs, équipes, divisions, rôles). Chacun inclut ou exclut les
+  éléments choisis.
 - **Création assistée** : partir d'une app, d'un sitemap ou d'une solution. Depuis une app, l'outil lit aussi les
   formulaires, les vues et les dépendances Dynamics, et propose les entités liées avec la raison de chacune.
 - **Export du graphe** : image PNG, PlantUML, Mermaid, Graphviz DOT ou GraphML. L'export suit les filtres et le
@@ -59,8 +60,9 @@ L'outil lit avec les droits de la personne connectée. Pour un résultat complet
 
 1. **Depuis une app** : choisir l'app. L'outil propose ses entités et celles atteintes par ses sous-grilles, ses vues et
    ses dépendances. Décocher ce qui n'intéresse pas, puis « Ajouter à l'enquête ».
-2. Affiner dans les onglets : quelques entités, une équipe ou une division. Une liste vide veut dire « tout », sauf pour
-   les privilèges divers, où elle veut dire « aucun ».
+2. Affiner dans les onglets : quelques entités, une équipe ou une division. Chaque onglet a son mode :
+   inclure seulement les éléments choisis, ou les exclure. Sans choix, tout est retenu, sauf pour les privilèges divers,
+   où rien ne l'est.
 3. **Afficher le graphe**, puis cliquer une personne, un rôle, une entité ou un privilège pour ouvrir sa fiche.
 4. Dans la fiche, choisir une case du tableau : seuls restent les chemins qui donnent cet accès.
 5. **Enregistrer** pour retrouver l'enquête, ou « Exporter en JSON » pour la rejouer ailleurs. Dans un autre
