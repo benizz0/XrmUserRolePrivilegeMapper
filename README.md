@@ -117,6 +117,8 @@ seule suffit.
 
 - **Trait épais et foncé** : portée large. Du plus fin au plus épais : utilisateur, division, division et enfants,
   organisation.
+- **Action** : en choisir une ou plusieurs ne garde que les traits qui en donnent au moins une. Le trait prend la portée la plus
+  large ; l'infobulle donne celle de chaque action. Rien de choisi veut dire « Toutes ». Les exports suivent.
 - **Double bordure** : plusieurs personnes aux accès identiques. « Regrouper les accès identiques » les sépare.
 - **Pointillés, à gauche des personnes** : sécurité hiérarchique, du manager vers les personnes dont il voit les
   enregistrements.

@@ -3,9 +3,9 @@ import { useEffect, useMemo, useRef } from 'preact/hooks';
 import type { Arrangement } from '../core/arrangement';
 import type { AccessGraph, Highlight } from '../core/graph';
 import { NODE_HEIGHT, NODE_WIDTH, type Layout } from '../core/layout';
-import { Depth, type Action, type Directory, type Verb } from '../core/model';
+import { Depth, type Directory, type Verb } from '../core/model';
 import { labels } from '../labels';
-import { DEPTH_COLORS, DEPTH_WIDTHS, edgeDepth, KIND_COLORS, MARKS } from './labels';
+import { DEPTH_COLORS, DEPTH_WIDTHS, edgeDepth, edgeTooltip, KIND_COLORS, MARKS } from './labels';
 
 interface Props {
   /** Remplie au montage : la page s'en sert pour exporter l'image. */
@@ -14,8 +14,8 @@ interface Props {
   directory: Directory;
   arrangement: Arrangement;
   layout: Layout;
-  /** null : la plus large profondeur, toutes actions confondues. */
-  verb: Verb | null;
+  /** Actions à montrer. Vide : toutes. */
+  verbs: readonly Verb[];
   highlight: Highlight | null;
   /** Nœud à amener à l'écran ; un nouvel objet relance le mouvement. */
   target: { id: string } | null;
@@ -148,7 +148,7 @@ const STYLE: cytoscape.StylesheetJson = [
 ];
 
 export function GraphCanvas(props: Props) {
-  const { cy, graph, directory, arrangement, layout, verb, highlight, target, panelWidth, onSelect } = props;
+  const { cy, graph, directory, arrangement, layout, verbs, highlight, target, panelWidth, onSelect } = props;
   const container = useRef<HTMLDivElement>(null);
   const tooltip = useRef<HTMLDivElement>(null);
   /** Vrai tant que l'utilisateur n'a ni déplacé la vue ni réglé le panneau : le graphe suit alors la taille du cadre. */
@@ -267,20 +267,18 @@ export function GraphCanvas(props: Props) {
     cy.current!.batch(() => {
       cy.current!.edges('[kind = "privilege"]').forEach((element) => {
         const edge = byId.get(element.id())!;
-        const depth = edgeDepth(edge, verb);
+        const depth = edgeDepth(edge, verbs);
         element.toggleClass('off', depth === Depth.None);
         element.data({
           color: DEPTH_COLORS[depth],
           width: DEPTH_WIDTHS[depth],
-          tooltip: Object.entries(edge.verbs)
-            .map(([v, d]) => labels.common.pair(labels.actions[v as Action], labels.depths[d]))
-            .join('\n'),
+          tooltip: edgeTooltip(edge, verbs),
         });
       });
       cy.current!.edges('[kind = "hierarchy"]').data('tooltip', labels.graph.hierarchyAccess);
       cy.current!.edges('[kind = "link"]').data('tooltip', labels.graph.linkNote);
     });
-  }, [graph, verb, layout]);
+  }, [graph, verbs, layout]);
 
   useEffect(() => {
     cy.current!.batch(() => {

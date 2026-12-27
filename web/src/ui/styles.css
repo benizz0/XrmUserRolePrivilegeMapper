@@ -604,6 +604,10 @@ dialog .notice {
   text-align: left;
 }
 
+.menu label {
+  padding: 5px 12px;
+}
+
 .menu p {
   padding: 6px 12px 4px;
   font-size: 13px;

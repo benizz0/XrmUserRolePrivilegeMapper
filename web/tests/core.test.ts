@@ -18,7 +18,7 @@ import {
   type Ref,
 } from '../src/core/survey';
 import { fetchXml, isEqual, isIn, where } from '../src/gateway/fetchXml';
-import { edgeDepth } from '../src/ui/labels';
+import { edgeDepth, edgeTooltip } from '../src/ui/labels';
 
 describe('FetchXML', () => {
   it('trie toujours et code les valeurs venues des données', () => {
@@ -189,15 +189,25 @@ it.each([
 describe("largeur d'une arête", () => {
   const edge = (verbs: AccessGraph['edges'][number]['verbs']) => ({ id: '', source: '', target: '', kind: 'privilege' as const, verbs });
 
-  it("suit l'action choisie, sinon la plus large", () => {
+  it('la plus large des actions choisies, ou de toutes sans choix', () => {
     const rights = edge({ Read: Depth.Global, Write: Depth.Basic });
-    expect(edgeDepth(rights, null)).toBe(Depth.Global);
-    expect(edgeDepth(rights, 'Write')).toBe(Depth.Basic);
-    expect(edgeDepth(rights, 'Delete')).toBe(Depth.None);
+    expect(edgeDepth(rights, [])).toBe(Depth.Global);
+    expect(edgeDepth(rights, ['Write'])).toBe(Depth.Basic);
+    expect(edgeDepth(rights, ['Read', 'Write'])).toBe(Depth.Global);
+    expect(edgeDepth(rights, ['Write', 'Delete'])).toBe(Depth.Basic);
+    expect(edgeDepth(rights, ['Create', 'Delete'])).toBe(Depth.None);
   });
 
-  it("un privilège divers ne dépend pas de l'action choisie", () => {
-    expect(edgeDepth(edge({ Hold: Depth.Global }), 'Delete')).toBe(Depth.Global);
+  it("l'infobulle détaille la portée des actions choisies", () => {
+    const rights = edge({ Create: Depth.Local, Read: Depth.Global, Write: Depth.Basic });
+    expect(edgeTooltip(rights, []).split('\n')).toHaveLength(3);
+    expect(edgeTooltip(rights, ['Create', 'Write', 'Delete'])).toBe('Créer : Division\nÉcrire : Utilisateur');
+  });
+
+  it('un privilège divers ne dépend pas des actions choisies', () => {
+    const held = edge({ Hold: Depth.Global });
+    expect(edgeDepth(held, ['Delete'])).toBe(Depth.Global);
+    expect(edgeTooltip(held, ['Delete'])).toBe('Détenu : Organisation');
   });
 });
 
