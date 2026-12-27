@@ -61,6 +61,8 @@ export interface DataverseGateway {
   /** Exécute un FetchXML et suit la pagination jusqu'au bout. */
   fetchAll(fetchXml: string): Promise<Row[]>;
   getEntities(): Promise<EntityInfo[]>;
+  /** Langues activées dans l'environnement, en LCID. */
+  getLanguages(): Promise<number[]>;
   /** Colonnes de recherche des tables données, avec leurs cibles. */
   getLookups(entities: string[]): Promise<LookupTarget[]>;
   /** Message `RetrieveRequiredComponents`, pour chaque composant donné. */

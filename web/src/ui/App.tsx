@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { inLanguage, languageName, shownLanguage } from '../core/environmentLanguage';
 import type { Directory } from '../core/model';
 import {
   addPlaces,
@@ -33,7 +34,7 @@ const fileName = (survey: Survey, extension: string): string =>
 
 export function App({ host }: { host: Host }) {
   const [context, setContext] = useState<HostContext | null>(null);
-  const [directory, setDirectory] = useState<Directory | null>(null);
+  const [loaded, setLoaded] = useState<Directory | null>(null);
   const [surveys, setSurveys] = useState<SurveySummary[]>([]);
   const [page, setPage] = useState<Page>('surveys');
   const [survey, setSurvey] = useState<Survey | null>(null);
@@ -45,6 +46,9 @@ export function App({ host }: { host: Host }) {
   const [attempt, setAttempt] = useState(0);
   /** Changer cet état redessine toute l'application, donc relit tous les textes. */
   const [language, setLanguage] = useState(activeLanguage);
+  /** Langue des noms venus de l'environnement ; null : celle où Dataverse les donne à la personne. */
+  const [namesIn, setNamesIn] = useState<number | null>(null);
+  const directory = useMemo(() => loaded && inLanguage(loaded, namesIn), [loaded, namesIn]);
 
   const run = useCallback(async (work: () => Promise<void>) => {
     setError(null);
@@ -70,22 +74,23 @@ export function App({ host }: { host: Host }) {
 
   useEffect(() => {
     let current = true;
-    setDirectory(null);
+    setLoaded(null);
     void run(async () => {
       await refreshList();
       const next = await host.gateway.getContext();
       if (!current) return;
       setContext(next);
       if (!next.connected) return;
-      const loaded = await loadDirectory(host.gateway);
-      if (current) setDirectory(loaded);
+      const read = await loadDirectory(host.gateway);
+      if (current) setLoaded(read);
     });
     return () => {
       current = false;
     };
   }, [host, attempt, run, refreshList]);
 
-  // Le catalogue copie le nom des privilèges divers, seul nom d'élément qui suive la langue de l'interface.
+  // Le catalogue copie les noms : celui des privilèges divers suit la langue de l'interface, celui des entités est dans
+  // l'annuaire.
   const catalog = useMemo(() => (directory ? buildCatalog(directory) : null), [directory, language]);
 
   // L'hôte garde la question à poser avant de fermer : elle suit la langue.
@@ -96,12 +101,12 @@ export function App({ host }: { host: Host }) {
   // éléments introuvables, déjà retirés de l'enquête, reste affiché.
   const resolvedIn = useRef<Directory | null>(null);
   useEffect(() => {
-    const sameEnvironment = resolvedIn.current === directory;
-    resolvedIn.current = directory;
+    const sameEnvironment = resolvedIn.current === loaded;
+    resolvedIn.current = loaded;
     if (!catalog || !survey) return;
-    const resolved = resolveSurvey(survey, catalog);
-    setSurvey(resolved.survey);
-    if (!sameEnvironment) setMissing(resolved.missing);
+    // L'enquête du moment, pas celle du rendu : un choix fait entre les deux serait perdu.
+    setSurvey((current) => current && resolveSurvey(current, catalog).survey);
+    if (!sameEnvironment) setMissing(resolveSurvey(survey, catalog).missing);
   }, [catalog]);
 
   const show = (next: Survey, target: Page, changed: boolean, lost: FilterItem[] = []) => {
@@ -230,6 +235,18 @@ export function App({ host }: { host: Host }) {
           </>
         )}
         <span class="environment">{context?.connected ? context.environment : labels.app.notConnected}</span>
+        {directory && directory.languages.enabled.length > 1 && (
+          <label title={labels.language.namesHint}>
+            {labels.language.names}{' '}
+            <select value={shownLanguage(directory.languages) ?? ''} onChange={(e) => setNamesIn(Number(e.currentTarget.value))}>
+              {directory.languages.enabled.map((lcid) => (
+                <option key={lcid} value={lcid}>
+                  {languageName(lcid, labels.locale)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         {host.gateway.connect && (
           <button type="button" class="quiet" onClick={() => run(() => host.gateway.connect!())}>
             {context?.connected ? labels.app.changeConnection : labels.app.connect}

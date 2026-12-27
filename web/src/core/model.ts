@@ -1,3 +1,5 @@
+import type { EnvironmentLanguages, Translations } from './environmentLanguage';
+
 export type Guid = string;
 
 export const VERBS = ['Create', 'Read', 'Write', 'Delete', 'Append', 'AppendTo', 'Assign', 'Share'] as const;
@@ -81,7 +83,10 @@ export interface EntityPrivilege {
 
 export interface EntityInfo extends Securable {
   logicalName: string;
+  /** Dans la langue de la personne connectée, ou dans celle choisie : voir `core/environmentLanguage.ts`. */
   displayName: string;
+  /** Toutes les traductions du nom ; vide pour une table sans nom. */
+  names: Translations;
   metadataId: Guid;
   entitySetName: string;
   objectTypeCode: number;
@@ -127,6 +132,7 @@ export interface Directory {
   teams: Team[];
   roles: Role[];
   positions: Position[];
+  languages: EnvironmentLanguages;
   entities: EntityInfo[];
   privileges: TaskPrivilege[];
   /** Fonctions : la langue peut changer pendant qu'ils sont affichés. */

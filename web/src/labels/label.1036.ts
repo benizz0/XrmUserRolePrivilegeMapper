@@ -25,6 +25,8 @@ export default {
   name: 'Français',
   language: {
     label: 'Langue',
+    names: 'Noms en',
+    namesHint: "Langue des noms venus de l'environnement : tables et titres du sitemap",
     notSaved: "La langue n'a pas pu être enregistrée. La précédente reviendra à la prochaine ouverture.",
   },
 
@@ -406,6 +408,7 @@ export default {
   },
 
   warnings: {
+    languages: (reason) => `Langues de l'environnement illisibles, pas d'autre langue pour les noms : ${reason}`,
     positions: (reason) => `Postes illisibles, hiérarchie par poste ignorée : ${reason}`,
     privileges: (reason) => `Privilèges divers illisibles : ${reason}`,
     inheritance:

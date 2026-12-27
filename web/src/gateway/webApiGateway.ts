@@ -84,6 +84,11 @@ export class WebApiError extends LabelError {
   }
 }
 
+interface LocalizedLabel {
+  Label: string | null;
+  LanguageCode: number;
+}
+
 interface EntityDefinition {
   LogicalName: string;
   MetadataId: string;
@@ -93,9 +98,12 @@ interface EntityDefinition {
   IsCustomEntity: boolean;
   IsBPFEntity: boolean | null;
   IsIntersect: boolean;
-  DisplayName: { UserLocalizedLabel: { Label: string } | null } | null;
+  DisplayName: { UserLocalizedLabel: LocalizedLabel | null; LocalizedLabels?: LocalizedLabel[] } | null;
   Privileges: { PrivilegeId: string; PrivilegeType: string }[];
 }
+
+const readTranslations = (labels: LocalizedLabel[]): Record<string, string> =>
+  Object.fromEntries(labels.flatMap((l) => (l.Label ? [[l.LanguageCode, l.Label]] : [])));
 
 export class WebApiGateway implements DataverseGateway {
   private readonly baseUrl: string;
@@ -145,6 +153,7 @@ export class WebApiGateway implements DataverseGateway {
         .map((d) => ({
           logicalName: d.LogicalName,
           displayName: d.DisplayName?.UserLocalizedLabel?.Label ?? d.LogicalName,
+          names: readTranslations(d.DisplayName?.LocalizedLabels ?? []),
           metadataId: normalizeGuid(d.MetadataId),
           entitySetName: d.EntitySetName ?? '',
           objectTypeCode: d.ObjectTypeCode ?? 0,
@@ -158,6 +167,10 @@ export class WebApiGateway implements DataverseGateway {
         })),
     );
     return this.entities;
+  }
+
+  async getLanguages(): Promise<number[]> {
+    return (await this.get('RetrieveProvisionedLanguages()')).RetrieveProvisionedLanguages as number[];
   }
 
   async getLookups(entities: string[]): Promise<LookupTarget[]> {

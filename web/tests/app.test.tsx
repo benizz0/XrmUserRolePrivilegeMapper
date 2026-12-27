@@ -415,7 +415,7 @@ describe('graphe', () => {
 
 describe('langue', () => {
   const pick = async (lcid: number) => {
-    const select = await vi.waitFor(() => root.querySelector<HTMLSelectElement>('.topbar select')!);
+    const select = await vi.waitFor(() => root.querySelector<HTMLSelectElement>('.topbar select[aria-label]')!);
     select.value = String(lcid);
     select.dispatchEvent(new Event('change', { bubbles: true }));
   };
@@ -513,6 +513,81 @@ describe('langue', () => {
     await pick(1033);
     await sees('disque plein');
     await sees('New survey');
+  });
+});
+
+describe('langue des noms', () => {
+  const pick = async (lcid: number) => {
+    const select = (await field('Noms en')) as unknown as HTMLSelectElement;
+    select.value = String(lcid);
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  const refs = [
+    { id: 'account', key: 'account', label: 'Compte' },
+    { id: 'demo_visite', key: 'demo_visite', label: 'Visite commerciale' },
+    { id: 'autre_table', key: 'autre_table', label: 'Table disparue' },
+  ];
+
+  it('propose les langues activées, celle de la personne choisie, et renomme sans perdre les choix', async () => {
+    const saved = await store((s) => void (s.filters.entities.refs = refs));
+    start();
+    await click('Modifier');
+    const select = (await field('Noms en')) as unknown as HTMLSelectElement;
+    expect([...select.options].map((o) => o.textContent)).toEqual(['français', 'anglais']);
+    expect(select.value).toBe('1036');
+    await sees('Table disparue');
+
+    await pick(1033);
+    await sees('Account');
+    expect((await field('Account')).checked).toBe(true);
+    // Sans traduction : la langue de base. L'avis et l'interface ne bougent pas.
+    expect((await field('Visite commerciale')).checked).toBe(true);
+    await sees('Table disparue');
+    await sees('Actions étudiées');
+    expect(named('Enregistré')!.disabled).toBe(true);
+
+    await check('Quote');
+    await click('Enregistrer');
+    await vi.waitFor(async () => {
+      const { filters } = parseSurvey(await host.surveys.load(saved.id));
+      expect(filters.entities.refs.map((r) => `${r.id} ${r.label}`)).toEqual([
+        'account Account', 'demo_visite Visite commerciale', 'quote Quote',
+      ]);
+    });
+    await pick(1036);
+    expect((await field('Devis')).checked).toBe(true);
+  });
+
+  it('le graphe ouvert, ses groupes et ses exports suivent', async () => {
+    await store((s) => {
+      s.filters.entities.refs = refs.slice(0, 2);
+      s.origin.siteMap = [
+        { entity: 'account', area: { names: { 1033: 'Sales', 1036: 'Ventes' }, id: 'v' }, group: { names: { 1036: 'Clients' }, id: 'c' } },
+      ];
+    });
+    start();
+    await click('Enquête test');
+    await sees('utilisateurs retenus');
+    const grouping = root.querySelector('.toolbar option[value=siteMap]')!.closest('select')!;
+    grouping.value = 'siteMap';
+    grouping.dispatchEvent(new Event('change', { bubbles: true }));
+    await pick(1033);
+    await vi.waitFor(async () => {
+      await click('Graphviz DOT');
+      const { content } = exported[exported.length - 1]!;
+      for (const name of ['Account', 'Visite commerciale', 'Sales › Clients', 'Utilisateurs']) expect(content).toContain(`label="${name}"`);
+      expect(content).not.toContain('Compte');
+    });
+  });
+
+  it.each([
+    ['une seule langue', async () => [1036]],
+    ['langues illisibles', () => Promise.reject(new Error('refusé'))],
+  ])('%s : rien à choisir', async (_case, getLanguages) => {
+    start({ getLanguages });
+    await click('Vide');
+    await sees('Compte');
+    expect(root.querySelectorAll('.topbar select')).toHaveLength(1);
   });
 });
 

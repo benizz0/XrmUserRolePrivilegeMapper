@@ -59,6 +59,9 @@ Une interface, deux hôtes. `web/src/gateway/detectHost.ts` choisit l'hôte au d
   textes. Seule exception, le message d'échec de démarrage de WebView2, écrit en C# faute de page.
 - La langue change sans recharger la page. Lire `labels` au moment d'afficher, jamais dans une constante de module. Un
   texte gardé avant d'être affiché se garde comme fonction : `LabelError` pour une erreur, `Directory.warnings`.
+- Deux langues indépendantes : celle de l'interface (`labels`) et celle des noms venus de l'environnement
+  (`core/environmentLanguage.ts`). Les passerelles rendent toutes les traductions, `core` choisit : langue voulue, langue
+  de base, nom logique. Une enquête garde les titres du sitemap dans toutes leurs langues.
 - Un onglet de filtre a un seul mode, `include` ou `exclude`. Sans choix, il veut dire « tout » dans les deux modes, sauf
   les privilèges divers : toujours en `include`, et « aucun » sans choix.
 

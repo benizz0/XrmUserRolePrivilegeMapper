@@ -1,13 +1,14 @@
 import { LabelError, labels } from '../labels';
 import type { EntityLink, LinkChanges } from './entityLinks';
+import type { Translations } from './environmentLanguage';
 import type { Directory, Guid, Verb } from './model';
 import { VERBS } from './model';
 
 export const SURVEY_SCHEMA = 'user-role-privilege-mapper/survey';
 /**
  * 2 : ajout des privilèges sans table. Une enquête v1 se lit telle quelle, sans aucun choisi.
- * 3, pas encore publiée : un seul mode par onglet, un ordre d'affichage, les emplacements du sitemap et les liens entre
- * entités. Avant, chaque onglet avait deux listes, `allow` et `deny` : voir `fromLists`.
+ * 3, pas encore publiée : un seul mode par onglet, un ordre d'affichage, les emplacements du sitemap avec leurs titres dans
+ * toutes les langues, et les liens entre entités. Avant, chaque onglet avait deux listes, `allow` et `deny` : voir `fromLists`.
  */
 export const SURVEY_VERSION = 3;
 
@@ -32,12 +33,19 @@ export interface Filter {
   refs: Ref[];
 }
 
+/** Titre d'une zone ou d'un groupe. Toutes ses langues sont gardées : le choix se fait à l'affichage. */
+export interface SiteMapTitle {
+  names: Translations;
+  /** Ce qui l'identifie quand rien n'est traduit ; vide pour un élément anonyme. */
+  id: string;
+}
+
 /** Emplacement d'une entité dans la navigation d'une app. */
 export interface SiteMapPlace {
   /** Nom logique : l'emplacement reste valable dans un autre environnement. */
   entity: string;
-  area: string;
-  group: string;
+  area: SiteMapTitle;
+  group: SiteMapTitle;
 }
 
 export const DIMENSIONS = ['entities', 'privileges', 'users', 'teams', 'businessUnits', 'roles'] as const;
@@ -135,10 +143,20 @@ function parseRefs(value: unknown): Ref[] {
 
 function parsePlaces(value: unknown): SiteMapPlace[] {
   if (!Array.isArray(value)) return [];
-  const places = value
-    .filter(isRecord)
-    .map((p) => ({ entity: text(p.entity).toLowerCase(), area: text(p.area), group: text(p.group) }));
-  return addPlaces([], places.filter((p) => p.entity));
+  const places = value.filter(isRecord).flatMap((p) => {
+    const entity = text(p.entity).toLowerCase();
+    return entity && isRecord(p.area) && isRecord(p.group)
+      ? [{ entity, area: parseTitle(p.area), group: parseTitle(p.group) }]
+      : [];
+  });
+  return addPlaces([], places);
+}
+
+function parseTitle(value: Record<string, unknown>): SiteMapTitle {
+  const names = Object.entries(isRecord(value.names) ? value.names : {}).filter(
+    (entry): entry is [string, string] => /^\d+$/.test(entry[0]) && typeof entry[1] === 'string' && entry[1] !== '',
+  );
+  return { names: Object.fromEntries(names), id: text(value.id) };
 }
 
 /** Une entité garde son premier emplacement. */

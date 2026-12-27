@@ -94,6 +94,7 @@ export class WebViewGateway implements DataverseGateway {
   onConnectionChanged = (listener: () => void) => this.bridge.on('connectionChanged', listener);
   fetchAll = (fetchXml: string) => this.bridge.call<Row[]>('fetchAll', { fetchXml });
   getEntities = () => this.bridge.call<EntityInfo[]>('getEntities');
+  getLanguages = () => this.bridge.call<number[]>('getLanguages');
   getLookups = (entities: string[]) => this.bridge.call<LookupTarget[]>('getLookups', { entities });
   getRequiredComponents = (components: ComponentRef[], progress?: Progress) =>
     this.bridge.call<RequiredComponent[]>('getRequiredComponents', { components }, progress);

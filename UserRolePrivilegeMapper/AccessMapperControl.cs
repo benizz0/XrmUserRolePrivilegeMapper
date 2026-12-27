@@ -101,6 +101,8 @@ namespace UserRolePrivilegeMapper
                     });
                 case "getEntities":
                     return await Read(DataverseReader.GetEntities);
+                case "getLanguages":
+                    return await Read(DataverseReader.GetLanguages);
                 case "getLookups":
                     var entities = args["entities"].ToObject<string[]>();
                     return await Read(service => DataverseReader.GetLookups(service, entities));

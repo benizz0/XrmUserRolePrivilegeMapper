@@ -66,6 +66,9 @@ namespace UserRolePrivilegeMapper
                 {
                     logicalName = e.LogicalName,
                     displayName = e.DisplayName?.UserLocalizedLabel?.Label ?? e.LogicalName,
+                    names = (e.DisplayName?.LocalizedLabels ?? new LocalizedLabelCollection())
+                        .Where(l => !string.IsNullOrEmpty(l.Label))
+                        .ToDictionary(l => l.LanguageCode, l => l.Label),
                     metadataId = e.MetadataId,
                     entitySetName = e.EntitySetName ?? "",
                     objectTypeCode = e.ObjectTypeCode ?? 0,
@@ -80,6 +83,10 @@ namespace UserRolePrivilegeMapper
                 })
                 .ToList();
         }
+
+        public static object GetLanguages(IOrganizationService service) =>
+            ((RetrieveProvisionedLanguagesResponse)service.Execute(new RetrieveProvisionedLanguagesRequest()))
+                .RetrieveProvisionedLanguages;
 
         public static object GetLookups(IOrganizationService service, string[] entities)
         {

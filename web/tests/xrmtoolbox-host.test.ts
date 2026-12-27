@@ -41,11 +41,13 @@ it('page servie par le plugin : tout passe par les messages', async () => {
   host.setUnsaved(false);
   void host.surveys.list();
   void host.language.save(1036);
+  void host.gateway.getLanguages();
   expect(sent.slice(1).map((m) => [m.method, m.args])).toEqual([
     ['setUnsaved', { question: "L'enquête en cours n'est pas enregistrée. Fermer quand même ?" }],
     ['setUnsaved', { question: null }],
     ['surveys.list', expect.anything()],
     ['language.save', { lcid: 1036 }],
+    ['getLanguages', {}],
   ]);
 });
 

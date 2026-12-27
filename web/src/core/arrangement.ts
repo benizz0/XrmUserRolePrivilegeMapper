@@ -1,8 +1,9 @@
 import { labels } from '../labels';
 import { CATEGORIES, entityCategories } from './entityCategories';
+import { translate, type EnvironmentLanguages } from './environmentLanguage';
 import type { GraphNode, NodeKind } from './graph';
-import type { Directory, EntityInfo, Guid } from './model';
-import type { Dimension, Filter, SiteMapPlace, Survey } from './survey';
+import type { Directory, Guid } from './model';
+import type { Dimension, Filter, SiteMapPlace, SiteMapTitle, Survey } from './survey';
 
 /** Ensemble encadré à l'intérieur d'une colonne : une division, une catégorie d'entités. */
 export interface Group {
@@ -53,7 +54,7 @@ export function arrange(directory: Directory, survey: Survey, options: Arrangeme
     ranks.set(kind, ranksOf(survey.filters[dimension]));
   }
   const units = options.byUnit ? unitGroups(directory, survey) : null;
-  const entities = entityGroups(directory.entities, survey, options.entities);
+  const entities = entityGroups(directory, survey, options.entities);
   return {
     // Un groupe d'utilisateurs aux accès identiques prend la place du premier d'entre eux.
     rank: (node) => Math.min(...node.members.map((id) => ranks.get(node.kind)!.get(id) ?? Infinity)),
@@ -63,7 +64,7 @@ export function arrange(directory: Directory, survey: Survey, options: Arrangeme
 }
 
 function entityGroups(
-  entities: readonly EntityInfo[],
+  { entities, languages }: Directory,
   survey: Survey,
   by: EntityGrouping,
 ): ((logicalName: string) => Group | undefined) | null {
@@ -72,10 +73,19 @@ function entityGroups(
     const groups = new Map(CATEGORIES.map((c, rank) => [c, { id: `category${rank}`, label: labels.categories[c], rank }]));
     return (name) => groups.get(categories.get(name)!);
   }
-  return by === 'siteMap' ? siteMapGroups(survey.origin.siteMap) : null;
+  return by === 'siteMap' ? siteMapGroups(survey.origin.siteMap, languages) : null;
 }
 
-function siteMapGroups(places: readonly SiteMapPlace[]): (logicalName: string) => Group {
+/** Une langue sans traduction ni repli laisse voir un autre titre, plus parlant que l'identifiant. */
+const titleIn = (languages: EnvironmentLanguages, { names, id }: SiteMapTitle): string =>
+  translate(names, languages) ?? Object.values(names)[0] ?? (id || labels.graph.untitled);
+
+function siteMapGroups(saved: readonly SiteMapPlace[], languages: EnvironmentLanguages): (logicalName: string) => Group {
+  const places = saved.map(({ entity, area, group }) => ({
+    entity,
+    area: titleIn(languages, area),
+    group: titleIn(languages, group),
+  }));
   const groups = new Map<string, Group>();
   const byEntity = new Map<string, Group>();
   const areas = [...new Set(places.map((p) => p.area))];
