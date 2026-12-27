@@ -3,21 +3,18 @@
   <SolutionManifest>
     <UniqueName>UserRolePrivilegeMapper</UniqueName>
     <LocalizedNames>
-      <LocalizedName description="User Role Privilege Mapper" languagecode="1033" />
-      <LocalizedName description="Cartographie des accès" languagecode="1036" />
+      {{NAMES}}
     </LocalizedNames>
     <Descriptions>
-      <Description description="Shows who can access which tables, and why." languagecode="1033" />
-      <Description description="Montre en graphe qui accède à quelles entités, et pourquoi." languagecode="1036" />
+      {{DESCRIPTIONS}}
     </Descriptions>
     <Version>{{VERSION}}</Version>
     <Managed>{{MANAGED}}</Managed>
     <ConfigurationPage>{{CONFIGURATION_PAGE}}</ConfigurationPage>
     <Publisher>
-      <UniqueName>Benizz0</UniqueName>
+      <UniqueName>{{PUBLISHER}}</UniqueName>
       <LocalizedNames>
-        <LocalizedName description="Benizz0" languagecode="1033" />
-        <LocalizedName description="Benizz0" languagecode="1036" />
+        {{PUBLISHER_NAMES}}
       </LocalizedNames>
       <Descriptions />
       <EMailAddress xsi:nil="true" />
