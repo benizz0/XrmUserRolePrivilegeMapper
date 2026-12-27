@@ -40,6 +40,7 @@ export function GraphPage({ gateway, directory, survey, onEdit, onExport }: Prop
   const [byUnit, setByUnit] = useState(true);
   const [entities, setEntities] = useState<EntityGrouping>('none');
   const [linked, setLinked] = useState(true);
+  const [airy, setAiry] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [question, setQuestion] = useState<Question | null>(null);
   const [target, setTarget] = useState<{ id: string } | null>(null);
@@ -77,7 +78,7 @@ export function GraphPage({ gateway, directory, survey, onEdit, onExport }: Prop
     () => arrange(directory, survey, { byUnit, entities }),
     [directory, survey, byUnit, entities],
   );
-  const layout = useMemo(() => graph && layoutColumns(graph, arrangement), [graph, arrangement]);
+  const layout = useMemo(() => graph && layoutColumns(graph, arrangement, airy), [graph, arrangement, airy]);
 
   const node = graph?.nodes.find((n) => n.id === selected) ?? null;
   const highlight = useMemo(() => {
@@ -205,6 +206,10 @@ export function GraphPage({ gateway, directory, survey, onEdit, onExport }: Prop
         <label>
           <input type="checkbox" checked={linked} onChange={(e) => setLinked(e.currentTarget.checked)} />
           {labels.graph.keepClose}
+        </label>
+        <label>
+          <input type="checkbox" checked={airy} onChange={(e) => setAiry(e.currentTarget.checked)} />
+          {labels.graph.airy}
         </label>
         <ExportMenu
           onImage={() => onExport('png', () => graphImage(cy.current!, title, marks))}

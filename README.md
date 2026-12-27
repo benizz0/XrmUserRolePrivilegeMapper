@@ -117,6 +117,8 @@ seule suffit.
   enregistrements.
 - **Points, à droite des entités** : entités liées. Ce n'est pas un accès.
 - **Bordure en pointillés** : table de lignes, dont les droits viennent de sa table principale.
+- **Vue aérée** : répartit chaque colonne sur la hauteur de la plus haute, pour des traits moins serrés. L'image PNG la suit ;
+  l'option n'est pas enregistrée avec l'enquête.
 - **Chemin masqué** : un filtre change l'affichage, jamais le calcul. Si un rôle écarté donne aussi l'accès, la fiche le
   signale.
 

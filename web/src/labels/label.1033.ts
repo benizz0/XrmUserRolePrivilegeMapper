@@ -362,6 +362,7 @@ export default {
     bySiteMap: 'Grouped by sitemap',
     noSiteMap: 'By sitemap: survey without app or sitemap',
     keepClose: 'Keep related entities close',
+    airy: 'Spacious view',
     legend: 'Legend',
     usersKept: (count: number) => `${number(count)} ${plural(count, 'user', 'users')} kept`,
     withoutAccess: (count: number, names: string) => `, including ${number(count)} without any access shown: ${names}`,

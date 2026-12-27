@@ -1,5 +1,6 @@
 import { render } from 'preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Layout } from '../src/core/layout';
 import { createSurvey, parseSurvey, serializeSurvey, type Survey } from '../src/core/survey';
 import { createDemoGateway } from '../src/gateway/demoHost';
 import type { DataverseGateway, Host } from '../src/gateway/types';
@@ -8,7 +9,13 @@ import { BrowserLanguage, BrowserSurveyStore } from '../src/storage/browserStora
 import { App } from '../src/ui/App';
 
 // jsdom ne dessine pas. Le dessin se vérifie à l'œil (npm run dev) ; ici, on teste tout ce qui l'entoure.
-vi.mock('../src/ui/GraphCanvas', () => ({ GraphCanvas: () => null }));
+const drawn = vi.hoisted(() => ({ layout: null as Layout | null }));
+vi.mock('../src/ui/GraphCanvas', () => ({
+  GraphCanvas: ({ layout }: { layout: Layout }) => {
+    drawn.layout = layout;
+    return null;
+  },
+}));
 
 let root: HTMLElement;
 let host: Host;
@@ -848,6 +855,33 @@ describe('graphe', () => {
     await sees('Accès aux entités');
     const cells = () => [...root.querySelectorAll('.details tr')].find((r) => r.textContent!.includes('Ligne de devis'))?.querySelectorAll('td');
     await vi.waitFor(() => expect([...(cells() ?? [])].map((c) => c.textContent)).toEqual(['?', '–']));
+  });
+
+  it('la vue aérée, décochée au départ, ne change que les positions', async () => {
+    await store(choose);
+    const fetchAll = vi.fn(host.gateway.fetchAll);
+    start({ fetchAll });
+    await click('Enquête test');
+    expect((await field('Vue aérée')).checked).toBe(false);
+    await click('PlantUML');
+    await vi.waitFor(() => expect(exported).toHaveLength(1));
+    const compact = drawn.layout!;
+    const reads = fetchAll.mock.calls.length;
+    const topTitles = () => new Set(drawn.layout!.headers.filter((h) => h.kind !== 'privilege').map((h) => h.y)).size;
+    expect(topTitles()).toBeGreaterThan(1);
+
+    await check('Vue aérée');
+    await vi.waitFor(() => expect(topTitles()).toBe(1));
+    expect([...drawn.layout!.positions.keys()]).toEqual([...compact.positions.keys()]);
+    await click('PlantUML');
+    await vi.waitFor(() => expect(exported).toHaveLength(2));
+    expect(exported[1]!.content).toBe(exported[0]!.content);
+    // Ni relecture de l'environnement, ni enquête à enregistrer.
+    expect(fetchAll).toHaveBeenCalledTimes(reads);
+    expect(host.setUnsaved).toHaveBeenLastCalledWith(false);
+
+    await check('Vue aérée');
+    await vi.waitFor(() => expect(drawn.layout).toEqual(compact));
   });
 
   it('exporte ce qui est affiché, sous le nom de l’enquête', async () => {

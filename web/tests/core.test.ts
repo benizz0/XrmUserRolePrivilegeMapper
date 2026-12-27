@@ -67,7 +67,12 @@ describe('disposition', () => {
   const many = (kind: NodeKind, count: number, unit: (n: number) => string | null = () => null) =>
     Array.from({ length: count }, (_, n) => node(kind, n, unit(n)));
 
-  it.each([false, true])('aucun nœud ne se chevauche, même replié sur plusieurs colonnes (par division : %s)', (byUnit) => {
+  it.each([
+    [false, false],
+    [true, false],
+    [false, true],
+    [true, true],
+  ])('aucun nœud ne se chevauche, même replié sur plusieurs colonnes (par division : %s, aérée : %s)', (byUnit, airy) => {
     const nodes = [
       ...many('user', 130, (n) => `d${n % 7}`),
       ...many('team', 12, (n) => `d${n % 3}`),
@@ -75,7 +80,7 @@ describe('disposition', () => {
       ...many('entity', 60),
       ...many('privilege', 40),
     ];
-    const points = [...layoutColumns(graph(nodes), byUnit ? byUnits : free).positions.values()];
+    const points = [...layoutColumns(graph(nodes), byUnit ? byUnits : free, airy).positions.values()];
     expect(points).toHaveLength(nodes.length);
     const overlaps = points.filter((a, i) =>
       points.some((b, j) => j > i && Math.abs(a.x - b.x) < NODE_WIDTH && Math.abs(a.y - b.y) < NODE_HEIGHT),
@@ -102,6 +107,76 @@ describe('disposition', () => {
 
   it("supporte un graphe vide", () => {
     expect(layoutColumns(graph([]), byUnits)).toEqual({ positions: new Map(), headers: [] });
+    expect(layoutColumns(graph([]), byUnits, true)).toEqual({ positions: new Map(), headers: [] });
+  });
+
+  describe('vue aérée', () => {
+    const both = (nodes: GraphNode[], arrangement = free) => {
+      const [compact, airy] = [false, true].map((a) => layoutColumns(graph(nodes), arrangement, a));
+      const ys = (layout: typeof airy, kind: NodeKind) =>
+        [...layout!.positions].filter(([id]) => id.startsWith(`${kind}:`)).map(([, p]) => p.y);
+      return {
+        compact: compact!,
+        airy: airy!,
+        before: (kind: NodeKind) => ys(compact, kind),
+        after: (kind: NodeKind) => ys(airy, kind),
+        header: (kind: NodeKind) => airy!.headers.find((h) => h.kind === kind)!.y,
+      };
+    };
+    const steps = (ys: number[]) => ys.slice(1).map((y, i) => y - ys[i]!);
+
+    it('la plus haute colonne ne bouge pas, les autres se répartissent sur sa hauteur', () => {
+      const { before, after } = both([...many('user', 3), ...many('team', 1), ...many('role', 12)]);
+      const roles = before('role');
+      expect(after('role')).toEqual(roles);
+      const row = roles[1]! - roles[0]!;
+      const [top, height] = [roles[0]! - row / 2, 12 * row];
+      // Un intervalle entre deux éléments, un demi-intervalle en haut et en bas.
+      expect(after('user')).toEqual([1, 3, 5].map((n) => top + (n * height) / 6));
+      expect(after('team')).toEqual([top + height / 2]);
+    });
+
+    it("ne change ni l'ordre ni la place horizontale", () => {
+      const { compact, airy } = both([...many('user', 30, (n) => `d${n % 4}`), ...many('role', 5), ...many('entity', 60)], byUnits);
+      const across = ({ positions }: typeof airy) => [...positions].map(([id, p]) => [id, p.x]);
+      expect(across(airy)).toEqual(across(compact));
+    });
+
+    it('aligne les titres du haut, chacun au-dessus de son premier élément', () => {
+      const { airy, after } = both([...many('user', 2), ...many('team', 5), ...many('role', 20)]);
+      expect(new Set(airy.headers.map((h) => h.y)).size).toBe(1);
+      for (const { kind, y } of airy.headers) expect(y).toBeLessThan(after(kind)[0]! - NODE_HEIGHT);
+    });
+
+    it("garde l'écart entre deux groupes en plus de la répartition", () => {
+      const nodes = [...many('user', 4, (n) => (n < 2 ? 'a' : 'b')), ...many('role', 20)];
+      const { before, after } = both(nodes, byUnits);
+      const extra = (ys: number[]) => steps(ys)[1]! - steps(ys)[0]!;
+      expect(extra(before('user'))).toBeGreaterThan(0);
+      expect(extra(after('user'))).toBeCloseTo(extra(before('user')));
+      expect(steps(after('user'))[0]).toBeGreaterThan(steps(before('user'))[0]!);
+    });
+
+    it('répartit entités et privilèges divers comme une seule colonne, le second titre près de sa famille', () => {
+      const { compact, before, after, header } = both([...many('role', 24), ...many('entity', 2), ...many('privilege', 2)]);
+      const [entities, privileges] = [after('entity'), after('privilege')];
+      expect(steps(privileges)[0]).toBeCloseTo(steps(entities)[0]!);
+      const gap = (e: number[], p: number[]) => p[0]! - e[1]! - (e[1]! - e[0]!);
+      expect(gap(entities, privileges)).toBeCloseTo(gap(before('entity'), before('privilege')));
+      const compactHeader = compact.headers.find((h) => h.kind === 'privilege')!.y;
+      expect(privileges[0]! - header('privilege')).toBeCloseTo(before('privilege')[0]! - compactHeader);
+      expect(header('privilege')).toBeGreaterThan(entities[1]! + NODE_HEIGHT);
+    });
+
+    it('une colonne repliée garde les mêmes lignes dans toutes ses sous-colonnes', () => {
+      // 25 utilisateurs sur deux sous-colonnes : 13 lignes, face à 24 rôles.
+      const { airy } = both([...many('user', 25), ...many('role', 24)]);
+      const columns = new Map<number, number[]>();
+      for (const [id, { x, y }] of airy.positions) if (id.startsWith('user:')) columns.set(x, [...(columns.get(x) ?? []), y]);
+      const [first, second] = [...columns.values()];
+      expect([first!.length, second!.length]).toEqual([13, 12]);
+      expect(second).toEqual(first!.slice(0, 12));
+    });
   });
 });
 

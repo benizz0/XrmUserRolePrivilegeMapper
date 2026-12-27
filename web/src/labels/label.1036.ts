@@ -346,6 +346,7 @@ export default {
     bySiteMap: 'Groupées selon le sitemap',
     noSiteMap: 'Selon le sitemap : enquête sans app ni sitemap',
     keepClose: 'Garder proches les entités liées',
+    airy: 'Vue aérée',
     legend: 'Légende',
     usersKept: (count) => `${number(count)} ${plural(count, 'utilisateur retenu', 'utilisateurs retenus')}`,
     withoutAccess: (count, names) => `, dont ${number(count)} sans accès affiché : ${names}`,
