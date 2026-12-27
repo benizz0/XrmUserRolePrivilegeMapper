@@ -33,6 +33,8 @@ export default {
   name: 'English',
   language: {
     label: 'Language',
+    names: 'Names in',
+    namesHint: 'Language of the names that come from the environment: tables and sitemap titles',
     notSaved: 'The language could not be saved. It will be back to the previous one next time.',
   },
 
