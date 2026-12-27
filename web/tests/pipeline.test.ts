@@ -216,10 +216,25 @@ describe('ordre choisi', () => {
       const seen = nodes.filter((n) => n.kind === 'user').map((n) => directory.businessUnits.find((b) => b.id === n.businessUnitId)!.name);
       return [...new Set(seen)];
     };
-    const [first, ...others] = await units('Belgique', 'France');
-    expect(first).toBe('Belgique');
-    expect(others.sort()).toEqual(['France', 'Lyon', 'Paris']);
+    const [first, second, ...others] = await units('Belgique', 'France');
+    expect([first, second]).toEqual(['Belgique', 'France']);
+    expect(others.sort()).toEqual(['Lyon', 'Paris']);
     expect((await units('France', 'Belgique')).pop()).toBe('Belgique');
+  });
+
+  it('une division passe avant ses descendantes, même quand leurs membres viendraient en premier', () => {
+    const survey = createSurvey('x', '', '');
+    const parents = { root: null, france: 'root', paris: 'france', bastille: 'paris', belgique: 'root' };
+    const businessUnits = Object.entries(parents).map(([id, parentId]) => ({ id, name: id, parentId }));
+    const refs = ['france', 'belgique'].map((id) => ({ id, key: id, label: id }));
+    survey.filters.businessUnits = { mode: 'include', order: 'manual', refs };
+    const nodes = ['bastille', 'belgique', 'paris', 'france', 'root'].map(
+      (unit, i): GraphNode => ({ id: unit, kind: 'user', label: `${i}`, members: [unit], businessUnitId: unit }),
+    );
+    const arrangement = arrange({ ...directory, businessUnits }, survey, { byUnit: true, entities: 'none' });
+    const graph: AccessGraph = { nodes, edges: [], usersInScope: 0, usersWithoutAccess: [] };
+    const placed = [...layoutColumns(graph, arrangement).positions].sort(([, a], [, b]) => a.y - b.y);
+    expect(placed.map(([id]) => id)).toEqual(['france', 'paris', 'bastille', 'belgique', 'root']);
   });
 
   it('se retrouve dans un autre environnement, où les identifiants diffèrent', () => {
