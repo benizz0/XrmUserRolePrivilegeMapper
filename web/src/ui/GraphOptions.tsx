@@ -40,7 +40,7 @@ interface Props {
   /** Ce que `grouping` donne une fois décidé. */
   grouped: boolean;
   hasSiteMap: boolean;
-  /** Menu d'export. */
+  /** Menu d'export, en bas du panneau. */
   children: ComponentChildren;
 }
 
@@ -89,7 +89,6 @@ export function GraphOptionsPanel({ id, options, onChange, verbs, grouped, hasSi
         <input type="checkbox" checked={options.airy} onChange={(e) => onChange({ airy: e.currentTarget.checked })} />
         {labels.graph.airy}
       </label>
-      {children}
       <fieldset>
         <legend>{labels.graph.spacing}</legend>
         {slider('columnGap', labels.graph.columnGap)}
@@ -98,6 +97,7 @@ export function GraphOptionsPanel({ id, options, onChange, verbs, grouped, hasSi
           {labels.graph.resetSpacing}
         </button>
       </fieldset>
+      {children}
     </aside>
   );
 }

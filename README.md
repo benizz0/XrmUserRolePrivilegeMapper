@@ -118,9 +118,9 @@ seule suffit.
 
 ## Lire le graphe
 
-Au-dessus du graphe : la recherche, le bouton ☰ et la légende. Le bouton ouvre à gauche le panneau des options et de
-l'export. Les options restent en place tant que l'enquête est ouverte, même en passant par les filtres ; elles ne sont pas
-enregistrées avec elle.
+Au-dessus du graphe : le bouton ☰, la recherche et la légende. Le bouton ouvre à gauche le panneau des options, avec
+l'export tout en bas. Les options restent en place tant que l'enquête est ouverte, même en passant par les filtres ;
+elles ne sont pas enregistrées avec elle.
 
 - **Trait épais et foncé** : portée large. Du plus fin au plus épais : utilisateur, division, division et enfants,
   organisation.

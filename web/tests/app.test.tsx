@@ -896,7 +896,7 @@ describe('graphe', () => {
     start();
     await click('Enquête test');
     await sees('utilisateurs retenus');
-    expect([...root.querySelector('.toolbar')!.children].map((e) => e.tagName)).toEqual(['INPUT', 'DATALIST', 'BUTTON', 'UL']);
+    expect([...root.querySelector('.toolbar')!.children].map((e) => e.tagName)).toEqual(['BUTTON', 'INPUT', 'DATALIST', 'UL']);
     const button = named('Options du graphe')!;
     const state = () => [button.getAttribute('aria-expanded'), panel().hidden];
     expect(state()).toEqual(['false', true]);
@@ -904,6 +904,7 @@ describe('graphe', () => {
     for (const text of ['Action', 'Par division', 'Regrouper les accès', 'Entités', 'Garder proches', 'Vue aérée', 'Exporter le graphe']) {
       expect(panel().textContent).toContain(text);
     }
+    expect(panel().lastElementChild!.textContent).toContain('Exporter le graphe');
     await click('Options du graphe');
     await vi.waitFor(() => expect(state()).toEqual(['true', false]));
     await click('Options du graphe');

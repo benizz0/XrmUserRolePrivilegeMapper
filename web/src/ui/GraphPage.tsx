@@ -195,6 +195,16 @@ function Graph({ access, options, onOptions, onEdit, onExport }: Props & { acces
   return (
     <div class="graph-page">
       <div class="toolbar">
+        <button
+          type="button"
+          title={labels.graph.options}
+          aria-label={labels.graph.options}
+          aria-expanded={options.open}
+          aria-controls="graph-options"
+          onClick={() => onOptions({ open: !options.open })}
+        >
+          ☰
+        </button>
         <input
           type="search"
           list="graph-nodes"
@@ -210,16 +220,6 @@ function Graph({ access, options, onOptions, onEdit, onExport }: Props & { acces
             <option key={o.id} value={o.text} />
           ))}
         </datalist>
-        <button
-          type="button"
-          title={labels.graph.options}
-          aria-label={labels.graph.options}
-          aria-expanded={options.open}
-          aria-controls="graph-options"
-          onClick={() => onOptions({ open: !options.open })}
-        >
-          ☰
-        </button>
         <ul class="legend" aria-label={labels.graph.legend}>
           {DEPTHS.map((d, i) => (
             <li key={d}>
