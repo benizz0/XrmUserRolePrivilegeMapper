@@ -322,6 +322,7 @@ export function App({ host }: { host: Host }) {
             gateway={host.gateway}
             survey={survey}
             catalog={catalog}
+            users={directory.users}
             hierarchy={directory.organization.hierarchy}
             onChange={(next) => {
               setSurvey(next);

@@ -427,7 +427,7 @@ describe('vues Dynamics', () => {
 
   it('réduit la liste, se combine avec la recherche, et se retire', async () => {
     await open('Utilisateurs');
-    await sees('34 résultats');
+    await sees('35 résultats');
     await choose('Équipe de Sofia Benali');
     await sees('9 dans la vue');
     expect(rows()).toEqual(Array.from({ length: 9 }, (_, i) => `Commercial Paris ${i + 1}`));
@@ -436,7 +436,7 @@ describe('vues Dynamics', () => {
     await sees('9 dans la vue');
     search('');
     await choose('Aucune vue');
-    await sees('34 résultats');
+    await sees('35 résultats');
     expect(root.textContent).not.toContain('dans la vue');
   });
 
@@ -478,7 +478,7 @@ describe('vues Dynamics', () => {
     await click('Réessayer');
     await vi.waitFor(() => expect(calls).toHaveLength(2));
     calls[1]!.resolve();
-    await sees('33 dans la vue');
+    await sees('34 dans la vue');
     expect(root.textContent).not.toContain('Vue illisible');
   });
 
@@ -494,6 +494,107 @@ describe('vues Dynamics', () => {
     calls[0]!.resolve();
     await new Promise((r) => setTimeout(r, 20));
     expect(rows()).toHaveLength(9);
+  });
+});
+
+describe('utilisateurs d’application', () => {
+  const HIDE = 'Masquer les utilisateurs dont le nom commence par « # »';
+  const HASH = '# Synchronisation';
+  const open = async () => {
+    start();
+    await click('Vide');
+    await click('Utilisateurs');
+    await sees('35 résultats');
+  };
+  const rows = () => [...root.querySelectorAll('.choices .name')].map((n) => n.firstChild!.textContent!.trim());
+  const search = (text: string) => {
+    const input = root.querySelector<HTMLInputElement>('.picker input[type=search]')!;
+    input.value = text;
+    input.dispatchEvent(new InputEvent('input', { bubbles: true }));
+  };
+  const notice = () => root.querySelector('.picker .notice')?.textContent;
+
+  it('la case, décochée au départ et propre à cet onglet, ne masque que les noms en « # »', async () => {
+    await open();
+    expect((await field(HIDE)).checked).toBe(false);
+    expect(rows()).toContain(HASH);
+    await check(HIDE);
+    await sees('34 résultats');
+    expect(rows()).not.toContain(HASH);
+    expect(rows()).toContain('Connecteur ERP');
+    await check(HIDE);
+    await sees('35 résultats');
+    await click('Équipes');
+    await vi.waitFor(() => expect(root.textContent).not.toContain(HIDE));
+  });
+
+  it('se combine avec la vue et la recherche, et « Choisir les N trouvés » ne prend pas les masqués', async () => {
+    await open();
+    const views = (await field('Vue')) as unknown as HTMLSelectElement;
+    await vi.waitFor(() => expect(views.disabled).toBe(false));
+    views.value = [...views.options].find((o) => o.textContent === 'Utilisateurs actifs')!.value;
+    views.dispatchEvent(new Event('change', { bubbles: true }));
+    await sees('Choisir les 34 trouvés');
+    await check(HIDE);
+    await sees('Choisir les 33 trouvés');
+    search('synchro');
+    await vi.waitFor(() => expect(rows()).toEqual([]));
+    expect(named('Choisir')).toBeUndefined();
+    search('');
+    await click('Choisir les 33 trouvés');
+    await sees("Retenus : 33, et rien d'autre.");
+    expect(root.textContent).not.toContain('masqué');
+    await check(HIDE);
+    expect((await field(HASH)).checked).toBe(false);
+  });
+
+  it('masquer ramène à la première page', async () => {
+    const { fetchAll } = host.gateway;
+    start({
+      fetchAll: async (xml) => {
+        const found = await fetchAll(xml);
+        if (!xml.includes('<entity name="systemuser">')) return found;
+        return Array.from({ length: 120 }, (_, i) => ({ ...found[0]!, systemuserid: `u${i}`, fullname: `${i < 10 ? '# ' : ''}Compte ${i}` }));
+      },
+    });
+    await click('Vide');
+    await click('Utilisateurs');
+    await click('Page suivante');
+    await sees('Page 2 sur 3 · 120 résultats');
+    await check(HIDE);
+    await sees('Page 1 sur 3 · 110 résultats');
+  });
+
+  it('un choisi masqué reste choisi et signalé, dans les deux modes', async () => {
+    await open();
+    await check(HASH);
+    expect(root.textContent).not.toContain('masqué');
+    await check(HIDE);
+    await sees('1 choisi est masqué');
+    await sees("Retenus : 1, et rien d'autre.");
+    await check('Exclure les choisis');
+    await sees('Tout est retenu, sauf 1.');
+    expect(root.textContent).toContain('1 choisi est masqué');
+    await check(HIDE);
+    await vi.waitFor(() => expect(root.textContent).not.toContain('masqué'));
+    expect((await field(HASH)).checked).toBe(true);
+  });
+
+  it('un choisi que le graphe écarte est signalé, avec ou sans « # », sauf si l’option le montre ou s’il est exclu', async () => {
+    await open();
+    await check('Nadia Ferrand');
+    await sees('Retenus : 1');
+    expect(notice()).toBeUndefined();
+    await check('Connecteur ERP');
+    await vi.waitFor(() => expect(notice()).toContain("1 choisi est un utilisateur d'application, absent du graphe"));
+    await check(HASH);
+    await vi.waitFor(() => expect(notice()).toContain("2 choisis sont des utilisateurs d'application, absents du graphe"));
+    await check('Exclure les choisis');
+    await vi.waitFor(() => expect(notice()).toBeUndefined());
+    await check('Inclure seulement');
+    await vi.waitFor(() => expect(notice()).toBeDefined());
+    await check("Utilisateurs d'application");
+    await vi.waitFor(() => expect(notice()).toBeUndefined());
   });
 });
 

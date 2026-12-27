@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { moveItem, type Arrangement } from '../src/core/arrangement';
-import { SurveyScope, type AccessGraph, type GraphNode, type NodeKind } from '../src/core/graph';
+import { leftOutAsApplication, SurveyScope, type AccessGraph, type GraphNode, type NodeKind } from '../src/core/graph';
 import { layoutColumns, NODE_HEIGHT, NODE_WIDTH } from '../src/core/layout';
 import { AccessMode, Depth, type Directory, type User } from '../src/core/model';
 import { privilegeLabel } from '../src/core/privilegeLabels';
@@ -149,6 +149,17 @@ describe("portée d'une enquête", () => {
     expect(kept()).toEqual(['actif', 'parti']);
     survey.options.includeApplicationUsers = true;
     expect(kept()).toEqual(['actif', 'parti', 'robot']);
+  });
+
+  it("un utilisateur d'application se reconnaît à sa nature, pas à son nom, et le choisir ne suffit pas à le montrer", () => {
+    const survey = createSurvey('t', '', '');
+    const all = [user('# personne'), user('robot', { application: true })];
+    survey.filters.users = { mode: 'include', order: 'auto', refs: all.map((u) => ref(u.id)) };
+    const leftOut = () => all.filter((u) => leftOutAsApplication(u, survey.options)).map((u) => u.id);
+    const kept = () => all.filter((u) => new SurveyScope(directory, survey).user(u, [])).map((u) => u.id);
+    expect([leftOut(), kept()]).toEqual([['robot'], ['# personne']]);
+    survey.options.includeApplicationUsers = true;
+    expect([leftOut(), kept()]).toEqual([[], ['# personne', 'robot']]);
   });
 
   it.each([

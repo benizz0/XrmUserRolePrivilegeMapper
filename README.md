@@ -33,6 +33,8 @@ La même interface tourne dans XrmToolBox et dans Dynamics (ressource web), en l
   éléments choisis.
 - **Choix par une vue** : dans les onglets des utilisateurs et des équipes, une vue Dynamics, système ou personnelle, réduit la
   liste. « Choisir les N trouvés » prend tout son résultat.
+- **Utilisateurs d'application** : une case masque dans la liste les noms qui commencent par « # ». Un choix masqué, ou absent
+  du graphe faute de l'option « Utilisateurs d'application », est signalé.
 - **Entités groupées** au choix : par catégorie, comme dans l'éditeur de rôles de Dynamics, ou par zone et groupe du
   sitemap quand l'enquête vient d'une app ou d'un sitemap.
 - **Entités liées côte à côte** : un devis et ses lignes, une opportunité et sa clôture. L'onglet « Liens entre entités »
@@ -189,4 +191,6 @@ Règles d'architecture, modèle de sécurité et pièges connus : [AGENTS.md](AG
   pas ses changements. Une vue comme « mes équipes » dépend de la personne connectée. Une vue limitée à ses premières lignes
   (`top`) rend ici tout ce que ses filtres acceptent. Quelques vues système calculées par Dynamics, comme « Utilisateurs sans
   rôles de sécurité attribués », n'ont pas de requête lisible et ne sont pas proposées.
+- La case « Masquer les utilisateurs dont le nom commence par « # » » suit le nom, pas la nature du compte : plusieurs comptes
+  d'application de Microsoft n'ont pas de « # » et restent dans la liste. Elle n'est pas gardée dans l'enquête.
 - Si WebView2 ne démarre pas dans XrmToolBox, le message n'existe qu'en français et en anglais.

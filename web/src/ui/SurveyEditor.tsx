@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { canOrder } from '../core/arrangement';
-import { VERBS, type Guid, type HierarchySettings } from '../core/model';
+import { leftOutAsApplication } from '../core/graph';
+import { VERBS, type Guid, type HierarchySettings, type User } from '../core/model';
 import {
   DIMENSIONS,
   type Catalog,
@@ -23,6 +24,7 @@ interface Props {
   gateway: DataverseGateway;
   survey: Survey;
   catalog: Catalog;
+  users: User[];
   hierarchy: HierarchySettings;
   onChange(survey: Survey): void;
   onImport(kind: SourceKind): void;
@@ -58,9 +60,19 @@ function orderHint(dimension: Dimension, filter: Filter): string {
 /** Rendre des milliers de lignes fige la page. */
 const PAGE_ROWS = 50;
 
-export function SurveyEditor({ gateway, survey, catalog, hierarchy, onChange, onImport, onShowGraph }: Props) {
+/**
+ * Convention de nommage, pas une preuve : certains utilisateurs d'application n'ont pas de « # ». Le graphe se fie à
+ * leur nature, voir `leftOutAsApplication`.
+ */
+const hasHash = (ref: Ref): boolean => ref.label.startsWith('#');
+
+export function SurveyEditor({ gateway, survey, catalog, users, hierarchy, onChange, onImport, onShowGraph }: Props) {
   const [tab, setTab] = useState<Tab>('entities');
   const { options, links } = survey;
+  const leftOut = useMemo(
+    () => new Set(users.filter((u) => leftOutAsApplication(u, options)).map((u) => u.id)),
+    [users, options],
+  );
   const setOption = (change: Partial<Survey['options']>) =>
     onChange({ ...survey, options: { ...options, ...change } });
   const changedLinks = [links.added.length && `+${links.added.length}`, links.removed.length && `−${links.removed.length}`]
@@ -158,6 +170,7 @@ export function SurveyEditor({ gateway, survey, catalog, hierarchy, onChange, on
             dimension={tab}
             items={catalog[tab]}
             filter={survey.filters[tab]}
+            leftOut={leftOut}
             onChange={(filter) => onChange({ ...survey, filters: { ...survey.filters, [tab]: filter } })}
             onImport={onImport}
           />
@@ -172,13 +185,16 @@ interface PickerProps {
   dimension: Dimension;
   items: Ref[];
   filter: Filter;
+  /** Utilisateurs que le graphe écarte, même choisis. */
+  leftOut: ReadonlySet<Guid>;
   onChange(filter: Filter): void;
   onImport(kind: SourceKind): void;
 }
 
-function FilterPicker({ gateway, dimension, items, filter, onChange, onImport }: PickerProps) {
+function FilterPicker({ gateway, dimension, items, filter, leftOut, onChange, onImport }: PickerProps) {
   const [search, setSearch] = useState('');
   const [onlyChosen, setOnlyChosen] = useState(false);
+  const [hideHash, setHideHash] = useState(false);
   const [inView, setInView] = useState<ViewResult>(null);
   const [wantedPage, setPage] = useState(0);
   const chosen = useMemo(() => new Set(filter.refs.map((r) => r.id)), [filter]);
@@ -187,15 +203,19 @@ function FilterPicker({ gateway, dimension, items, filter, onChange, onImport }:
     return items.filter(
       (r) =>
         (!onlyChosen || chosen.has(r.id)) &&
+        (!hideHash || !hasHash(r)) &&
         (!inView || (inView !== 'pending' && inView.has(r.id))) &&
         (!needle || r.label.toLowerCase().includes(needle) || r.key.toLowerCase().includes(needle)),
     );
-  }, [items, search, onlyChosen, chosen, inView]);
+  }, [items, search, onlyChosen, hideHash, chosen, inView]);
   const pageCount = Math.max(1, Math.ceil(matches.length / PAGE_ROWS));
   // Avec « Choisis seulement », décocher raccourcit la liste : la dernière page peut disparaître.
   const page = Math.min(wantedPage, pageCount - 1);
   const toChoose = matches.filter((r) => !chosen.has(r.id));
   const name = labels.dimensions[dimension];
+  const hiddenChosen = hideHash ? filter.refs.filter(hasHash).length : 0;
+  // En mode exclure, l'absence du graphe est justement ce qui est demandé.
+  const withoutEffect = filter.mode === 'include' ? filter.refs.filter((r) => leftOut.has(r.id)).length : 0;
   return (
     <div role="tabpanel" class="picker">
       {!isAdditive(dimension) && (
@@ -217,6 +237,16 @@ function FilterPicker({ gateway, dimension, items, filter, onChange, onImport }:
       <p class="muted">
         <strong role="status">{effect(dimension, filter)}</strong> {labels.editor.hints[dimension][filter.mode]}
       </p>
+      {dimension === 'users' && (
+        // Toujours présente : une zone ajoutée avec son texte n'est pas toujours annoncée.
+        <div role="status">
+          {withoutEffect > 0 && (
+            <div class="notice">
+              <p>{labels.editor.leftOutApplications(withoutEffect)}</p>
+            </div>
+          )}
+        </div>
+      )}
       {hasViews(dimension) && (
         <ViewChoice
           gateway={gateway}
@@ -270,6 +300,24 @@ function FilterPicker({ gateway, dimension, items, filter, onChange, onImport }:
           </>
         )}
       </div>
+      {dimension === 'users' && (
+        <div class="actions">
+          <label>
+            <input
+              type="checkbox"
+              checked={hideHash}
+              onChange={(e) => {
+                setHideHash(e.currentTarget.checked);
+                setPage(0);
+              }}
+            />
+            {labels.editor.hideHash}
+          </label>
+          <span class="muted" role="status">
+            {hiddenChosen > 0 && labels.editor.hiddenChosen(hiddenChosen)}
+          </span>
+        </div>
+      )}
       <div class="actions">
         <label>
           {labels.order.label}{' '}

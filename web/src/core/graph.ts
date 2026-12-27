@@ -13,7 +13,7 @@ import {
   type Team,
   type User,
 } from './model';
-import type { Filter, Survey } from './survey';
+import type { Filter, Survey, SurveyOptions } from './survey';
 
 /** `privilege` : privilège sans table. Les droits sur une table sont portés par l'arête rôle -> entité. */
 export type NodeKind = 'user' | 'team' | 'role' | 'entity' | 'privilege';
@@ -61,6 +61,10 @@ function admits({ mode, refs }: Filter): (id: string) => boolean {
 /** Seuls les éléments choisis sont retenus. */
 const restricts = ({ mode, refs }: Filter): boolean => mode === 'include' && refs.length > 0;
 
+/** Vrai pour une personne choisie aussi : l'éditeur s'en sert pour dire que ce choix n'aura pas d'effet. */
+export const leftOutAsApplication = (user: User, options: SurveyOptions): boolean =>
+  user.application && !options.includeApplicationUsers;
+
 /** Prédicats d'une enquête. Ils décident de ce qui est montré, jamais de ce qui est calculé. */
 export class SurveyScope {
   readonly team: (id: Guid) => boolean;
@@ -89,7 +93,7 @@ export class SurveyScope {
     const { filters, options } = this.survey;
     if (!this.units.has(user.businessUnitId)) return false;
     if (user.disabled && !options.includeDisabledUsers) return false;
-    if (user.application && !options.includeApplicationUsers) return false;
+    if (leftOutAsApplication(user, options)) return false;
     // Une personne non choisie peut encore venir d'une équipe choisie.
     return this.named(user.id) || (restricts(filters.users) && restricts(filters.teams));
   }

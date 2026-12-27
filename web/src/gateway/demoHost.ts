@@ -199,6 +199,8 @@ const PEOPLE: Person[] = [
   })),
   { name: 'Lina Audit', unit: 'siege', roles: ['Responsable des ventes'], mode: AccessMode.Read },
   { name: 'Yann Exploitation', unit: 'siege', roles: ['Administrateur système'], mode: AccessMode.Administrative },
+  // Avec « Connecteur ERP », les deux cas réels : un utilisateur d'application a souvent un « # », pas toujours.
+  { name: '# Synchronisation', unit: 'siege', roles: ['Administrateur système'], application: true },
 ];
 const userId = (name: string) => guid(2, PEOPLE.findIndex((p) => p.name === name) + 1);
 const teamId = (name: string) => guid(3, TEAMS.findIndex((t) => t.name === name) + 1);
