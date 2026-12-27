@@ -3,27 +3,39 @@
   "version": "1.0.0.0",
   "customizationPrefix": "urpm",
   "page": "urpm_/accessmapper/index.html",
+  "appModule": {
+    "uniqueName": "urpm_AccessMapper",
+    "icon": "urpm_/accessmapper/icon.svg",
+    "introducedVersion": "1.0.0.0",
+    "roles": {
+      "System Administrator": "627090ff-40a3-4053-8790-584edc5be201",
+      "System Customizer": "119f245c-3cc8-4b62-b31c-d1a046ced15d"
+    }
+  },
   "targets": {
     "8.2": {
       "packageVersion": "8.2",
       "organizationVersion": "8.2.0.0",
       "generatedBy": "OnPremise",
       "customizationsOrganizationAttributes": false,
-      "rootComponentBehavior": false
+      "rootComponentBehavior": false,
+      "appModule": false
     },
     "9.1": {
       "packageVersion": "9.1",
       "organizationVersion": "9.1.0.0",
       "generatedBy": "OnPremise",
       "customizationsOrganizationAttributes": true,
-      "rootComponentBehavior": true
+      "rootComponentBehavior": true,
+      "appModule": true
     },
     "9.2": {
       "packageVersion": "9.2",
       "organizationVersion": "9.2.0.0",
       "generatedBy": "CrmLive",
       "customizationsOrganizationAttributes": true,
-      "rootComponentBehavior": true
+      "rootComponentBehavior": true,
+      "appModule": true
     }
   },
   "webResources": [
@@ -35,6 +47,15 @@
       "type": 1,
       "introducedVersion": "1.0.0.0",
       "source": "web/dist/index.html"
+    },
+    {
+      "id": "8738d1a7-2d91-404f-8075-4a1e8c2027dd",
+      "name": "urpm_/accessmapper/icon.svg",
+      "displayName": "Access map - icon",
+      "description": "Icon of the User Role Privilege Mapper app.",
+      "type": 11,
+      "introducedVersion": "1.0.0.0",
+      "source": "solution/icon.svg"
     }
   ]
 }
