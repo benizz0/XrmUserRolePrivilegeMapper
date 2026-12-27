@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Lecture seule : aucune étape n'écrit dans le dépôt.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Les actions sont désignées par leur commit : une étiquette peut être déplacée, pas un commit.
+jobs:
+  interface:
+    name: Interface (types et tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Aucune donnée confidentielle
+        shell: pwsh
+        working-directory: .
+        run: ./scripts/Test-Confidentiality.ps1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test
+
+  plugin:
+    name: Plugin et solution (compilation et tests)
+    # .NET Framework 4.8 et Windows PowerShell : Windows obligatoire.
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Compiler l'interface et le plugin
+        run: dotnet build UserRolePrivilegeMapper.slnx -c Release --nologo
+      - name: Tester le plugin
+        run: dotnet test UserRolePrivilegeMapper.Tests -c Release --no-build --nologo
+      - name: Produire la solution Dynamics
+        shell: powershell
+        run: .\scripts\Build-Solution.ps1 -SkipWebBuild
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: plugin-et-solution
+          path: |
+            UserRolePrivilegeMapper/bin/Release/UserRolePrivilegeMapper.dll
+            solution/bin/*.zip
+          if-no-files-found: error
+          retention-days: 14
