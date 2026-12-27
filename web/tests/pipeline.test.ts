@@ -2,11 +2,11 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { AccessEngine } from '../src/core/access';
 import { parseForm, parseSiteMap, parseViewJoins } from '../src/core/customizationXml';
 import { buildGraph, highlightAccess, highlightNode, scopedEntities, SurveyScope } from '../src/core/graph';
-import type { Directory } from '../src/core/model';
+import type { Directory, Verb } from '../src/core/model';
 import { buildCatalog, createSurvey, parseSurvey, resolveSurvey, serializeSurvey, type Survey } from '../src/core/survey';
 import { analyze, listSources } from '../src/data/analysis';
 import { loadAssignments, loadDirectory, readOrgSetting } from '../src/data/directory';
-import { createDemoGateway } from '../src/gateway/demoHost';
+import { createDemoGateway, runFetch } from '../src/gateway/demoHost';
 
 const gateway = createDemoGateway();
 let directory: Directory;
@@ -76,6 +76,25 @@ describe('graphe', () => {
     expect(grouped.graph.nodes.length).toBeLessThan(single.graph.nodes.length);
   });
 
+  it("le mode d'accès Lecture retire les rôles qui n'ouvrent que l'écriture", async () => {
+    const withVerbs = (verbs: Verb[]) =>
+      graphOf((s) => {
+        s.options.verbs = verbs;
+      });
+    expect((await withVerbs(['Read', 'Write'])).labels('user')).toContain('Lina Audit');
+    const { labels, graph } = await withVerbs(['Write']);
+    expect(labels('user')).not.toContain('Lina Audit');
+    expect(graph.usersWithoutAccess.map((u) => u.name)).toContain('Lina Audit');
+    expect(labels('user')).toContain('Marc Leroy');
+  });
+
+  it("ne regroupe pas deux modes d'accès différents aux mêmes rôles", async () => {
+    const { graph } = await graphOf((s) => {
+      s.filters.users.allow = [pick('users', 'Nadia'), pick('users', 'Yann')];
+    }, true);
+    expect(graph.nodes.filter((n) => n.kind === 'user')).toHaveLength(2);
+  });
+
   it('chaque arête relie deux nœuds existants', async () => {
     for (const grouped of [true, false]) {
       const { graph } = await graphOf(() => undefined, grouped);
@@ -135,6 +154,11 @@ describe('analyse', () => {
     expect(found.product!.kinds).toContain('dependency');
     expect(found.task).toBeUndefined();
     expect(result.roleIds).toHaveLength(2);
+  });
+
+  it("liste les sitemaps d'app, que Dataverse tait sans condition sur isappaware", async () => {
+    expect((await listSources(gateway, 'sitemap')).map((s) => s.detail)).toContain("Sitemap d'app");
+    expect(runFetch('<fetch><entity name="sitemap"><attribute name="sitemapid"/></entity></fetch>')).toEqual([]);
   });
 
   it('sitemap : part de la navigation', async () => {

@@ -1,4 +1,4 @@
-import type { AccessEngine } from './access';
+import { modeAllows, modeLimit, type AccessEngine } from './access';
 import { Depth, type Directory, type EntityInfo, type Guid, type Team, type User, type Verb } from './model';
 import type { Filter, Survey } from './survey';
 
@@ -123,30 +123,35 @@ export function buildGraph(
   };
 
   // Un nœud par rôle racine : ses copies par division partagent les mêmes privilèges.
-  const roleNodes = new Set<Guid>();
+  const roleVerbs = new Map<Guid, Set<Verb>>();
   for (const role of engine.directory.roles) {
-    if (roleNodes.has(role.rootId) || !scope.role(role.rootId)) continue;
+    if (roleVerbs.has(role.rootId) || !scope.role(role.rootId)) continue;
+    const opened = new Set<Verb>();
     for (const entity of entities) {
       const depths: GraphEdge['verbs'] = {};
       for (const verb of verbs) {
         const depth = engine.roleDepth(role, entity, verb);
-        if (depth !== Depth.None) depths[verb] = depth;
+        if (depth === Depth.None) continue;
+        depths[verb] = depth;
+        opened.add(verb);
       }
       if (Object.keys(depths).length === 0) continue;
-      roleNodes.add(role.rootId);
       addEdge('privilege', nodeId('role', role.rootId), nodeId('entity', entity.logicalName), depths);
     }
+    if (opened.size > 0) roleVerbs.set(role.rootId, opened);
   }
 
   const teamRoles = new Map<Guid, Guid[]>();
   const openRoles = (roles: { rootId: Guid }[]) => [
-    ...new Set(roles.map((r) => r.rootId).filter((id) => roleNodes.has(id))),
+    ...new Set(roles.map((r) => r.rootId).filter((id) => roleVerbs.has(id))),
   ];
+  /** Un rôle qui n'ouvre que des actions retirées par le mode d'accès n'apporte rien à cette personne. */
+  const usableBy = (user: User) => (rootId: Guid) => [...roleVerbs.get(rootId)!].some((verb) => modeAllows(user, verb));
   const teamsOf = (user: User) =>
     engine.teamsWithRoles(user.id).filter((team) => {
       if (!scope.team(team.id)) return false;
       if (!teamRoles.has(team.id)) teamRoles.set(team.id, openRoles(engine.teamRoles(team.id)));
-      return teamRoles.get(team.id)!.length > 0;
+      return teamRoles.get(team.id)!.some(usableBy(user));
     });
 
   const inScope = engine.directory.users.filter((u) => scope.user(u, engine.teamsWithRoles(u.id)));
@@ -161,15 +166,16 @@ export function buildGraph(
   }
   for (const user of inScope) {
     const teams = teamsOf(user).map((t) => t.id).sort();
-    const roles = openRoles(engine.directRoles(user.id)).sort();
+    const roles = openRoles(engine.directRoles(user.id)).filter(usableBy(user)).sort();
     if (teams.length + roles.length === 0) {
       usersWithoutAccess.push(user);
       continue;
     }
-    // La division compte : à rôle égal, elle change la portée. Les liens hiérarchiques aussi.
+    // La division compte : à rôle égal, elle change la portée. Le mode d'accès et la hiérarchie aussi.
     const signature = options.groupIdenticalUsers
       ? JSON.stringify([
           user.businessUnitId,
+          modeLimit(user),
           teams,
           roles,
           roleUnits(engine, user),

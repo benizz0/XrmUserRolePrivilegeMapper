@@ -1,4 +1,5 @@
 import {
+  AccessMode,
   Depth,
   type Assignments,
   type BusinessUnit,
@@ -44,6 +45,27 @@ export interface Explanation {
 }
 
 const HIERARCHY_DIRECT_VERBS: readonly Verb[] = ['Read', 'Write', 'Append', 'AppendTo'];
+
+/** Ce que le mode d'accès d'un compte retire à ses rôles. */
+export type ModeLimit = 'none' | 'readOnly' | 'noBusinessData';
+
+export function modeLimit(user: User): ModeLimit {
+  switch (user.accessMode) {
+    case AccessMode.Read:
+    // Non documenté : mesuré avec RetrieveUserPrivileges, seules les lectures subsistent sur les tables métier.
+    case AccessMode.Support:
+      return 'readOnly';
+    // Microsoft ne publie pas la liste des tables retirées : le calcul ne change pas, l'interface prévient.
+    case AccessMode.Administrative:
+      return 'noBusinessData';
+    default:
+      return 'none';
+  }
+}
+
+export function modeAllows(user: User, verb: Verb): boolean {
+  return verb === 'Read' || modeLimit(user) !== 'readOnly';
+}
 
 export function depthFromMask(mask: number): Depth {
   if (mask & Depth.Global) return Depth.Global;
@@ -141,6 +163,7 @@ export class AccessEngine {
 
   explainUser(user: User, entity: EntityInfo, verb: Verb): Explanation {
     const grants: Grant[] = [];
+    if (!modeAllows(user, verb)) return { ...summarize(grants), hierarchy: [] };
     for (const role of this.directRoles(user.id)) this.pushGrant(grants, role, null, entity, verb);
     for (const team of this.teamsWithRoles(user.id)) {
       for (const role of this.teamRoles(team.id)) this.pushGrant(grants, role, team, entity, verb);

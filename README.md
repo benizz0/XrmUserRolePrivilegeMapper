@@ -3,8 +3,8 @@
 Montre en graphe qui accède à quelles entités Dataverse / Dynamics 365, et pourquoi.
 La même interface tourne dans XrmToolBox et dans Dynamics (ressource web), en ligne comme on-premises.
 
-> **État** : première version, testée sur des données de démonstration seulement.
-> Elle n'a pas encore tourné sur un environnement Dataverse réel.
+> **État** : première version. Requêtes et calcul des accès vérifiés sur un environnement Dataverse de test.
+> Restent à vérifier en conditions réelles : le plugin dans XrmToolBox, l'import de la solution, la sécurité hiérarchique.
 
 ## Fonctions
 
@@ -86,6 +86,9 @@ Règles d'architecture et pièges connus : [AGENTS.md](AGENTS.md).
 ## Limites
 
 - Partages d'enregistrements et sécurité au niveau des colonnes : non pris en compte.
+- Mode d'accès Administratif : Dataverse retire les données métier sans publier la liste des tables. Les accès affichés
+  sont alors trop larges ; la fiche de la personne le signale.
+- Compte de support Microsoft : ramené à la lecture, mais Dataverse réduit aussi la portée de certaines lectures.
 - Tables retirées de la sécurité hiérarchique : aucun attribut documenté ne les liste, elles sont traitées comme actives.
 - Équipes liées à un groupe Entra ID : Dataverse n'y ajoute un membre qu'à sa connexion. Les autres n'apparaissent pas.
 - Interface en français seulement.

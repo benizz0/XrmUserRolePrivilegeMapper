@@ -84,6 +84,9 @@ const SOURCE_QUERIES: Record<SourceKind, string> = {
   }),
   sitemap: fetchXml('sitemap', {
     attributes: ['sitemapid', 'sitemapname', 'sitemapnameunique', 'isappaware'],
+    // Sans condition sur isappaware, Dataverse ne rend que le sitemap classique et tait ceux des apps.
+    // Ne pas y ajouter « ou vide » : la condition n'est alors plus reconnue.
+    body: where(isIn('isappaware', [0, 1])),
     order: 'sitemapid',
   }),
   solution: fetchXml('solution', {

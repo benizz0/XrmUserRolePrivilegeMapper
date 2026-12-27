@@ -1,4 +1,4 @@
-import { VERBS, type EntityInfo, type Verb } from '../core/model';
+import { AccessMode, VERBS, type EntityInfo, type Verb } from '../core/model';
 import { BrowserFiles, BrowserSurveyStore, warnBeforeUnload } from '../storage/browserStorage';
 import type { ComponentRef, DataverseGateway, Host, LookupTarget, RequiredComponent, Row } from './types';
 
@@ -123,6 +123,7 @@ interface Person {
   teams?: string[];
   disabled?: boolean;
   application?: boolean;
+  mode?: number;
 }
 const PEOPLE: Person[] = [
   { name: 'Nadia Ferrand', unit: 'siege', roles: ['Administrateur système'] },
@@ -147,6 +148,8 @@ const PEOPLE: Person[] = [
     unit: i % 2 ? 'lyon' : 'paris',
     teams: ['Support France'],
   })),
+  { name: 'Lina Audit', unit: 'siege', roles: ['Responsable des ventes'], mode: AccessMode.Read },
+  { name: 'Yann Exploitation', unit: 'siege', roles: ['Administrateur système'], mode: AccessMode.Administrative },
 ];
 const userId = (name: string) => guid(2, PEOPLE.findIndex((p) => p.name === name) + 1);
 const teamId = (name: string) => guid(3, TEAMS.findIndex((t) => t.name === name) + 1);
@@ -183,6 +186,7 @@ const TABLES: Record<string, Row[]> = {
     parentsystemuserid: p.manager ? userId(p.manager) : null,
     positionid: null,
     applicationid: p.application ? guid(12, 1) : null,
+    accessmode: p.mode ?? AccessMode.ReadWrite,
   })),
   team: TEAMS.map((t) => ({ teamid: teamId(t.name), name: t.name, businessunitid: UNITS[t.unit], teamtype: t.type })),
   position: [],
@@ -309,8 +313,12 @@ export function runFetch(fetch: string): Row[] {
     const attribute = c.getAttribute('attribute')!;
     return { attribute, values: new Set(/typecode$/.test(attribute) ? names : values) };
   });
+  // Comme Dataverse : sans condition sur isappaware, les sitemaps d'app sont tus, sauf demandés par identifiant.
+  const hidesAppSiteMaps = table === TABLES.sitemap && conditions.length === 0;
+  const raw = (value: unknown) => String(typeof value === 'boolean' ? Number(value) : value);
   return table
-    .filter((row) => conditions.every((c) => c.values.has(String(row[c.attribute]))))
+    .filter((row) => !(hidesAppSiteMaps && row.isappaware === true))
+    .filter((row) => conditions.every((c) => c.values.has(raw(row[c.attribute]))))
     .map((row) => Object.fromEntries(columns.map((name) => [name, row[name] ?? null])));
 }
 

@@ -64,6 +64,9 @@ Points vérifiés dans la documentation Microsoft, faciles à casser par une sim
 - `role.isinherited` : 0 = privilèges d'équipe seulement, 1 = le membre les reçoit aussi directement.
 - Hiérarchie : subordonné direct = lire, écrire, ajouter, ajouter à ; indirect = lire. Il faut d'abord avoir soi-même le
   privilège. En mode manager, la division compte ; en mode poste, non.
+- `systemuser.accessmode` : 2 (Lecture) ne garde que la lecture. 3 (support Microsoft) aussi : non documenté, mesuré avec
+  `RetrieveUserPrivileges`. 1 (Administratif) perd les données métier, mais la liste des tables n'est pas publiée : le
+  calcul ne change pas, l'interface prévient.
 - Réglages dans `organization.orgdborgsettings` : `ManagersMustBeInSameOrParentBusinessUnitAsReports`,
   `AuthorizationEnableHSMForDisabledUsers`, `EnableOwnershipAcrossBusinessUnits`.
 
@@ -81,6 +84,8 @@ Une nouvelle règle s'accompagne d'un test dans `web/tests/access.test.ts`.
 - `net48`, comme XrmToolBox. Les versions NuGet épinglées dans le csproj suivent celles de `XrmToolBox.exe` : une version
   plus récente que l'hôte empêche le plugin de se charger.
 - L'interface tient dans un seul fichier HTML, sans ressource externe. Dans XrmToolBox, une CSP bloque tout le réseau.
+- `sitemap` : sans condition sur `isappaware`, Dataverse ne rend que le sitemap classique et tait ceux des apps. Il faut
+  exactement `isappaware in (0, 1)` ; y ajouter « ou vide » annule l'effet. Lire par identifiant n'est pas concerné.
 - Les appels `IOrganizationService` sont faits hors du thread d'interface et un par un.
 - `Build-Solution.ps1` garde son BOM UTF-8 : Windows PowerShell 5.1 lit mal les accents sans lui.
 

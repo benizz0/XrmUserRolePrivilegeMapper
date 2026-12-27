@@ -1,8 +1,8 @@
 import { useMemo } from 'preact/hooks';
-import type { AccessEngine, Explanation, Grant } from '../core/access';
+import { modeLimit, type AccessEngine, type Explanation, type Grant } from '../core/access';
 import type { AccessGraph, GraphNode, SurveyScope } from '../core/graph';
 import { Depth, type Directory, type EntityInfo, type Team, type User, type Verb } from '../core/model';
-import { DEPTH_COLORS, DEPTH_LABELS, DEPTHS, describeScope, VERB_LABELS } from './labels';
+import { DEPTH_COLORS, DEPTH_LABELS, DEPTHS, describeScope, MODE_NOTES, VERB_LABELS } from './labels';
 
 export interface Question {
   /** Nœud utilisateur ou équipe. */
@@ -100,6 +100,9 @@ function Identity({ engine, graph, node, directory, onOpen }: Props & { director
     const people = node.members.map((id) => engine.users.get(id)!);
     if (people.length === 1) rows.push(['Compte', people[0]!.login || '—']);
     else rows.push(['Membres', people.map((u) => u.name).join(', ')]);
+    // Le regroupement sépare les modes : le premier membre vaut pour tous.
+    const limit = MODE_NOTES[modeLimit(people[0]!)];
+    if (limit) rows.push(["Mode d'accès", limit]);
     rows.push(['Rôles directs', <Links ids={outgoing('assigned')} graph={graph} onOpen={onOpen} />]);
     rows.push(['Équipes', <Links ids={outgoing('member')} graph={graph} onOpen={onOpen} />]);
     const reports = outgoing('hierarchy');
@@ -293,6 +296,7 @@ function PrincipalTable({ engine, scope, graph, entities, node, question, onAsk 
       .filter((row) => row.depths.some((d) => d !== Depth.None))
       .sort((a, b) => a.node.label.localeCompare(b.node.label));
   }, [engine, graph, node, entities, verbs]);
+  const uncertain = rows.filter((r) => modeLimit(principalOf(engine, r.node).user!) === 'noBusinessData');
   return (
     <section>
       <h3>Qui y accède</h3>
@@ -323,6 +327,12 @@ function PrincipalTable({ engine, scope, graph, entities, node, question, onAsk 
           </tbody>
         </table>
       </div>
+      {uncertain.length > 0 && (
+        <p class="note">
+          Mode d'accès Administratif, accès sans doute plus étroit qu'affiché :{' '}
+          {uncertain.map((r) => r.node.label).join(', ')}.
+        </p>
+      )}
     </section>
   );
 }

@@ -1,4 +1,4 @@
-import type { Scope } from '../core/access';
+import type { ModeLimit, Scope } from '../core/access';
 import type { NodeKind } from '../core/graph';
 import { Depth, type Directory, type Verb } from '../core/model';
 import type { Dimension } from '../core/survey';
@@ -12,6 +12,14 @@ export const VERB_LABELS: Record<Verb, string> = {
   AppendTo: 'Ajouter à',
   Assign: 'Attribuer',
   Share: 'Partager',
+};
+
+/** Effet du mode d'accès, tel qu'annoncé dans la fiche d'un utilisateur. */
+export const MODE_NOTES: Record<ModeLimit, string | null> = {
+  none: null,
+  readOnly: "Lecture seule. Dataverse retire toute autre action, même si un rôle la donne.",
+  noBusinessData:
+    'Administratif. Dataverse lui retire les données métier, sans publier la liste des tables : les accès affichés sont sans doute trop larges.',
 };
 
 export const DEPTH_LABELS: Record<Depth, string> = {

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { AccessEngine, depthFromMask } from '../src/core/access';
-import { Depth, type Assignments, type Directory, type EntityInfo, type Role, type User } from '../src/core/model';
+import { AccessMode, Depth, type Assignments, type Directory, type EntityInfo, type Role, type User } from '../src/core/model';
 
 const account: EntityInfo = {
   logicalName: 'account',
@@ -32,6 +32,7 @@ const user = (id: string, businessUnitId: string, extra: Partial<User> = {}): Us
   positionId: null,
   disabled: false,
   application: false,
+  accessMode: AccessMode.ReadWrite,
   ...extra,
 });
 const role = (id: string, businessUnitId: string, extra: Partial<Role> = {}): Role => ({
@@ -179,6 +180,39 @@ describe('rôles', () => {
     );
     expect(engine.explainUser(alice, product, 'Read').grants[0]!.scopes).toEqual([{ kind: 'organization' }]);
   });
+});
+
+describe("mode d'accès", () => {
+  const explain = (accessMode: number, verb: 'Read' | 'Write', viaTeam = false) => {
+    const lea = user('lea', 'paris', { accessMode, managerId: null });
+    const report = user('report', 'paris', { managerId: 'lea' });
+    const engine = new AccessEngine(
+      directory(
+        { users: [lea, report], teams: [{ id: 't', name: 't', businessUnitId: 'paris', type: 0 }], roles: [role('r', 'paris')] },
+        { hierarchy: { mode: 'manager', maxDepth: 3, requireParentBusinessUnit: true, includeDisabledReports: false } },
+      ),
+      assignments(
+        viaTeam
+          ? { teamRoles: [{ from: 't', to: 'r' }], memberships: [{ from: 'lea', to: 't' }] }
+          : { userRoles: [{ from: 'lea', to: 'r' }] },
+        { r: { read: Depth.Local, write: Depth.Local } },
+      ),
+    );
+    return engine.explainUser(lea, account, verb);
+  };
+
+  it.each([AccessMode.Read, AccessMode.Support])('mode %i : lecture gardée, écriture retirée par tous les chemins', (mode) => {
+    expect(explain(mode, 'Read')).toMatchObject({ granted: true, depth: Depth.Local });
+    expect(explain(mode, 'Read').hierarchy).toHaveLength(1);
+    for (const viaTeam of [false, true]) {
+      expect(explain(mode, 'Write', viaTeam)).toEqual({ granted: false, depth: Depth.None, grants: [], hierarchy: [] });
+    }
+  });
+
+  it.each([AccessMode.ReadWrite, AccessMode.Administrative, AccessMode.NonInteractive, AccessMode.DelegatedAdmin])(
+    'mode %i : les rôles décident seuls',
+    (mode) => expect(explain(mode, 'Write').granted).toBe(true),
+  );
 });
 
 describe('sécurité hiérarchique', () => {

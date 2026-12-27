@@ -51,6 +51,7 @@ export async function loadDirectory(gateway: DataverseGateway): Promise<Director
           'parentsystemuserid',
           'positionid',
           'applicationid',
+          'accessmode',
         ],
         order: 'systemuserid',
       }),
@@ -89,6 +90,7 @@ export async function loadDirectory(gateway: DataverseGateway): Promise<Director
       positionId: guid(r, 'positionid'),
       disabled: r.isdisabled === true,
       application: Boolean(r.applicationid),
+      accessMode: Number(r.accessmode ?? 0),
     })),
     teams: teams.map((r) => ({
       id: text(r, 'teamid'),

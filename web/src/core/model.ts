@@ -13,6 +13,16 @@ export interface BusinessUnit {
   parentId: Guid | null;
 }
 
+/** Valeurs de `systemuser.accessmode`. */
+export const AccessMode = {
+  ReadWrite: 0,
+  Administrative: 1,
+  Read: 2,
+  Support: 3,
+  NonInteractive: 4,
+  DelegatedAdmin: 5,
+} as const;
+
 export interface User {
   id: Guid;
   name: string;
@@ -22,6 +32,7 @@ export interface User {
   positionId: Guid | null;
   disabled: boolean;
   application: boolean;
+  accessMode: number;
 }
 
 export const TeamType = { Owner: 0, Access: 1, EntraSecurity: 2, EntraOffice: 3 } as const;
