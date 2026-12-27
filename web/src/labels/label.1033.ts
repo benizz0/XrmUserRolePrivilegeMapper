@@ -4,6 +4,7 @@ import type { NodeKind } from '../core/graph';
 import { Depth, type Action, type HierarchySettings, type Verb } from '../core/model';
 import type { Dimension, FilterMode } from '../core/survey';
 import type { EvidenceKind, SourceKind } from '../data/analysis';
+import type { ViewKind } from '../data/views';
 
 // Anglais : langue de repli, et modèle des autres fichiers. `Labels` en est déduit, donc une clé ajoutée ici est
 // réclamée partout. Un texte qui dépend d'un nombre ou d'un nom est une fonction : chaque langue garde son ordre des
@@ -208,6 +209,18 @@ export default {
     clear: 'Clear all',
     addFrom: 'Add from an app or a solution',
     excluded: 'excluded',
+  },
+
+  views: {
+    label: 'View',
+    none: 'No view',
+    kinds: {
+      system: 'System views',
+      personal: 'Personal views',
+    } satisfies Record<ViewKind, string>,
+    running: 'Reading the view…',
+    found: (count: number) => `${number(count)} in the view`,
+    failed: (reason: string) => `This view could not be read: ${reason}`,
   },
 
   pager: {
@@ -432,6 +445,10 @@ export default {
     languages: (reason: string) => `The languages of the environment could not be read, no other language for names: ${reason}`,
     positions: (reason: string) => `Positions could not be read, hierarchy by position ignored: ${reason}`,
     privileges: (reason: string) => `Miscellaneous privileges could not be read: ${reason}`,
+    views: {
+      system: (reason: string) => `System views could not be read: ${reason}`,
+      personal: (reason: string) => `Personal views could not be read: ${reason}`,
+    } satisfies Record<ViewKind, (reason: string) => string>,
     inheritance:
       "This version does not tell the inheritance of team roles: the User level received by a team is limited to the team's records.",
   },
@@ -441,6 +458,7 @@ export default {
     notConnected: 'No Dataverse connection.',
     version: (version: string) => `Version ${version} is not supported: Dynamics 365 9.0 or later is required.`,
     noEntityInFetch: 'FetchXML without an entity.',
+    view: 'The query of this view cannot be used.',
     noTable: (table: string) => `The table “${table}” does not exist in this environment.`,
     http: (status: number) => `Unexpected HTTP response ${status}.`,
     notJson: 'This file is not valid JSON.',

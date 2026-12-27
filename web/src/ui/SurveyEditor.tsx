@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { canOrder } from '../core/arrangement';
-import { VERBS, type HierarchySettings } from '../core/model';
+import { VERBS, type Guid, type HierarchySettings } from '../core/model';
 import {
   DIMENSIONS,
   type Catalog,
@@ -12,12 +12,15 @@ import {
   type Survey,
 } from '../core/survey';
 import type { SourceKind } from '../data/analysis';
-import { labels } from '../labels';
+import { hasViews, listViews, runView, VIEW_KINDS, type View, type ViewDimension, type Views } from '../data/views';
+import type { DataverseGateway } from '../gateway/types';
+import { errorText, labels } from '../labels';
 import { LinkEditor } from './LinkEditor';
 import { OrderList } from './OrderList';
 import { Pager } from './Pager';
 
 interface Props {
+  gateway: DataverseGateway;
   survey: Survey;
   catalog: Catalog;
   hierarchy: HierarchySettings;
@@ -55,7 +58,7 @@ function orderHint(dimension: Dimension, filter: Filter): string {
 /** Rendre des milliers de lignes fige la page. */
 const PAGE_ROWS = 50;
 
-export function SurveyEditor({ survey, catalog, hierarchy, onChange, onImport, onShowGraph }: Props) {
+export function SurveyEditor({ gateway, survey, catalog, hierarchy, onChange, onImport, onShowGraph }: Props) {
   const [tab, setTab] = useState<Tab>('entities');
   const { options, links } = survey;
   const setOption = (change: Partial<Survey['options']>) =>
@@ -151,6 +154,7 @@ export function SurveyEditor({ survey, catalog, hierarchy, onChange, onImport, o
         ) : (
           <FilterPicker
             key={tab}
+            gateway={gateway}
             dimension={tab}
             items={catalog[tab]}
             filter={survey.filters[tab]}
@@ -164,6 +168,7 @@ export function SurveyEditor({ survey, catalog, hierarchy, onChange, onImport, o
 }
 
 interface PickerProps {
+  gateway: DataverseGateway;
   dimension: Dimension;
   items: Ref[];
   filter: Filter;
@@ -171,9 +176,10 @@ interface PickerProps {
   onImport(kind: SourceKind): void;
 }
 
-function FilterPicker({ dimension, items, filter, onChange, onImport }: PickerProps) {
+function FilterPicker({ gateway, dimension, items, filter, onChange, onImport }: PickerProps) {
   const [search, setSearch] = useState('');
   const [onlyChosen, setOnlyChosen] = useState(false);
+  const [inView, setInView] = useState<ViewResult>(null);
   const [wantedPage, setPage] = useState(0);
   const chosen = useMemo(() => new Set(filter.refs.map((r) => r.id)), [filter]);
   const matches = useMemo(() => {
@@ -181,9 +187,10 @@ function FilterPicker({ dimension, items, filter, onChange, onImport }: PickerPr
     return items.filter(
       (r) =>
         (!onlyChosen || chosen.has(r.id)) &&
+        (!inView || (inView !== 'pending' && inView.has(r.id))) &&
         (!needle || r.label.toLowerCase().includes(needle) || r.key.toLowerCase().includes(needle)),
     );
-  }, [items, search, onlyChosen, chosen]);
+  }, [items, search, onlyChosen, chosen, inView]);
   const pageCount = Math.max(1, Math.ceil(matches.length / PAGE_ROWS));
   // Avec « Choisis seulement », décocher raccourcit la liste : la dernière page peut disparaître.
   const page = Math.min(wantedPage, pageCount - 1);
@@ -210,6 +217,18 @@ function FilterPicker({ dimension, items, filter, onChange, onImport }: PickerPr
       <p class="muted">
         <strong role="status">{effect(dimension, filter)}</strong> {labels.editor.hints[dimension][filter.mode]}
       </p>
+      {hasViews(dimension) && (
+        <ViewChoice
+          gateway={gateway}
+          dimension={dimension}
+          items={items}
+          result={inView}
+          onResult={(result) => {
+            setInView(result);
+            setPage(0);
+          }}
+        />
+      )}
       <div class="actions">
         <input
           type="search"
@@ -232,7 +251,7 @@ function FilterPicker({ dimension, items, filter, onChange, onImport }: PickerPr
           />
           {labels.editor.onlyChosen}
         </label>
-        {search && toChoose.length > 0 && (
+        {(search || inView) && toChoose.length > 0 && (
           <button type="button" onClick={() => onChange({ ...filter, refs: [...filter.refs, ...toChoose] })}>
             {labels.editor.chooseFound(toChoose.length)}
           </button>
@@ -268,7 +287,10 @@ function FilterPicker({ dimension, items, filter, onChange, onImport }: PickerPr
       {canOrder(filter) && filter.order === 'manual' && filter.refs.length > 0 && (
         <OrderList label={labels.order.list(name)} refs={filter.refs} onChange={(refs) => onChange({ ...filter, refs })} />
       )}
-      <Pager label={labels.pager.list(name)} page={page} pageCount={pageCount} total={matches.length} onChange={setPage} />
+      {/* « Aucun résultat » serait faux tant que la vue n'a pas répondu. */}
+      {inView !== 'pending' && (
+        <Pager label={labels.pager.list(name)} page={page} pageCount={pageCount} total={matches.length} onChange={setPage} />
+      )}
       <ul class="rows choices">
         {matches.slice(page * PAGE_ROWS, (page + 1) * PAGE_ROWS).map((ref) => (
           <li key={ref.id}>
@@ -292,5 +314,96 @@ function FilterPicker({ dimension, items, filter, onChange, onImport }: PickerPr
         ))}
       </ul>
     </div>
+  );
+}
+
+/** null : aucune vue choisie. `pending` : vue sans réponse, en cours ou en échec ; la liste entière passerait pour la sienne. */
+type ViewResult = ReadonlySet<Guid> | 'pending' | null;
+
+interface ViewChoiceProps {
+  gateway: DataverseGateway;
+  dimension: ViewDimension;
+  items: Ref[];
+  result: ViewResult;
+  onResult(result: ViewResult): void;
+}
+
+function ViewChoice({ gateway, dimension, items, result, onResult }: ViewChoiceProps) {
+  const [views, setViews] = useState<Views | null>(null);
+  const [view, setView] = useState<View | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  /** Numéro du dernier choix : la réponse d'une vue quittée entre-temps est ignorée. */
+  const turn = useRef(0);
+
+  useEffect(() => {
+    let current = true;
+    void listViews(gateway, dimension).then((list) => current && setViews(list));
+    return () => {
+      current = false;
+      turn.current++;
+    };
+  }, [gateway, dimension]);
+
+  const choose = (next: View | null) => {
+    const mine = ++turn.current;
+    setView(next);
+    setError(null);
+    onResult(next && 'pending');
+    if (!next) return;
+    runView(gateway, dimension, next).then(
+      (ids) => mine === turn.current && onResult(ids),
+      (e: unknown) => mine === turn.current && setError(e),
+    );
+  };
+
+  const status = () => {
+    if (error !== null || !result) return '';
+    if (result === 'pending') return labels.views.running;
+    return labels.views.found(items.filter((r) => result.has(r.id)).length);
+  };
+
+  return (
+    <>
+      <div class="actions">
+        <label>
+          {labels.views.label}{' '}
+          <select
+            value={view?.id ?? ''}
+            disabled={!views}
+            onChange={(e) => {
+              const id = e.currentTarget.value;
+              choose(VIEW_KINDS.flatMap((kind) => views![kind]).find((v) => v.id === id) ?? null);
+            }}
+          >
+            <option value="">{views ? labels.views.none : labels.common.loading}</option>
+            {VIEW_KINDS.map(
+              (kind) =>
+                views &&
+                views[kind].length > 0 && (
+                  <optgroup key={kind} label={labels.views.kinds[kind]}>
+                    {views[kind].map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                ),
+            )}
+          </select>
+        </label>
+        <span class="muted" role="status">
+          {status()}
+        </span>
+      </div>
+      {views && views.warnings.length > 0 && <p class="muted">{views.warnings.map((warning) => warning()).join(' ')}</p>}
+      {view && error !== null && (
+        <div class="notice error" role="alert">
+          <p>{labels.views.failed(errorText(error))}</p>
+          <button type="button" onClick={() => choose(view)}>
+            {labels.common.retry}
+          </button>
+        </div>
+      )}
+    </>
   );
 }

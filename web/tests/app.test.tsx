@@ -376,6 +376,127 @@ describe('pages d’un onglet', () => {
   });
 });
 
+describe('vues Dynamics', () => {
+  const open = async (tab: string, gateway: Partial<DataverseGateway> = {}) => {
+    start(gateway);
+    await click('Vide');
+    await click(tab);
+  };
+  const select = async () => {
+    const list = (await field('Vue')) as unknown as HTMLSelectElement;
+    await vi.waitFor(() => expect(list.disabled).toBe(false));
+    return list;
+  };
+  const choose = async (name: string) => {
+    const list = await select();
+    list.value = [...list.options].find((o) => o.textContent === name)!.value;
+    list.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  const rows = () => [...root.querySelectorAll('.choices .name')].map((n) => n.firstChild!.textContent);
+  const search = (text: string) => {
+    const input = root.querySelector<HTMLInputElement>('.picker input[type=search]')!;
+    input.value = text;
+    input.dispatchEvent(new InputEvent('input', { bubbles: true }));
+  };
+  /** Laisse les vues se lister, mais tient leur exécution. */
+  const held = () => {
+    const { fetchAll } = host.gateway;
+    const calls: { resolve(): void; reject(error: Error): void }[] = [];
+    const gateway: Partial<DataverseGateway> = {
+      fetchAll: (xml) =>
+        // Seule l'exécution d'une vue ne demande que l'identifiant.
+        /<entity name="systemuser"><attribute name="systemuserid"\/><filter/.test(xml)
+          ? new Promise((resolve, reject) => calls.push({ resolve: () => resolve(fetchAll(xml)), reject }))
+          : fetchAll(xml),
+    };
+    return { gateway, calls };
+  };
+
+  it('se proposent en deux groupes, dans les seuls onglets des utilisateurs et des équipes', async () => {
+    await open('Utilisateurs');
+    const groups = [...(await select()).querySelectorAll('optgroup')];
+    expect(groups.map((g) => [g.label, g.textContent])).toEqual([
+      ['Vues système', 'Utilisateurs actifs'],
+      ['Vues personnelles', 'Équipe de Sofia Benali'],
+    ]);
+    await click('Équipes');
+    await vi.waitFor(async () => expect((await select()).textContent).toBe('Aucune vueÉquipes de sécurité Entra ID'));
+    await click('Rôles');
+    await vi.waitFor(() => expect(root.querySelector('.picker optgroup')).toBeNull());
+  });
+
+  it('réduit la liste, se combine avec la recherche, et se retire', async () => {
+    await open('Utilisateurs');
+    await sees('34 résultats');
+    await choose('Équipe de Sofia Benali');
+    await sees('9 dans la vue');
+    expect(rows()).toEqual(Array.from({ length: 9 }, (_, i) => `Commercial Paris ${i + 1}`));
+    search('paris 3');
+    await vi.waitFor(() => expect(rows()).toEqual(['Commercial Paris 3']));
+    await sees('9 dans la vue');
+    search('');
+    await choose('Aucune vue');
+    await sees('34 résultats');
+    expect(root.textContent).not.toContain('dans la vue');
+  });
+
+  it('« Choisir les N trouvés » prend toute la vue, pages non affichées comprises, et l’enquête n’en garde que les choix', async () => {
+    const people = await host.gateway.fetchAll(
+      '<fetch><entity name="systemuser"><attribute name="systemuserid"/><attribute name="fullname"/>' +
+        '<attribute name="domainname"/><attribute name="businessunitid"/><attribute name="isdisabled"/></entity></fetch>',
+    );
+    const many = Array.from({ length: 120 }, (_, i) => ({ ...people[0]!, systemuserid: `u${i}`, fullname: `Personne ${i}` }));
+    const { fetchAll } = host.gateway;
+    await open('Utilisateurs', {
+      fetchAll: async (xml) => (xml.includes('<entity name="systemuser">') ? (xml.includes('<filter') ? many.slice(0, 80) : many) : fetchAll(xml)),
+    });
+    await sees('Page 1 sur 3 · 120 résultats');
+    await click('Page suivante');
+    await choose('Utilisateurs actifs');
+    await sees('Page 1 sur 2 · 80 résultats');
+    await click('Choisir les 80 trouvés');
+    await sees("Retenus : 80, et rien d'autre.");
+    await click('Enregistrer');
+    await sees('Enregistrée');
+    const [summary] = await host.surveys.list();
+    const json = await host.surveys.load(summary!.id);
+    expect(parseSurvey(json).filters.users.refs).toHaveLength(80);
+    expect(json).not.toContain('Utilisateurs actifs');
+  });
+
+  it('tant que la vue n’a pas répondu, ou si elle échoue, la liste entière ne passe pas pour son résultat', async () => {
+    const { gateway, calls } = held();
+    await open('Utilisateurs', gateway);
+    await choose('Utilisateurs actifs');
+    await sees('Lecture de la vue…');
+    expect(rows()).toEqual([]);
+    expect(named('Choisir')).toBeUndefined();
+    expect(root.textContent).not.toContain('Aucun résultat.');
+    calls[0]!.reject(new Error('Délai dépassé'));
+    await sees('Vue illisible : Délai dépassé');
+    expect(rows()).toEqual([]);
+    await click('Réessayer');
+    await vi.waitFor(() => expect(calls).toHaveLength(2));
+    calls[1]!.resolve();
+    await sees('33 dans la vue');
+    expect(root.textContent).not.toContain('Vue illisible');
+  });
+
+  it('la réponse d’une vue quittée entre-temps est ignorée', async () => {
+    const { gateway, calls } = held();
+    await open('Utilisateurs', gateway);
+    await choose('Utilisateurs actifs');
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    await choose('Équipe de Sofia Benali');
+    await vi.waitFor(() => expect(calls).toHaveLength(2));
+    calls[1]!.resolve();
+    await sees('9 dans la vue');
+    calls[0]!.resolve();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(rows()).toHaveLength(9);
+  });
+});
+
 describe('liens entre entités', () => {
   const type = async (label: string, value: string) => {
     const input = await field(label);

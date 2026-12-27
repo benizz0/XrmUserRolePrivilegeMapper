@@ -35,6 +35,8 @@ const ENTITIES: [logicalName: string, french: string, english: string | null, co
   ['demo_visite', 'Visite commerciale', null, 10001],
   ['demo_region', 'Région', null, 10002, true],
 ];
+/** Tables de l'annuaire, absentes du catalogue de la démo. */
+const DIRECTORY_CODES: Record<string, string> = { 8: 'systemuser', 9: 'team' };
 const entityIndex = (name: string) => ENTITIES.findIndex((e) => e[0] === name) + 1;
 const privilegeId = (entity: string, verb: Verb) => guid(6, entityIndex(entity) * 16 + VERBS.indexOf(verb));
 const metadataId = (entity: string) => guid(5, entityIndex(entity));
@@ -205,7 +207,13 @@ const APP = { id: guid(7, 1), unique: guid(7, 2) };
 const SITEMAP = guid(8, 1);
 const SOLUTION = guid(9, 1);
 const FORMS = { account: guid(10, 1), contactQuick: guid(10, 2), opportunity: guid(10, 3) };
-const VIEWS = { accounts: guid(11, 1), openQuotes: guid(11, 2) };
+const VIEWS = {
+  accounts: guid(11, 1),
+  openQuotes: guid(11, 2),
+  activeUsers: guid(11, 3),
+  entraTeams: guid(11, 4),
+  sofiaReports: guid(11, 5),
+};
 
 const quickForms = `&lt;QuickFormIds&gt;&lt;QuickFormId entityname="contact"&gt;${FORMS.contactQuick}&lt;/QuickFormId&gt;&lt;/QuickFormIds&gt;`;
 const TABLES: Record<string, Row[]> = {
@@ -356,6 +364,38 @@ const TABLES: Record<string, Row[]> = {
       statecode: 0,
       fetchxml: '<fetch><entity name="quote"><link-entity name="salesorder" from="a" to="b"/></entity></fetch>',
     },
+    {
+      savedqueryid: VIEWS.activeUsers,
+      name: 'Utilisateurs actifs',
+      returnedtypecode: 'systemuser',
+      querytype: 0,
+      statecode: 0,
+      fetchxml:
+        '<fetch version="1.0" mapping="logical"><entity name="systemuser"><attribute name="fullname"/><order attribute="fullname"/>' +
+        '<filter type="and"><condition attribute="isdisabled" operator="eq" value="0"/></filter></entity></fetch>',
+    },
+    {
+      savedqueryid: VIEWS.entraTeams,
+      name: 'Équipes de sécurité Entra ID',
+      returnedtypecode: 'team',
+      querytype: 0,
+      statecode: 0,
+      fetchxml:
+        '<fetch version="1.0" mapping="logical"><entity name="team"><attribute name="name"/><order attribute="name"/>' +
+        '<filter type="and"><condition attribute="teamtype" operator="eq" value="2"/></filter></entity></fetch>',
+    },
+  ],
+  userquery: [
+    {
+      userqueryid: VIEWS.sofiaReports,
+      name: 'Équipe de Sofia Benali',
+      returnedtypecode: 'systemuser',
+      querytype: 0,
+      statecode: 0,
+      fetchxml:
+        '<fetch version="1.0" mapping="logical"><entity name="systemuser"><attribute name="fullname"/><order attribute="fullname"/>' +
+        `<filter type="and"><condition attribute="parentsystemuserid" operator="eq" value="${userId('Sofia Benali')}"/></filter></entity></fetch>`,
+    },
   ],
   workflow: [],
 };
@@ -386,7 +426,7 @@ export function runFetch(fetch: string): Row[] {
     const values = c.hasAttribute('value')
       ? [c.getAttribute('value')!]
       : Array.from(c.querySelectorAll('value'), (v) => v.textContent ?? '');
-    const names = values.map((v) => ENTITIES.find((e) => String(e[3]) === v)?.[0] ?? v);
+    const names = values.map((v) => ENTITIES.find((e) => String(e[3]) === v)?.[0] ?? DIRECTORY_CODES[v] ?? v);
     // Une jointure de la démo est déjà faite : ses colonnes sont dans la ligne, préfixées par l'alias.
     const attribute = [c.getAttribute('entityname'), c.getAttribute('attribute')].filter(Boolean).join('.');
     return (/typecode$/.test(attribute) ? names : values).includes(raw(row[attribute]));
