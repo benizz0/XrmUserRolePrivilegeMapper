@@ -39,6 +39,8 @@ La même interface tourne dans XrmToolBox et dans Dynamics (ressource web), en l
   formulaires, les vues et les dépendances Dynamics, et propose les entités liées avec la raison de chacune.
 - **Export du graphe** : image PNG, PlantUML, Mermaid, Graphviz DOT ou GraphML. L'export suit les filtres, le
   regroupement et l'ordre affichés. Mermaid place lui-même les éléments : lui seul peut s'écarter de cet ordre.
+- **Français ou anglais** : l'interface prend la langue réglée dans Dynamics, ou celle de Windows dans XrmToolBox, et
+  l'anglais pour toute autre langue. Le choix fait en haut à droite est gardé. Les exports suivent la même langue.
 
 ## Installer
 
@@ -95,6 +97,8 @@ L'outil ne fait que lire Dataverse et n'envoie rien ailleurs. Une enquête est u
 - Dynamics : stockage interne du navigateur ;
 - export et import possibles dans les deux cas.
 
+Le choix de langue est gardé au même endroit : `Settings\UserRolePrivilegeMapper\language.txt`, ou le navigateur.
+
 **Une enquête contient des noms, des logins et l'URL de l'environnement ; un graphe exporté contient des noms et les
 droits de chacun.** Ne pas les publier, ni les joindre à un ticket, ni les ajouter à ce dépôt.
 
@@ -137,6 +141,17 @@ regarder à l'écran.
 La [CI](.github/workflows/ci.yml) lance ces contrôles à chaque pull request et à chaque arrivée sur `main`, puis garde le
 plugin et les solutions compilés.
 
+### Ajouter une langue
+
+Tous les textes d'une langue sont dans un fichier, nommé par son LCID comme dans Dynamics :
+`web/src/labels/label.1036.ts` pour le français. Pour en ajouter une :
+
+1. Copier `label.1036.ts` sous le LCID voulu, par exemple `label.1031.ts` pour l'allemand.
+2. Y changer `LOCALE` et `name`, puis traduire les textes. Un texte absent fait échouer `npm --prefix web run typecheck`,
+   et un `LOCALE` oublié, `npm --prefix web test`.
+
+Rien d'autre à changer : la langue apparaît dans la liste, et toutes ses variantes régionales la reçoivent.
+
 ### Organisation du dépôt
 
 | Dossier | Rôle |
@@ -161,6 +176,8 @@ Règles d'architecture, modèle de sécurité et pièges connus : [AGENTS.md](AG
   n'ont aucun privilège propre, donc l'outil lit ceux de la table principale. Supprimer une ligne y demande « Ajouter à »,
   pas « Supprimer » : un rôle de lecture qui a « Ajouter à » peut donc effacer des lignes. Créer est marqué « ? », car il
   faut plusieurs droits, qui peuvent venir de rôles différents. Les autres tables sans privilège n'apparaissent pas.
-- Privilèges divers : Dataverse ne publie pas leur libellé. Les plus courants ont un nom français, les autres un nom tiré
-  de leur nom technique, toujours affiché à côté.
-- Interface en français seulement.
+- Privilèges divers : Dataverse ne publie pas leur libellé. Les plus courants ont un nom dans la langue de l'interface,
+  les autres un nom tiré de leur nom technique, toujours affiché à côté.
+- Noms des tables, rôles et équipes : dans la langue où Dataverse les donne, quelle que soit celle de l'interface. Les
+  titres d'un sitemap prennent celle de l'interface au moment où l'enquête en est tirée.
+- Si WebView2 ne démarre pas dans XrmToolBox, le message n'existe qu'en français et en anglais.
