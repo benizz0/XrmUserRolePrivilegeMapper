@@ -102,6 +102,8 @@ export default {
     readingEnvironment: "Lecture de l'environnement…",
     newSurvey: 'Nouvelle enquête',
     importedSurvey: 'Enquête importée',
+    moved:
+      "La connexion a changé d'environnement : l'enquête ouverte continue dans une copie non enregistrée. Celle d'origine n'est pas modifiée.",
     importedCopy: (name) => `${name} (importée)`,
     fileName: 'enquete',
     confirmRemove: (name) => `Supprimer l'enquête « ${name} » ? Elle ne pourra pas être récupérée.`,
@@ -128,6 +130,9 @@ export default {
     reading: 'Lecture des utilisateurs, équipes, rôles et entités…',
     savedSurveys: 'Enquêtes enregistrées',
     none: 'Aucune enquête enregistrée.',
+    noneHere: 'Aucune enquête de cet environnement.',
+    elsewhere: (count) => `Autres environnements (${number(count)})`,
+    copy: 'Copier dans cet environnement',
     name: 'Nom',
     environment: "Environnement d'origine",
     modifiedOn: 'Modifiée le',

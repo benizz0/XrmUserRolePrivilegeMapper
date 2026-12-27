@@ -8,7 +8,8 @@ export const SURVEY_SCHEMA = 'user-role-privilege-mapper/survey';
 /**
  * 2 : ajout des privilèges sans table. Une enquête v1 se lit telle quelle, sans aucun choisi.
  * 3, pas encore publiée : un seul mode par onglet, un ordre d'affichage, les emplacements du sitemap avec leurs titres dans
- * toutes les langues, et les liens entre entités. Avant, chaque onglet avait deux listes, `allow` et `deny` : voir `fromLists`.
+ * toutes les langues, les liens entre entités et le GUID de l'organisation d'origine. Avant, chaque onglet avait deux
+ * listes, `allow` et `deny` : voir `fromLists`.
  */
 export const SURVEY_VERSION = 3;
 
@@ -59,6 +60,14 @@ export interface SurveyOptions {
   hierarchy: boolean;
 }
 
+/** Environnement d'une enquête. Une chaîne vide : inconnu. */
+export interface EnvironmentOrigin {
+  /** Nom affiché. */
+  environment: string;
+  url: string;
+  organizationId: Guid;
+}
+
 export interface Survey {
   schema: typeof SURVEY_SCHEMA;
   version: number;
@@ -71,7 +80,7 @@ export interface Survey {
    * Environnement où l'enquête a été créée, et app, sitemap ou solution d'où viennent les propositions.
    * `siteMap` suit l'ordre de la navigation, chaque entité à son premier emplacement.
    */
-  origin: { environment: string; url: string; source: string | null; siteMap: SiteMapPlace[] };
+  origin: EnvironmentOrigin & { source: string | null; siteMap: SiteMapPlace[] };
   filters: Record<Dimension, Filter>;
   links: LinkChanges;
   options: SurveyOptions;
@@ -110,7 +119,7 @@ export function createSurvey(name: string, environment: string, url: string, sou
     description: '',
     createdOn: now,
     modifiedOn: now,
-    origin: { environment, url, source, siteMap: [] },
+    origin: { environment, url, organizationId: '', source, siteMap: [] },
     filters: emptyFilters(),
     links: { added: [], removed: [] },
     options: {
@@ -121,6 +130,24 @@ export function createSurvey(name: string, environment: string, url: string, sou
       hierarchy: true,
     },
   };
+}
+
+/**
+ * Le GUID d'organisation fait foi : une même organisation peut avoir plusieurs URL. Une enquête à qui le GUID ou l'URL
+ * manque est d'ailleurs.
+ */
+export function isFromEnvironment(origin: Pick<EnvironmentOrigin, 'url' | 'organizationId'>, organizationId: Guid): boolean {
+  return (
+    origin.url !== '' &&
+    origin.organizationId !== '' &&
+    origin.organizationId.toLowerCase() === organizationId.toLowerCase()
+  );
+}
+
+/** Nouvelle enquête rattachée à un environnement. L'originale reste telle quelle. */
+export function copySurvey(survey: Survey, target: EnvironmentOrigin): Survey {
+  const now = new Date().toISOString();
+  return { ...survey, id: newGuid(), createdOn: now, modifiedOn: now, origin: { ...survey.origin, ...target } };
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -245,6 +272,10 @@ export function readSurvey(json: string): ReadSurvey {
     modifiedOn: text(raw.modifiedOn, base.modifiedOn),
     origin: {
       ...base.origin,
+      organizationId:
+        typeof origin.organizationId === 'string' && GUID.test(origin.organizationId)
+          ? origin.organizationId.toLowerCase()
+          : '',
       source: typeof origin.source === 'string' ? origin.source : null,
       siteMap: parsePlaces(origin.siteMap),
     },

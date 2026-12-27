@@ -33,6 +33,7 @@ export async function loadDirectory(gateway: DataverseGateway): Promise<Director
     gateway.fetchAll(
       fetchXml('organization', {
         attributes: [
+          'organizationid',
           'name',
           'ishierarchicalsecuritymodelenabled',
           'usepositionhierarchy',
@@ -86,6 +87,7 @@ export async function loadDirectory(gateway: DataverseGateway): Promise<Director
   const settings = text(organization, 'orgdborgsettings');
   return {
     organization: {
+      id: text(organization, 'organizationid'),
       name: text(organization, 'name'),
       matrixOwnership: readOrgSetting(settings, 'EnableOwnershipAcrossBusinessUnits', false),
       hierarchy: readHierarchy(organization, settings),

@@ -28,6 +28,8 @@ export class BrowserSurveyStore implements SurveyStore {
           id: key.slice(this.prefix.length),
           name: survey.name ?? '',
           environment: survey.origin?.environment ?? '',
+          url: survey.origin?.url ?? '',
+          organizationId: survey.origin?.organizationId ?? '',
           modifiedOn: survey.modifiedOn ?? '',
         });
       } catch (error) {

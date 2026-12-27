@@ -4,12 +4,15 @@ import type { Directory } from '../core/model';
 import {
   addPlaces,
   buildCatalog,
+  copySurvey,
   createSurvey,
+  isFromEnvironment,
   newGuid,
   parseSurvey,
   readSurvey,
   resolveSurvey,
   serializeSurvey,
+  type EnvironmentOrigin,
   type FilterItem,
   type Survey,
 } from '../core/survey';
@@ -41,6 +44,8 @@ export function App({ host }: { host: Host }) {
   const [dirty, setDirty] = useState(false);
   const [missing, setMissing] = useState<FilterItem[]>([]);
   const [dropped, setDropped] = useState<FilterItem[]>([]);
+  /** La connexion a changé d'environnement pendant qu'une enquête modifiée était ouverte. */
+  const [moved, setMoved] = useState(false);
   const [importing, setImporting] = useState<SourceKind | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [attempt, setAttempt] = useState(0);
@@ -93,6 +98,13 @@ export function App({ host }: { host: Host }) {
   // l'annuaire.
   const catalog = useMemo(() => (directory ? buildCatalog(directory) : null), [directory, language]);
 
+  /** L'environnement connecté, complet une fois lu. */
+  const here: EnvironmentOrigin = {
+    environment: context?.environment ?? '',
+    url: context?.url ?? '',
+    organizationId: directory?.organization.id ?? '',
+  };
+
   // L'hôte garde la question à poser avant de fermer : elle suit la langue.
   useEffect(() => host.setUnsaved(dirty), [host, dirty, language]);
 
@@ -104,6 +116,21 @@ export function App({ host }: { host: Host }) {
     const sameEnvironment = resolvedIn.current === loaded;
     resolvedIn.current = loaded;
     if (!catalog || !survey) return;
+    // Enregistrer dans un autre environnement écraserait l'originale, privée des éléments introuvables ici : sans
+    // modification l'enquête se referme, sinon elle continue en copie. Le GUID seul suffit, l'enquête ouverte étant
+    // forcément née ou rattachée là où elle a été ouverte.
+    if (!sameEnvironment && survey.origin.organizationId !== here.organizationId) {
+      if (!dirty) {
+        setSurvey(null);
+        setPage('surveys');
+        return;
+      }
+      const copy = resolveSurvey(copySurvey(survey, here), catalog);
+      setSurvey(copy.survey);
+      setMissing(copy.missing);
+      setMoved(true);
+      return;
+    }
     // L'enquête du moment, pas celle du rendu : un choix fait entre les deux serait perdu.
     setSurvey((current) => current && resolveSurvey(current, catalog).survey);
     if (!sameEnvironment) setMissing(resolveSurvey(survey, catalog).missing);
@@ -114,17 +141,26 @@ export function App({ host }: { host: Host }) {
     setSurvey(resolved.survey);
     setMissing(resolved.missing);
     setDropped(lost);
+    setMoved(false);
     setDirty(changed);
     setPage(target);
   };
 
-  const blank = (source: string | null = null) =>
-    createSurvey(source ?? labels.app.newSurvey, context?.environment ?? '', context?.url ?? '', source);
+  const blank = (source: string | null = null) => {
+    const survey = createSurvey(source ?? labels.app.newSurvey, '', '', source);
+    return { ...survey, origin: { ...survey.origin, ...here } };
+  };
 
   const open = (id: string, target: Page) =>
     run(async () => {
       const read = readSurvey(await host.surveys.load(id));
       show(read.survey, target, false, read.dropped);
+    });
+
+  const copy = (id: string) =>
+    run(async () => {
+      const read = readSurvey(await host.surveys.load(id));
+      show(copySurvey(read.survey, here), 'edit', true, read.dropped);
     });
 
   const save = () =>
@@ -152,6 +188,8 @@ export function App({ host }: { host: Host }) {
       if (surveys.some((s) => s.id === imported.id)) {
         imported = { ...imported, id: newGuid(), name: labels.app.importedCopy(imported.name) };
       }
+      // Venue d'ailleurs, elle entre ici comme une copie.
+      if (!isFromEnvironment(imported.origin, here.organizationId)) imported = copySurvey(imported, here);
       show(imported, 'edit', true, read.dropped);
     });
 
@@ -279,6 +317,14 @@ export function App({ host }: { host: Host }) {
           </button>
         </div>
       )}
+      {survey && moved && (
+        <div class="notice" role="status">
+          <p>{labels.app.moved}</p>
+          <button type="button" class="quiet" onClick={() => setMoved(false)}>
+            {labels.common.close}
+          </button>
+        </div>
+      )}
       {survey && missing.length > 0 && (
         <div class="notice" role="status">
           <p>{labels.app.missing(missing.length, context?.environment ?? '', listItems(missing))}</p>
@@ -307,12 +353,14 @@ export function App({ host }: { host: Host }) {
             surveys={surveys}
             location={host.surveys.location}
             ready={directory !== null}
+            organizationId={directory?.organization.id ?? null}
             loading={context?.connected === true && !directory && !error}
             onCreate={() => show(blank(), 'edit', true)}
             onCreateFrom={setImporting}
             onImport={importFile}
             onOpen={(id) => open(id, 'graph')}
             onEdit={(id) => open(id, 'edit')}
+            onCopy={copy}
             onExport={exportSurvey}
             onRemove={remove}
           />

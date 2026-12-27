@@ -32,7 +32,8 @@ namespace UserRolePrivilegeMapper.Tests
         [Fact]
         public void Enregistrer_puis_relire_rend_le_meme_texte()
         {
-            const string json = "{\"name\":\"Été €\",\"modifiedOn\":\"2026-01-02T03:04:05.000Z\",\"origin\":{\"environment\":\"Démo\"}}";
+            const string json = "{\"name\":\"Été €\",\"modifiedOn\":\"2026-01-02T03:04:05.000Z\",\"origin\":{\"environment\":\"Démo\","
+                + "\"url\":\"https://demo.example\",\"organizationId\":\"0b0b0b0b-0000-4000-8000-000000000001\"}}";
 
             Folder.Save(Id, json);
 
@@ -41,6 +42,8 @@ namespace UserRolePrivilegeMapper.Tests
             Assert.Equal(Id, (Guid)summary["id"]);
             Assert.Equal("Été €", (string)summary["name"]);
             Assert.Equal("Démo", (string)summary["environment"]);
+            Assert.Equal("https://demo.example", (string)summary["url"]);
+            Assert.Equal("0b0b0b0b-0000-4000-8000-000000000001", (string)summary["organizationId"]);
             // Le tri de l'interface compare ce texte : il ne doit pas devenir une date.
             Assert.Equal("2026-01-02T03:04:05.000Z", (string)summary["modifiedOn"]);
         }

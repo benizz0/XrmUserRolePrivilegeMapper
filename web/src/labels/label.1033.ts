@@ -113,6 +113,8 @@ export default {
     readingEnvironment: 'Reading the environment…',
     newSurvey: 'New survey',
     importedSurvey: 'Imported survey',
+    moved:
+      'The connection changed to another environment: the open survey continues in an unsaved copy. The original one is not modified.',
     importedCopy: (name: string) => `${name} (imported)`,
     /** Nom de fichier quand celui de l'enquête n'a aucun caractère utilisable. */
     fileName: 'survey',
@@ -140,6 +142,9 @@ export default {
     reading: 'Reading users, teams, roles and entities…',
     savedSurveys: 'Saved surveys',
     none: 'No saved survey.',
+    noneHere: 'No saved survey for this environment.',
+    elsewhere: (count: number) => `Other environments (${number(count)})`,
+    copy: 'Copy to this environment',
     name: 'Name',
     environment: 'Original environment',
     modifiedOn: 'Modified on',

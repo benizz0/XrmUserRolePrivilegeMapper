@@ -73,6 +73,9 @@ export interface SurveySummary {
   id: Guid;
   name: string;
   environment: string;
+  /** Vide, comme `organizationId`, quand l'enquête ne le porte pas. */
+  url: string;
+  organizationId: string;
   modifiedOn: string;
 }
 

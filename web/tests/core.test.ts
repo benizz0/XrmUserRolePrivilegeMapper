@@ -6,7 +6,9 @@ import { layoutColumns, NODE_HEIGHT, NODE_WIDTH } from '../src/core/layout';
 import { AccessMode, Depth, type Directory, type User } from '../src/core/model';
 import { privilegeLabel } from '../src/core/privilegeLabels';
 import {
+  copySurvey,
   createSurvey,
+  isFromEnvironment,
   parseSurvey,
   readSurvey,
   resolveSurvey,
@@ -226,6 +228,39 @@ describe('enquête', () => {
     const survey = createSurvey('t', '', '');
     survey.filters.privileges = { mode: 'exclude', order: 'auto', refs: [item('p')] };
     expect(parseSurvey(serializeSurvey(survey)).filters.privileges).toEqual({ mode: 'include', order: 'auto', refs: [] });
+  });
+
+  it('reconnaît son environnement au GUID d’organisation, quelle que soit l’URL', () => {
+    const org = '0b0b0b0b-0000-4000-8000-00000000000a';
+    const url = 'https://demo.example/a';
+    expect(isFromEnvironment({ url, organizationId: org }, org.toUpperCase())).toBe(true);
+    expect(isFromEnvironment({ url: 'https://demo.example/b', organizationId: org }, org)).toBe(true);
+    expect(isFromEnvironment({ url, organizationId: '0b0b0b0b-0000-4000-8000-00000000000b' }, org)).toBe(false);
+    // Ni repli sur l'URL, ni enquête sans origine reconnue.
+    expect(isFromEnvironment({ url, organizationId: '' }, org)).toBe(false);
+    expect(isFromEnvironment({ url: '', organizationId: org }, org)).toBe(false);
+    expect(isFromEnvironment({ url, organizationId: '' }, '')).toBe(false);
+  });
+
+  it('relit le GUID d’organisation en minuscules, et ignore ce qui n’en est pas un', () => {
+    const read = (organizationId: unknown) =>
+      parseSurvey(JSON.stringify({ ...createSurvey('t', '', ''), origin: { organizationId } })).origin.organizationId;
+    expect(read('0B0B0B0B-0000-4000-8000-00000000000A')).toBe('0b0b0b0b-0000-4000-8000-00000000000a');
+    expect(read('pas un guid')).toBe('');
+    expect(read(12)).toBe('');
+  });
+
+  it('se copie vers un autre environnement sans toucher à l’originale', () => {
+    const original = createSurvey('Ventes', 'Recette', 'https://demo.example/recette', 'Ventes');
+    original.createdOn = original.modifiedOn = '2020-01-01T00:00:00.000Z';
+    const before = serializeSurvey(original);
+    const target = { environment: 'Production', url: 'https://demo.example/prod', organizationId: 'o' };
+    const copy = copySurvey(original, target);
+    expect(copy.id).not.toBe(original.id);
+    expect(copy.name).toBe('Ventes');
+    expect(copy.origin).toEqual({ ...target, source: 'Ventes', siteMap: [] });
+    expect(copy.createdOn).not.toBe(original.createdOn);
+    expect(serializeSurvey(original)).toBe(before);
   });
 
   it('une version plus récente est refusée, pas lue de travers', () => {
