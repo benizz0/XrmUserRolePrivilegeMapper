@@ -10,7 +10,6 @@ it('ressource web ouverte seule : contexte donné par ClientGlobalContext', asyn
   const host = await detectHost();
   expect(host.kind).toBe('solution');
   expect(host.surveys.location).toBe('Stockage de ce navigateur');
-  expect(host.gateway.connect).toBeUndefined();
   expect(host.language.initial).toBe(1036);
 });
 

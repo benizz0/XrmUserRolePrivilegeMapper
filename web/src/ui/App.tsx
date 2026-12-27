@@ -75,7 +75,15 @@ export function App({ host }: { host: Host }) {
     setSurveys(list.sort((a, b) => b.modifiedOn.localeCompare(a.modifiedOn)));
   }, [host]);
 
-  useEffect(() => host.gateway.onConnectionChanged?.(() => setAttempt((n) => n + 1)), [host]);
+  useEffect(
+    () =>
+      host.gateway.onConnectionChanged?.(() => {
+        // « Non connecté » n'est plus vrai : le garder masquerait « Réessayer » si la première lecture échoue.
+        setContext((known) => (known?.connected ? known : null));
+        setAttempt((n) => n + 1);
+      }),
+    [host],
+  );
 
   useEffect(() => {
     let current = true;
@@ -267,7 +275,7 @@ export function App({ host }: { host: Host }) {
             </button>
           </>
         )}
-        <span class="environment">{context?.connected ? context.environment : labels.app.notConnected}</span>
+        <span class="environment">{context?.environment}</span>
         {page === 'surveys' && directory && directory.languages.enabled.length > 1 && (
           <label title={labels.language.namesHint}>
             {labels.language.names}{' '}
@@ -279,11 +287,6 @@ export function App({ host }: { host: Host }) {
               ))}
             </select>
           </label>
-        )}
-        {host.gateway.connect && (
-          <button type="button" class="quiet" onClick={() => run(() => host.gateway.connect!())}>
-            {context?.connected ? labels.app.changeConnection : labels.app.connect}
-          </button>
         )}
         {page === 'surveys' && (
           <select
@@ -301,6 +304,11 @@ export function App({ host }: { host: Host }) {
         )}
       </header>
 
+      {context?.connected === false && (
+        <div class="notice error" role="alert">
+          <p>{labels.errors.notConnected}</p>
+        </div>
+      )}
       {error !== null && (
         <div class="notice error" role="alert">
           <p>{errorText(error)}</p>

@@ -55,8 +55,7 @@ export type Progress = (done: number, total: number) => void;
  */
 export interface DataverseGateway {
   getContext(): Promise<HostContext>;
-  /** Ouvre le choix de connexion de l'hôte. Absent quand la connexion est implicite. */
-  connect?(): Promise<void>;
+  /** L'hôte seul gère la connexion. Absent quand elle ne peut pas changer. */
   onConnectionChanged?(listener: () => void): () => void;
   /** Exécute un FetchXML et suit la pagination jusqu'au bout. */
   fetchAll(fetchXml: string): Promise<Row[]>;

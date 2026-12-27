@@ -1106,16 +1106,67 @@ describe('langue des noms', () => {
 });
 
 describe('connexion', () => {
-  it('sans connexion, rien ne se crée, et le bouton appelle l’hôte', async () => {
-    const connect = vi.fn(async () => undefined);
-    start({
-      connect,
-      getContext: async () => ({ connected: false, environment: '', url: '', version: '', userId: null }),
-    });
-    await sees('Non connecté');
+  const MESSAGE = 'Aucune connexion Dataverse.';
+
+  /** Démo ouverte sans connexion, puis connectée depuis l'hôte, comme dans XrmToolBox. */
+  function disconnected() {
+    const demo = createDemoGateway();
+    let connected = false;
+    let notify: () => void = () => undefined;
+    const gateway = {
+      onConnectionChanged: (listener: () => void) => {
+        notify = listener;
+        return () => undefined;
+      },
+      getContext: vi.fn(async () =>
+        connected ? demo.getContext() : { connected: false, environment: '', url: '', version: '', userId: null },
+      ),
+    };
+    const connect = () => {
+      connected = true;
+      notify();
+    };
+    return { gateway, connect };
+  }
+
+  it('sans connexion, un message sans bouton, et rien ne se crée', async () => {
+    start(disconnected().gateway);
+    await sees(MESSAGE);
+    expect(root.querySelector('[role=alert]')!.textContent).toBe(MESSAGE);
+    expect(root.querySelectorAll('[role=alert] button, .topbar button')).toHaveLength(0);
     expect(named('Vide')!.disabled).toBe(true);
-    await click('Se connecter');
-    expect(connect).toHaveBeenCalledOnce();
+  });
+
+  it('le message reste après une autre action', async () => {
+    await store();
+    start(disconnected().gateway);
+    await sees(MESSAGE);
+    await click('Exporter');
+    await vi.waitFor(() => expect(exported).toHaveLength(1));
+    expect(root.textContent).toContain(MESSAGE);
+  });
+
+  it('le message disparaît quand l’hôte ouvre la connexion', async () => {
+    const { gateway, connect } = disconnected();
+    start(gateway);
+    await sees(MESSAGE);
+    connect();
+    await vi.waitFor(() => expect(named('Vide')!.disabled).toBe(false));
+    expect(root.textContent).not.toContain(MESSAGE);
+    expect(root.querySelector('.environment')!.textContent).toBe('Démo');
+    expect(root.querySelectorAll('.topbar button')).toHaveLength(0);
+  });
+
+  it('une connexion ouverte mais illisible se réessaie', async () => {
+    const { gateway, connect } = disconnected();
+    start(gateway);
+    await sees(MESSAGE);
+    gateway.getContext.mockRejectedValueOnce(new Error('Service indisponible'));
+    connect();
+    await sees('Service indisponible');
+    expect(root.textContent).not.toContain(MESSAGE);
+    await click('Réessayer');
+    await vi.waitFor(() => expect(named('Vide')!.disabled).toBe(false));
   });
 
   it('un échec de lecture se réessaie', async () => {

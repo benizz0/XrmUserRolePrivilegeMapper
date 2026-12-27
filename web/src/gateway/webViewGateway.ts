@@ -90,7 +90,6 @@ export class WebViewGateway implements DataverseGateway {
   constructor(private readonly bridge: WebViewBridge) {}
 
   getContext = () => this.bridge.call<HostContext>('getContext');
-  connect = () => this.bridge.call<void>('connect');
   onConnectionChanged = (listener: () => void) => this.bridge.on('connectionChanged', listener);
   fetchAll = (fetchXml: string) => this.bridge.call<Row[]>('fetchAll', { fetchXml });
   getEntities = () => this.bridge.call<EntityInfo[]>('getEntities');

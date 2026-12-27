@@ -89,9 +89,6 @@ namespace UserRolePrivilegeMapper
             {
                 case "getContext":
                     return await GetContext();
-                case "connect":
-                    RaiseRequestConnectionEvent(new RequestConnectionEventArgs { ActionName = "", Control = this });
-                    return null;
                 case "fetchAll":
                     var fetchXml = (string)args["fetchXml"];
                     return await Read(service =>
