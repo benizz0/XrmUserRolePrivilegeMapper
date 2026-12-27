@@ -61,6 +61,8 @@ Une interface, deux hôtes. `web/src/gateway/detectHost.ts` choisit l'hôte au d
   rien. Les catégories de Dynamics ne suivent pas les liens.
 - Un lien entre entités (`core/entityLinks.ts`) n'ouvre aucun droit et n'ajoute aucune entité. Les droits d'une table de
   lignes viennent d'une autre liste, `core/lineTables.ts`, que l'enquête ne change pas.
+- Import des relations : la passerelle rend la cascade brute, `core/parentalRelations.ts` décide laquelle est parentale. Les
+  liens importés sont des liens ajoutés comme les autres.
 - Une règle de droits non vérifiée s'affiche « ? », jamais comme un refus ni comme un accès.
 - **Aucun texte affiché hors de `web/src/labels`**, boîtes de dialogue de XrmToolBox comprises : la page envoie leurs
   textes. La solution et l'application Dynamics aussi : `scripts/build.mjs` y écrit la section `solution` et `app.title`
@@ -104,6 +106,8 @@ Une interface, deux hôtes. `web/src/gateway/detectHost.ts` choisit l'hôte au d
   la pagination peut répéter ou sauter des lignes.
 - On-premises peut être en HTTP : pas d'API réservée aux contextes sécurisés (`crypto.randomUUID`, etc.) sans repli.
 - Une URL trop longue passe par `$batch`.
+- Métadonnées par la Web API : pas plus de 100 conditions dans un filtre, et aucune sur `CascadeConfiguration`
+  (`0x80044183`). Au-delà, `getRelationships` lit toutes les relations en une requête : mesuré plus rapide que des lots.
 
 ## Modèle de sécurité Dataverse
 
