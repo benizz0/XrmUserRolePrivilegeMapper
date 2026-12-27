@@ -41,6 +41,8 @@ La même interface tourne dans XrmToolBox et dans Dynamics (ressource web), en l
   regroupement et l'ordre affichés. Mermaid place lui-même les éléments : lui seul peut s'écarter de cet ordre.
 - **Français ou anglais** : l'interface prend la langue réglée dans Dynamics, ou celle de Windows dans XrmToolBox, et
   l'anglais pour toute autre langue. Le choix fait en haut à droite est gardé. Les exports suivent la même langue.
+- **Noms dans une autre langue** : « Noms en » affiche les tables et les titres du sitemap dans une des langues activées dans
+  l'environnement. Au départ, celle de la personne connectée. Sans traduction, c'est la langue de base, puis le nom logique.
 
 ## Installer
 
@@ -178,6 +180,7 @@ Règles d'architecture, modèle de sécurité et pièges connus : [AGENTS.md](AG
   faut plusieurs droits, qui peuvent venir de rôles différents. Les autres tables sans privilège n'apparaissent pas.
 - Privilèges divers : Dataverse ne publie pas leur libellé. Les plus courants ont un nom dans la langue de l'interface,
   les autres un nom tiré de leur nom technique, toujours affiché à côté.
-- Noms des tables, rôles et équipes : dans la langue où Dataverse les donne, quelle que soit celle de l'interface. Les
-  titres d'un sitemap prennent celle de l'interface au moment où l'enquête en est tirée.
+- « Noms en » ne change que les tables et les titres du sitemap, et revient à la langue de la personne à chaque ouverture.
+  Les noms de vues, de formulaires et d'apps restent dans la langue où Dataverse les donne ; rôles, équipes et divisions
+  n'ont qu'un nom.
 - Si WebView2 ne démarre pas dans XrmToolBox, le message n'existe qu'en français et en anglais.
