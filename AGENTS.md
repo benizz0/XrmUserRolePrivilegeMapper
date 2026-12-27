@@ -31,7 +31,8 @@ Une interface, deux hôtes. `web/src/gateway/detectHost.ts` choisit l'hôte au d
 | XrmToolBox | `webViewGateway.ts` : messages WebView2 vers `AccessMapperControl.cs`, puis `IOrganizationService` | fichiers JSON |
 | Développement | `demoHost.ts` : données fictives, absent du bundle de production | `localStorage` |
 
-- `web/src/core/` : règles de sécurité, enquêtes, graphe. Aucun appel réseau, aucune dépendance à l'hôte.
+- `web/src/core/` : règles de sécurité, enquêtes, graphe et sa disposition (`arrangement.ts`, `layout.ts`). Aucun appel
+  réseau, aucune dépendance à l'hôte.
 - `web/src/data/` : requêtes et analyse d'une app, d'un sitemap ou d'une solution.
 - `web/src/ui/` : composants Preact et graphe Cytoscape.
 - `UserRolePrivilegeMapper/` : relais C#, testé par `UserRolePrivilegeMapper.Tests/`.
@@ -91,7 +92,9 @@ s'accompagne d'un test qui vérifie la même forme que son équivalent Web API.
 - Version : `Properties/AssemblyInfo.cs`, `solution/src/solution.xml`, `web/package.json`, `web/package-lock.json`. La
   changer avec `scripts\Set-Version.ps1`.
 - Nom du fichier de la ressource web : `solution/src/customizations.xml` et `solution/src/[Content_Types].xml`.
-- Format d'enquête : le changer impose d'augmenter `SURVEY_VERSION` et de savoir relire l'ancien (`core/survey.ts`).
+- Format d'enquête : le changer impose d'augmenter `SURVEY_VERSION` et de savoir relire l'ancien (`core/survey.ts`), une
+  fois par version publiée de l'outil. Tant que le numéro en cours n'est dans aucune version publiée, il accueille les
+  changements suivants ; `core/survey.ts` dit lequel.
 
 ## Pièges
 
@@ -100,6 +103,10 @@ s'accompagne d'un test qui vérifie la même forme que son équivalent Web API.
 - L'interface tient dans un seul fichier HTML, sans ressource externe. Dans XrmToolBox, une CSP bloque tout le réseau.
 - `sitemap` : sans condition sur `isappaware`, Dataverse ne rend que le sitemap classique et tait ceux des apps. Il faut
   exactement `isappaware in (0, 1)` ; y ajouter « ou vide » annule l'effet. Lire par identifiant n'est pas concerné.
+- Ni Graphviz ni PlantUML ne gardent l'ordre d'écriture. Graphviz ne l'impose que par une chaîne `rank=same` hors des
+  `cluster`, PlantUML que par des liens cachés sans `package`. Vérifié avec les deux moteurs ; à refaire si on y touche.
+- Déplacer une ligne passe par les événements de pointeur, pas par le glisser-déposer du navigateur : il dépend de
+  l'hôte et ne marche pas au doigt.
 - PlantUML refuse une épaisseur de trait décimale et lit le fichier dans l'encodage du poste : accents et signes spéciaux
   sont codés `<U+XXXX>`. Un nom vient de Dataverse, donc chaque format de `core/graphText.ts` doit neutraliser le sien.
 - Les appels `IOrganizationService` sont faits hors du thread d'interface et un par un.

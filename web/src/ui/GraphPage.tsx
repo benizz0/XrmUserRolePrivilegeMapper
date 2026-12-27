@@ -1,8 +1,10 @@
 import type cytoscape from 'cytoscape';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { AccessEngine } from '../core/access';
+import { arrange } from '../core/arrangement';
 import type { GraphStyle } from '../core/graphText';
 import { buildGraph, highlightAccess, highlightNode, scopedTargets, SurveyScope } from '../core/graph';
+import { layoutColumns } from '../core/layout';
 import { Depth, type Directory, type Verb } from '../core/model';
 import type { Survey } from '../core/survey';
 import { loadAssignments } from '../data/directory';
@@ -74,6 +76,8 @@ export function GraphPage({ gateway, directory, survey, onEdit, onExport }: Prop
     return { grouped, graph: grouped ? buildGraph(engine, scope, targets, { groupIdenticalUsers: true }) : single };
   }, [engine, scope, targets, grouping]);
   const graph = graphs?.graph ?? null;
+  const arrangement = useMemo(() => arrange(directory, survey, { byUnit }), [directory, survey, byUnit]);
+  const layout = useMemo(() => graph && layoutColumns(graph, arrangement), [graph, arrangement]);
 
   const node = graph?.nodes.find((n) => n.id === selected) ?? null;
   const highlight = useMemo(() => {
@@ -100,7 +104,7 @@ export function GraphPage({ gateway, directory, survey, onEdit, onExport }: Prop
       </div>
     );
   }
-  if (!graph || !engine) return <p class="placeholder">Lecture des rôles et des privilèges…</p>;
+  if (!graph || !layout || !engine) return <p class="placeholder">Lecture des rôles et des privilèges…</p>;
   if (graph.edges.length === 0) {
     return (
       <div class="placeholder">
@@ -145,9 +149,10 @@ export function GraphPage({ gateway, directory, survey, onEdit, onExport }: Prop
       return { label: edgeText(edge, shownVerb), color: DEPTH_COLORS[depth], width: DEPTH_WIDTHS[depth] };
     },
   };
-  /** Comme à l'écran : une action choisie cache les arêtes qui ne la donnent pas. */
+  /** Comme à l'écran : même ordre, et une action choisie cache les arêtes qui ne la donnent pas. */
   const shownGraph = () => ({
     ...graph,
+    nodes: [...layout.positions.keys()].map((id) => graph.nodes.find((n) => n.id === id)!),
     edges: graph.edges.filter((e) => e.kind !== 'privilege' || edgeDepth(e, shownVerb) !== Depth.None),
   });
 
@@ -214,8 +219,9 @@ export function GraphPage({ gateway, directory, survey, onEdit, onExport }: Prop
           cy={cy}
           graph={graph}
           directory={directory}
+          arrangement={arrangement}
+          layout={layout}
           verb={shownVerb}
-          groupByUnit={byUnit}
           highlight={highlight}
           target={target}
           onSelect={select}

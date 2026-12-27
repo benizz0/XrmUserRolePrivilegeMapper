@@ -4,7 +4,8 @@ import { VERBS } from './model';
 export const SURVEY_SCHEMA = 'user-role-privilege-mapper/survey';
 /**
  * 2 : ajout des privilèges sans table. Une enquête v1 se lit telle quelle, sans aucun choisi.
- * 3 : un seul mode par onglet. Avant, chacun avait deux listes, `allow` et `deny` : voir `fromLists`.
+ * 3, pas encore publiée : un seul mode par onglet, et un ordre d'affichage. Avant, chacun avait deux listes, `allow` et
+ * `deny` : voir `fromLists`.
  */
 export const SURVEY_VERSION = 3;
 
@@ -19,10 +20,13 @@ export interface Ref {
 }
 
 export type FilterMode = 'include' | 'exclude';
+export type FilterOrder = 'auto' | 'manual';
 
 /** Sans élément choisi, tout est admis dans les deux modes, sauf pour `privileges` où rien ne l'est. */
 export interface Filter {
   mode: FilterMode;
+  /** `manual` : le graphe suit l'ordre de `refs`. `auto` : il limite les croisements de traits. */
+  order: FilterOrder;
   refs: Ref[];
 }
 
@@ -61,7 +65,7 @@ export function newGuid(): Guid {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-const include = (refs: Ref[] = []): Filter => ({ mode: 'include', refs });
+const include = (refs: Ref[] = []): Filter => ({ mode: 'include', order: 'auto', refs });
 
 function emptyFilters(): Record<Dimension, Filter> {
   return {
@@ -125,7 +129,7 @@ function fromLists(allow: Ref[], deny: Ref[]): { filter: Filter; dropped: Ref[] 
   const kept = allow.filter((r) => !denied.has(r.id));
   return {
     // Sans inclusion restante, le mode inclure voudrait dire « tout » et montrerait ce qui était exclu.
-    filter: kept.length === 0 && deny.length > 0 ? { mode: 'exclude', refs: deny } : include(kept),
+    filter: kept.length === 0 && deny.length > 0 ? { ...include(deny), mode: 'exclude' } : include(kept),
     dropped: allow.length > 0 ? deny : [],
   };
 }
@@ -165,7 +169,11 @@ export function readSurvey(json: string): ReadSurvey {
       parsed[dimension] = old.filter;
       dropped.push(...old.dropped.map((ref) => ({ dimension, ref })));
     } else {
-      parsed[dimension] = { mode: filter.mode === 'exclude' ? 'exclude' : 'include', refs: parseRefs(filter.refs) };
+      parsed[dimension] = {
+        mode: filter.mode === 'exclude' ? 'exclude' : 'include',
+        order: filter.order === 'manual' ? 'manual' : 'auto',
+        refs: parseRefs(filter.refs),
+      };
     }
   }
   // Rien n'y est retenu sans choix : exclure n'aurait pas de sens.

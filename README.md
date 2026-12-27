@@ -33,8 +33,8 @@ La même interface tourne dans XrmToolBox et dans Dynamics (ressource web), en l
   éléments choisis.
 - **Création assistée** : partir d'une app, d'un sitemap ou d'une solution. Depuis une app, l'outil lit aussi les
   formulaires, les vues et les dépendances Dynamics, et propose les entités liées avec la raison de chacune.
-- **Export du graphe** : image PNG, PlantUML, Mermaid, Graphviz DOT ou GraphML. L'export suit les filtres et le
-  regroupement affichés.
+- **Export du graphe** : image PNG, PlantUML, Mermaid, Graphviz DOT ou GraphML. L'export suit les filtres, le
+  regroupement et l'ordre affichés. Mermaid place lui-même les éléments : lui seul peut s'écarter de cet ordre.
 
 ## Installer
 
@@ -62,7 +62,7 @@ L'outil lit avec les droits de la personne connectée. Pour un résultat complet
    ses dépendances. Décocher ce qui n'intéresse pas, puis « Ajouter à l'enquête ».
 2. Affiner dans les onglets : quelques entités, une équipe ou une division. Chaque onglet a son mode :
    inclure seulement les éléments choisis, ou les exclure. Sans choix, tout est retenu, sauf pour les privilèges divers,
-   où rien ne l'est.
+   où rien ne l'est. « Ordre dans le graphe : Manuel » fixe la place des éléments choisis.
 3. **Afficher le graphe**, puis cliquer une personne, un rôle, une entité ou un privilège pour ouvrir sa fiche.
 4. Dans la fiche, choisir une case du tableau : seuls restent les chemins qui donnent cet accès.
 5. **Enregistrer** pour retrouver l'enquête, ou « Exporter en JSON » pour la rejouer ailleurs. Dans un autre

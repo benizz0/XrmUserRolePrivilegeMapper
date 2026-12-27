@@ -1,5 +1,5 @@
 import type { AccessGraph, GraphEdge, GraphNode, NodeKind } from './graph';
-import { KIND_ORDER } from './layout';
+import { COLUMNS } from './layout';
 import { escapeXml } from './xml';
 
 /** Ce que le noyau ne décide pas : libellés et couleurs viennent de l'interface. */
@@ -10,6 +10,7 @@ export interface GraphStyle {
   edge(edge: GraphEdge): { label: string; color: string; width: number };
 }
 
+/** Les nœuds sont écrits dans l'ordre où ils arrivent : celui de l'écran. */
 type Writer = (graph: AccessGraph, style: GraphStyle) => string;
 
 const code = (char: string): number => char.codePointAt(0)!;
@@ -20,12 +21,16 @@ function shortIds(graph: AccessGraph): Map<string, string> {
   return new Map(graph.nodes.map((node, i) => [node.id, `n${i + 1}`]));
 }
 
-function families(graph: AccessGraph): { kind: NodeKind; nodes: GraphNode[] }[] {
-  return KIND_ORDER.map((kind) => ({
-    kind,
-    nodes: graph.nodes.filter((n) => n.kind === kind).sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true })),
-  })).filter((f) => f.nodes.length > 0);
+interface Family {
+  kind: NodeKind;
+  nodes: GraphNode[];
 }
+
+const columns = (graph: AccessGraph): Family[][] =>
+  COLUMNS.map((kinds) =>
+    kinds.map((kind) => ({ kind, nodes: graph.nodes.filter((n) => n.kind === kind) })).filter((f) => f.nodes.length > 0),
+  ).filter((c) => c.length > 0);
+const families = (graph: AccessGraph): Family[] => columns(graph).flat();
 
 const plantUml: Writer = (graph, style) => {
   // Un nom peut contenir du balisage (`__`, `//`, `<b>`) ou une directive (`!`, `$`) : tout signe douteux est codé.
@@ -34,15 +39,31 @@ const plantUml: Writer = (graph, style) => {
     oneLine(value).replace(/[^A-Za-z0-9 ,.:()'_-]|_(?=_)|-(?=-)/gu, (c) => `<U+${code(c).toString(16).toUpperCase().padStart(4, '0')}>`);
   const ids = shortIds(graph);
   const lines = ['@startuml', `title ${text(style.title)}`, 'left to right direction', 'skinparam shadowing false'];
-  for (const { kind, nodes } of families(graph)) {
-    lines.push(`package "${text(style.kindLabels[kind])}" {`);
-    for (const node of nodes) lines.push(`  rectangle "${text(node.label)}" as ${ids.get(node.id)} #white;line:${style.kindColors[kind].slice(1)}`);
-    lines.push('}');
+  // Le moteur range les éléments à sa guise. Seule une chaîne de liens cachés impose l'ordre, et seulement hors d'un
+  // cadre `package` : le nom de la famille est donc le premier maillon de sa colonne.
+  for (const column of columns(graph)) {
+    const chain: string[] = [];
+    for (const { kind, nodes } of column) {
+      const title = `title_${kind}`;
+      lines.push(`label "<b>${text(style.kindLabels[kind])}" as ${title}`);
+      chain.push(title);
+      for (const node of nodes) {
+        lines.push(`rectangle "${text(node.label)}" as ${ids.get(node.id)} #white;line:${style.kindColors[kind].slice(1)}`);
+        chain.push(ids.get(node.id)!);
+      }
+    }
+    for (const [i, id] of chain.slice(1).entries()) lines.push(`${chain[i]} -[hidden]right- ${id}`);
   }
+  const row = new Map(graph.nodes.map((n, i) => [n.id, i]));
+  const column = new Map(columns(graph).flatMap((c, i) => c.flatMap((f) => f.nodes.map((n) => [n.id, i]))));
   for (const edge of graph.edges) {
     const { label, color, width } = style.edge(edge);
+    // Sans direction ni longueur, un lien sort ses éléments de leur colonne : `right` veut dire « plus bas », et un
+    // tiret de plus saute une colonne (une personne reliée à un rôle sans passer par une équipe).
+    const side = row.get(edge.target)! < row.get(edge.source)! ? 'left' : 'right';
+    const dashes = '-'.repeat(Math.max(1, column.get(edge.target)! - column.get(edge.source)!));
     // PlantUML refuse une épaisseur décimale.
-    const arrow = edge.kind === 'hierarchy' ? `.[${color}].>` : `-[${color},thickness=${Math.round(width)}]->`;
+    const arrow = edge.kind === 'hierarchy' ? `.[${color}]${side}.>` : `-[${color},thickness=${Math.round(width)}]${dashes}>`;
     lines.push(`${ids.get(edge.source)} ${arrow} ${ids.get(edge.target)}${label && ` : ${text(label)}`}`);
   }
   return [...lines, '@enduml', ''].join('\n');
@@ -91,6 +112,11 @@ const dot: Writer = (graph, style) => {
     lines.push(
       `  ${ids.get(edge.source)} -> ${ids.get(edge.target)} [label=${text(label)}, color="${color}", penwidth=${width}${extra}];`,
     );
+  }
+  // Sans cela, Graphviz range les éléments à sa guise. Dans les `cluster`, la contrainte serait ignorée.
+  for (const column of columns(graph)) {
+    const chain = column.flatMap((f) => f.nodes.map((n) => ids.get(n.id)));
+    if (chain.length > 1) lines.push(`  { rank=same; edge [style=invis]; ${chain.join(' -> ')}; }`);
   }
   return [...lines, '}', ''].join('\n');
 };

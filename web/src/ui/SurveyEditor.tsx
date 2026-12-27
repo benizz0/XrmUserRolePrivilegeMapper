@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'preact/hooks';
+import { canOrder } from '../core/arrangement';
 import { VERBS, type HierarchySettings } from '../core/model';
 import {
   DIMENSIONS,
@@ -6,11 +7,13 @@ import {
   type Dimension,
   type Filter,
   type FilterMode,
+  type FilterOrder,
   type Ref,
   type Survey,
 } from '../core/survey';
 import type { SourceKind } from '../data/analysis';
 import { DIMENSION_LABELS, ACTION_LABELS } from './labels';
+import { OrderList } from './OrderList';
 
 interface Props {
   survey: Survey;
@@ -68,6 +71,15 @@ const HIERARCHY_TEXT: Record<HierarchySettings['mode'], string> = {
   manager: 'par manager',
   position: 'par poste',
 };
+
+function orderHint(dimension: Dimension, filter: Filter): string {
+  if (!canOrder(filter)) return "En mode exclure, les éléments choisis ne sont pas dans le graphe : il n'y a rien à ordonner.";
+  if (filter.order === 'auto') return 'Place calculée pour que les traits se croisent le moins possible.';
+  if (filter.refs.length === 0) return 'Choisir des éléments dans la liste pour fixer leur place.';
+  if (dimension === 'businessUnits') return 'Ordre des cadres quand le graphe est affiché par division.';
+  if (dimension === 'users') return 'Les autres personnes affichées viennent à la suite. Par division, cet ordre vaut dans chaque cadre.';
+  return 'Glisser une ligne, ou utiliser ses boutons.';
+}
 
 /** Rendre des milliers de lignes fige la page ; la recherche fait le tri. */
 const VISIBLE_ROWS = 200;
@@ -248,6 +260,23 @@ function FilterPicker({ dimension, items, filter, onChange, onImport }: PickerPr
           </>
         )}
       </div>
+      <div class="actions">
+        <label>
+          Ordre dans le graphe{' '}
+          <select
+            value={canOrder(filter) ? filter.order : 'auto'}
+            disabled={!canOrder(filter)}
+            onChange={(e) => onChange({ ...filter, order: e.currentTarget.value as FilterOrder })}
+          >
+            <option value="auto">Automatique</option>
+            <option value="manual">Manuel</option>
+          </select>
+        </label>
+        <span class="muted">{orderHint(dimension, filter)}</span>
+      </div>
+      {canOrder(filter) && filter.order === 'manual' && filter.refs.length > 0 && (
+        <OrderList label={`Ordre : ${name}`} refs={filter.refs} onChange={(refs) => onChange({ ...filter, refs })} />
+      )}
       <ul class="rows choices">
         {matches.slice(0, VISIBLE_ROWS).map((ref) => (
           <li key={ref.id}>

@@ -1,7 +1,8 @@
 import cytoscape from 'cytoscape';
 import { useEffect, useMemo, useRef } from 'preact/hooks';
+import type { Arrangement } from '../core/arrangement';
 import type { AccessGraph, Highlight } from '../core/graph';
-import { layoutColumns, NODE_HEIGHT, NODE_WIDTH } from '../core/layout';
+import { NODE_HEIGHT, NODE_WIDTH, type Layout } from '../core/layout';
 import { Depth, type Action, type Directory, type Verb } from '../core/model';
 import { DEPTH_COLORS, DEPTH_LABELS, DEPTH_WIDTHS, edgeDepth, KIND_COLORS, KIND_LABELS, ACTION_LABELS } from './labels';
 
@@ -10,9 +11,10 @@ interface Props {
   cy: { current: cytoscape.Core | null };
   graph: AccessGraph;
   directory: Directory;
+  arrangement: Arrangement;
+  layout: Layout;
   /** null : la plus large profondeur, toutes actions confondues. */
   verb: Verb | null;
-  groupByUnit: boolean;
   highlight: Highlight | null;
   /** Nœud à amener à l'écran ; un nouvel objet relance le mouvement. */
   target: { id: string } | null;
@@ -44,7 +46,7 @@ const STYLE: cytoscape.StylesheetJson = [
   },
   { selector: 'node[?group]', style: { 'border-style': 'double', 'border-width': 4, 'font-weight': 600 } },
   {
-    selector: 'node.unit',
+    selector: 'node.group',
     style: {
       shape: 'round-rectangle',
       'background-color': '#eef1f5',
@@ -125,7 +127,7 @@ const STYLE: cytoscape.StylesheetJson = [
 ];
 
 export function GraphCanvas(props: Props) {
-  const { cy, graph, directory, verb, groupByUnit, highlight, target, onSelect } = props;
+  const { cy, graph, directory, arrangement, layout, verb, highlight, target, onSelect } = props;
   const container = useRef<HTMLDivElement>(null);
   const tooltip = useRef<HTMLDivElement>(null);
   /** Vrai tant que l'utilisateur n'a pas déplacé la vue : le graphe suit alors la taille du cadre. */
@@ -174,17 +176,15 @@ export function GraphCanvas(props: Props) {
 
   useEffect(() => {
     const instance = cy.current!;
-    const { positions, headers } = layoutColumns(graph, groupByUnit);
+    const { positions, headers } = layout;
     const elements: cytoscape.ElementDefinition[] = [];
     const parents = new Set<string>();
     for (const node of graph.nodes) {
-      let parent: string | undefined;
-      if (groupByUnit && node.businessUnitId) {
-        parent = `unit:${node.kind}:${node.businessUnitId}`;
-        if (!parents.has(parent)) {
-          parents.add(parent);
-          elements.push({ classes: 'unit', data: { id: parent, label: unitNames.get(node.businessUnitId) ?? '?' } });
-        }
+      const group = arrangement.group(node);
+      const parent = group ? `group:${node.kind}:${group.id}` : undefined;
+      if (group && parent && !parents.has(parent)) {
+        parents.add(parent);
+        elements.push({ classes: 'group', data: { id: parent, label: group.label } });
       }
       const unit = node.businessUnitId ? unitNames.get(node.businessUnitId) : undefined;
       elements.push({
@@ -229,7 +229,7 @@ export function GraphCanvas(props: Props) {
     });
     instance.fit(undefined, FIT_PADDING);
     fitted.current = true;
-  }, [graph, groupByUnit, unitNames]);
+  }, [graph, arrangement, layout, unitNames]);
 
   useEffect(() => {
     const byId = new Map(graph.edges.map((e) => [e.id, e]));
@@ -248,7 +248,7 @@ export function GraphCanvas(props: Props) {
       });
       cy.current!.edges('[kind = "hierarchy"]').data('tooltip', 'Accès hiérarchique');
     });
-  }, [graph, verb, groupByUnit]);
+  }, [graph, verb, layout]);
 
   useEffect(() => {
     cy.current!.batch(() => {
@@ -260,7 +260,7 @@ export function GraphCanvas(props: Props) {
         e.toggleClass('lit', highlight.edges.has(e.id()));
       });
     });
-  }, [graph, highlight, groupByUnit]);
+  }, [graph, highlight, layout]);
 
   useEffect(() => {
     if (!target) return;

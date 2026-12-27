@@ -107,6 +107,56 @@ describe('enquête', () => {
     expect(named('Entités')!.textContent).toBe('Entitéssauf 1');
   });
 
+  it('l’ordre manuel se règle au clavier et à la souris, et s’enregistre', async () => {
+    start();
+    await click('Vide');
+    for (const name of ['Compte', 'Contact', 'Devis']) await check(name);
+    const select = await vi.waitFor(() => root.querySelector<HTMLSelectElement>('.picker select')!);
+    select.value = 'manual';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    const order = () => [...root.querySelectorAll('.order .name')].map((n) => n.textContent);
+    await vi.waitFor(() => expect(order()).toEqual(['1. Compte', '2. Contact', '3. Devis']));
+
+    await click('Descendre Compte');
+    await vi.waitFor(() => expect(order()).toEqual(['1. Contact', '2. Compte', '3. Devis']));
+    await vi.waitFor(() => expect(document.activeElement).toBe(named('Descendre Compte')));
+    await click('Descendre Compte');
+    // En bas de la liste, ce bouton s'éteint : le focus passe à l'autre plutôt que de se perdre.
+    await vi.waitFor(() => expect(document.activeElement).toBe(named('Monter Compte')));
+    expect(root.querySelector('.sr[role=status]')!.textContent).toBe('Compte : place 3 sur 3');
+
+    const rows = () => [...root.querySelectorAll('.order li')];
+    vi.spyOn(Element.prototype, 'setPointerCapture').mockReturnValue(undefined);
+    Element.prototype.scrollIntoView ??= () => undefined;
+    // Sans mise en page dans jsdom, un pointeur au-dessus de la liste vise la première ligne.
+    const pointer = (type: string) => rows()[2]!.dispatchEvent(new MouseEvent(type, { bubbles: true, clientY: -1 }));
+    pointer('pointerdown');
+    await vi.waitFor(() => {
+      pointer('pointermove');
+      expect(rows()[0]!.getAttribute('data-drop')).toBe('before');
+    });
+    pointer('pointerup');
+    await vi.waitFor(() => expect(order()).toEqual(['1. Compte', '2. Contact', '3. Devis']));
+
+    await click('Descendre Contact');
+    await vi.waitFor(() => expect(document.activeElement).toBe(named('Monter Contact')));
+    // Cocher un élément change aussi la liste : le focus ne doit pas y retourner.
+    (document.activeElement as HTMLElement).blur();
+    await check('Tarif');
+    await vi.waitFor(() => expect(order()).toHaveLength(4));
+    expect(document.activeElement).toBe(document.body);
+    await check('Tarif');
+    await click('Enregistrer');
+    await sees('Enregistrée');
+    const [summary] = await host.surveys.list();
+    const { entities } = parseSurvey(await host.surveys.load(summary!.id)).filters;
+    expect([entities.order, ...entities.refs.map((r) => r.key)]).toEqual(['manual', 'account', 'quote', 'contact']);
+
+    await check('Exclure les choisis');
+    await sees("il n'y a rien à ordonner");
+    expect(root.querySelector('.order')).toBeNull();
+  });
+
   it('une ancienne enquête qui mélangeait les deux listes le dit à l’ouverture', async () => {
     const survey = createSurvey('Mélangée', 'Démo', '');
     const ref = (label: string) => ({ id: label, key: label, label });

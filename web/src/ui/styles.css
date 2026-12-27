@@ -411,6 +411,36 @@ legend {
   font-size: 13px;
 }
 
+/* Ordre manuel */
+.order {
+  max-height: 340px;
+  overflow: auto;
+}
+
+.order li {
+  cursor: grab;
+  user-select: none;
+}
+
+.order [data-dragged] {
+  background: var(--accent-soft);
+  cursor: grabbing;
+}
+
+/* Au doigt, seule la poignée déplace : ailleurs, le geste fait défiler la liste. */
+.order .grip {
+  color: var(--muted);
+  touch-action: none;
+}
+
+.order [data-drop='before'] {
+  box-shadow: inset 0 2px var(--accent);
+}
+
+.order [data-drop='after'] {
+  box-shadow: inset 0 -2px var(--accent);
+}
+
 /* Import */
 dialog.import {
   width: min(760px, calc(100vw - 32px));
