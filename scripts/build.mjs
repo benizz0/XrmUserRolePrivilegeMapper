@@ -32,6 +32,8 @@ function fillTemplate(name, tokens) {
 const WEB_RESOURCE_NAME = /^\w[\w.]*(\/[\w.]+)*$/;
 const GUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const GENERATED_BY = ['OnPremise', 'CrmLive'];
+const HTML = 1;
+const SVG = 11;
 
 function checkConfig(config) {
   assert(/^\d+(\.\d+){3}$/.test(config.version), `Version à quatre nombres attendue : ${config.version}`);
@@ -42,13 +44,28 @@ function checkConfig(config) {
       Number.parseFloat(target.packageVersion) >= 9.2 || target.generatedBy === 'OnPremise',
       `Cible ${key} : on-premises, generatedBy doit valoir OnPremise.`,
     );
+    // Unified Interface et icônes SVG arrivent avec la 9.0.
+    assert(
+      Number.parseFloat(target.packageVersion) >= 9 || !target.appModule,
+      `Cible ${key} : pas d'application avant la 9.0.`,
+    );
   }
   for (const { id, name } of config.webResources) {
     assert(GUID.test(id), `Ressource web ${name} : GUID en minuscules attendu.`);
     assert(WEB_RESOURCE_NAME.test(name), `Ressource web ${name} : nom refusé par Dynamics 8.2.`);
     assert(name.startsWith(`${config.customizationPrefix}_`), `Ressource web ${name} : préfixe de l'éditeur absent.`);
   }
+  const has = (wanted, wantedType) => config.webResources.some(({ name, type }) => name === wanted && type === wantedType);
+  const { page, appModule } = config;
+  assert(has(page, HTML), `Page ${page} : ressource web HTML absente de la solution.`);
+  assert(has(appModule.icon, SVG), `Icône ${appModule.icon} : ressource web SVG absente de la solution.`);
+  assert(appModule.uniqueName.startsWith(`${config.customizationPrefix}_`), `Application ${appModule.uniqueName} : préfixe de l'éditeur absent.`);
+  for (const [role, id] of Object.entries(appModule.roles)) assert(GUID.test(id), `Rôle ${role} : GUID en minuscules attendu.`);
 }
+
+/** L'icône ne sert qu'à l'application : une cible sans application ne l'embarque pas. */
+const webResourcesOf = (config, target) =>
+  config.webResources.filter(({ name }) => target.appModule || name !== config.appModule.icon);
 
 /** Forme donnée par un export de Dynamics : le nom sans séparateur, suivi de l'identifiant. */
 const packagePath = ({ id, name }) => `WebResources/${name.replace(/[/.]/g, '')}${id.toUpperCase()}`;
@@ -68,6 +85,18 @@ const webResourceXml = (resource) => `    <WebResource>
       <FileName>/${packagePath(resource)}</FileName>
     </WebResource>`;
 
+const appModuleXml = ({ page, appModule, webResources }) =>
+  fillTemplate('AppModule.xml', {
+    UNIQUE_NAME: appModule.uniqueName,
+    INTRODUCED_VERSION: appModule.introducedVersion,
+    PAGE: escapeXml(page),
+    ICON: escapeXml(appModule.icon),
+    ICON_ID: webResources.find(({ name }) => name === appModule.icon).id,
+    ROLES: Object.values(appModule.roles)
+      .map((id) => `        <Role id="{${id}}" />`)
+      .join('\n'),
+  });
+
 const contentTypesXml = (paths) => `<?xml version="1.0" encoding="utf-8"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
   <Default Extension="xml" ContentType="application/octet-stream" />
@@ -81,16 +110,21 @@ export function buildManifests(config, targetKey, managed) {
   const target = config.targets[targetKey];
   assert(target, `Cible ${targetKey} inconnue : ${Object.keys(config.targets).join(', ')}.`);
   const behavior = target.rootComponentBehavior ? ' behavior="0"' : '';
+  const webResources = webResourcesOf(config, target);
+  const rootComponents = webResources.map(({ name }) => ({ type: 61, name }));
+  // Le sitemap porte le nom de l'application, comme dans un export.
+  if (target.appModule) rootComponents.push(...[62, 80].map((type) => ({ type, name: config.appModule.uniqueName })));
   return {
-    '[Content_Types].xml': contentTypesXml(config.webResources.map(packagePath)),
+    '[Content_Types].xml': contentTypesXml(webResources.map(packagePath)),
     'solution.xml': fillTemplate('Solution.xml', {
       ORGANIZATION_VERSION: target.organizationVersion,
       PACKAGE_VERSION: target.packageVersion,
       GENERATED_BY: target.generatedBy,
       VERSION: config.version,
       MANAGED: managed ? '1' : '0',
-      ROOT_COMPONENTS: config.webResources
-        .map(({ name }) => `      <RootComponent type="61" schemaName="${escapeXml(name)}"${behavior} />`)
+      CONFIGURATION_PAGE: escapeXml(config.page),
+      ROOT_COMPONENTS: rootComponents
+        .map(({ type, name }) => `      <RootComponent type="${type}" schemaName="${escapeXml(name)}"${behavior} />`)
         .join('\n'),
     }),
     'customizations.xml': fillTemplate('Customizations.xml', {
@@ -98,7 +132,8 @@ export function buildManifests(config, targetKey, managed) {
       ROOT_ATTRIBUTES: target.customizationsOrganizationAttributes
         ? ` OrganizationVersion="${target.organizationVersion}" OrganizationSchemaType="Full"`
         : '',
-      WEB_RESOURCES: config.webResources.map(webResourceXml).join('\n'),
+      WEB_RESOURCES: webResources.map(webResourceXml).join('\n'),
+      APP_MODULE: target.appModule ? appModuleXml(config) : '',
     }),
   };
 }
@@ -118,15 +153,15 @@ function readTargets(args) {
 function main() {
   const config = JSON.parse(fs.readFileSync(fromRoot('solution', 'solution.config.json'), 'utf8'));
   const asked = readTargets(process.argv.slice(2));
-  const resources = config.webResources.map((resource) => ({
-    name: packagePath(resource),
-    data: fs.readFileSync(fromRoot(resource.source)),
-  }));
+  const contents = new Map(config.webResources.map(({ name, source }) => [name, fs.readFileSync(fromRoot(source))]));
   // Tout est préparé avant d'écrire : une cible fausse ne laisse pas une partie des zips.
   const packages = (asked.length ? asked : Object.keys(config.targets)).flatMap((target) =>
     [false, true].map((managed) => {
       const manifests = Object.entries(buildManifests(config, target, managed));
-      const entries = [...manifests.map(([name, xml]) => ({ name, data: Buffer.from(xml, 'utf8') })), ...resources];
+      const entries = [
+        ...manifests.map(([name, xml]) => ({ name, data: Buffer.from(xml, 'utf8') })),
+        ...webResourcesOf(config, config.targets[target]).map((r) => ({ name: packagePath(r), data: contents.get(r.name) })),
+      ];
       return { name: zipName(config, target, managed), data: createZip(entries) };
     }),
   );

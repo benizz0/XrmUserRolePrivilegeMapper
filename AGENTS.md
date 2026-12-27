@@ -76,6 +76,13 @@ Une interface, deux hôtes. `web/src/gateway/detectHost.ts` choisit l'hôte au d
   - `generatedBy="CrmLive"` est refusé on-premises (`0x8004806B`) ; en ligne accepte `OnPremise` ;
   - le schéma de 8.2 refuse `OrganizationVersion` et `OrganizationSchemaType` dans `customizations.xml` (`0x8004801A`) ;
   - 8.2 refuse un nom de ressource web avec un tiret (`0x8004F117`).
+- Application (`solution/templates/AppModule.xml`) : son seul composant est son sitemap, qui n'affiche que la ressource web.
+  Absente de la cible 8.2, icône comprise : Unified Interface et les ressources web SVG arrivent avec la 9.0. Ses rôles sont
+  désignés par leur modèle de rôle, identique dans tous les environnements. Paquet managé importé en ligne ; pas d'essai
+  on-premises. Son icône doit se lire sur la tuile bleu nuit de la liste des applications et sur la navigation gris clair.
+- Ancien client web : l'outil s'ouvre par la page de configuration de la solution (`ConfigurationPage`). Pas de bouton dans la
+  liste des solutions : cet écran a sa propre barre (importer, exporter, cloner) et n'affiche pas les commandes du ruban
+  `Mscrm.HomepageGrid.solution`. Vérifié en ligne seulement.
 - Internet Explorer 11 n'est pas visé, même en 8.2 : l'interface est compilée en ES2020.
 - Requêtes en FetchXML : c'est le seul langage commun à la Web API et à `IOrganizationService`. Toujours un tri, sans quoi
   la pagination peut répéter ou sauter des lignes.
