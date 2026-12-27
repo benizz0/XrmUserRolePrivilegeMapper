@@ -33,9 +33,11 @@ export default {
   /** Nom de la langue dans cette langue, pour le choix. */
   name: 'English',
   language: {
-    label: 'Language',
-    names: 'Names in',
-    namesHint: 'Language of the names that come from the environment: tables and sitemap titles',
+    title: 'Languages',
+    label: 'Interface language',
+    hint: 'Text of the tool and of its exports. Your choice is remembered.',
+    names: 'Language of names from the environment',
+    namesHint: 'Tables and sitemap titles. Goes back to your Dynamics language each time the tool opens.',
     notSaved: 'The language could not be saved. It will be back to the previous one next time.',
   },
 

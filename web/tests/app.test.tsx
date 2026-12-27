@@ -971,13 +971,14 @@ describe('graphe', () => {
 });
 
 describe('choix des langues', () => {
-  const choices = () => root.querySelectorAll('.topbar select').length;
+  const choices = () => root.querySelectorAll('.languages select').length;
 
   it('proposés sur le menu principal, jamais dans une enquête ouverte', async () => {
     await store();
     start();
-    await field('Noms en');
+    await field('Langue des noms');
     expect(choices()).toBe(2);
+    expect(root.querySelector('.topbar select')).toBeNull();
     await click('Modifier');
     await sees('Actions étudiées');
     expect(choices()).toBe(0);
@@ -985,14 +986,27 @@ describe('choix des langues', () => {
     await sees('utilisateurs retenus');
     expect(choices()).toBe(0);
     await click('Enquêtes');
-    await field('Noms en');
+    await field('Langue des noms');
     expect(choices()).toBe(2);
+  });
+
+  it('placés avant les enquêtes enregistrées, chacun avec son explication', async () => {
+    await store();
+    start();
+    await field('Langue des noms');
+    await sees('Enquête test');
+    const titles = [...root.querySelectorAll('h2')].map((h) => h.textContent);
+    expect(titles).toEqual(['Nouvelle enquête', 'Langues', 'Enquêtes enregistrées']);
+    const hints = [...root.querySelectorAll('.languages select')].map(
+      (s) => document.getElementById(s.getAttribute('aria-describedby')!)!.textContent,
+    );
+    expect(hints).toEqual([expect.stringContaining("Textes de l'outil"), expect.stringContaining('titres du sitemap')]);
   });
 });
 
 describe('langue', () => {
   const pick = async (lcid: number) => {
-    const select = await vi.waitFor(() => root.querySelector<HTMLSelectElement>('.topbar select[aria-label]')!);
+    const select = (await field("Langue de l'interface")) as unknown as HTMLSelectElement;
     select.value = String(lcid);
     select.dispatchEvent(new Event('change', { bubbles: true }));
   };
@@ -1092,7 +1106,7 @@ describe('langue', () => {
 
 describe('langue des noms', () => {
   const pick = async (lcid: number) => {
-    const select = (await field('Noms en')) as unknown as HTMLSelectElement;
+    const select = (await field('Langue des noms')) as unknown as HTMLSelectElement;
     select.value = String(lcid);
     select.dispatchEvent(new Event('change', { bubbles: true }));
   };
@@ -1105,7 +1119,7 @@ describe('langue des noms', () => {
   it('propose les langues activées, celle de la personne choisie, et renomme sans perdre les choix', async () => {
     const saved = await store((s) => void (s.filters.entities.refs = refs));
     start();
-    const select = (await field('Noms en')) as unknown as HTMLSelectElement;
+    const select = (await field('Langue des noms')) as unknown as HTMLSelectElement;
     expect([...select.options].map((o) => o.textContent)).toEqual(['français', 'anglais']);
     expect(select.value).toBe('1036');
 
@@ -1160,7 +1174,7 @@ describe('langue des noms', () => {
   ])('%s : rien à choisir', async (_case, getLanguages) => {
     start({ getLanguages });
     await vi.waitFor(() => expect(named('Vide')!.disabled).toBe(false));
-    expect(root.querySelectorAll('.topbar select')).toHaveLength(1);
+    expect(root.querySelectorAll('.languages select')).toHaveLength(1);
   });
 });
 

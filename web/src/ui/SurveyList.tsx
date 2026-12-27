@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact';
 import { isFromEnvironment } from '../core/survey';
 import type { SourceKind } from '../data/analysis';
 import type { SurveySummary } from '../gateway/types';
@@ -19,6 +20,8 @@ interface Props {
   onCopy(id: string): void;
   onExport(id: string): void;
   onRemove(summary: SurveySummary): void;
+  /** Placé avant les enquêtes enregistrées : leur nombre ne le repousse jamais hors de l'écran. */
+  children: ComponentChildren;
 }
 
 export function SurveyList(props: Props) {
@@ -51,6 +54,7 @@ export function SurveyList(props: Props) {
         </div>
         {loading && <p class="muted">{labels.surveys.reading}</p>}
       </section>
+      {props.children}
       <section>
         <h2>{labels.surveys.savedSurveys}</h2>
         <p class="muted">{location}</p>
@@ -71,7 +75,7 @@ export function SurveyList(props: Props) {
 }
 
 /** `foreign` : enquêtes d'un autre environnement, qui ne s'ouvrent qu'une fois copiées. */
-function SurveyTable(props: Props & { foreign?: boolean }) {
+function SurveyTable(props: Omit<Props, 'children'> & { foreign?: boolean }) {
   const { surveys, ready, foreign } = props;
   return (
     <table class="list surveys">

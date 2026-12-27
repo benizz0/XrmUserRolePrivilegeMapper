@@ -249,6 +249,29 @@ main {
   justify-items: start;
 }
 
+/* Deux colonnes si la place le permet, sinon une seule. */
+.language-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+  gap: 16px 32px;
+  width: 100%;
+  max-width: 760px;
+}
+
+.languages .field {
+  align-content: start;
+}
+
+.languages select {
+  width: 100%;
+  max-width: 280px;
+  font-weight: 400;
+}
+
+.languages .field p {
+  font-weight: 400;
+}
+
 .elsewhere {
   justify-self: stretch;
 }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'preact/hooks';
-import { inLanguage, languageName, shownLanguage } from '../core/environmentLanguage';
+import { inLanguage } from '../core/environmentLanguage';
 import type { Directory } from '../core/model';
 import {
   addPlaces,
@@ -19,10 +19,11 @@ import {
 import type { SourceKind } from '../data/analysis';
 import { loadDirectory } from '../data/directory';
 import type { Host, HostContext, SurveySummary } from '../gateway/types';
-import { activeLanguage, errorText, labels, LANGUAGES } from '../labels';
+import { activeLanguage, errorText, labels } from '../labels';
 import { showLanguage } from './labels';
 import { GraphPage } from './GraphPage';
 import { ImportDialog, type Picked } from './ImportDialog';
+import { LanguageChoices } from './LanguageChoices';
 import { SurveyEditor } from './SurveyEditor';
 import { SurveyList } from './SurveyList';
 
@@ -276,32 +277,6 @@ export function App({ host }: { host: Host }) {
           </>
         )}
         <span class="environment">{context?.environment}</span>
-        {page === 'surveys' && directory && directory.languages.enabled.length > 1 && (
-          <label title={labels.language.namesHint}>
-            {labels.language.names}{' '}
-            <select value={shownLanguage(directory.languages) ?? ''} onChange={(e) => setNamesIn(Number(e.currentTarget.value))}>
-              {directory.languages.enabled.map((lcid) => (
-                <option key={lcid} value={lcid}>
-                  {languageName(lcid, labels.locale)}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        {page === 'surveys' && (
-          <select
-            aria-label={labels.language.label}
-            title={labels.language.label}
-            value={language}
-            onChange={(e) => chooseLanguage(Number(e.currentTarget.value))}
-          >
-            {LANGUAGES.map(({ lcid, labels: { name, locale } }) => (
-              <option key={lcid} value={lcid} lang={locale}>
-                {name}
-              </option>
-            ))}
-          </select>
-        )}
       </header>
 
       {context?.connected === false && (
@@ -368,7 +343,14 @@ export function App({ host }: { host: Host }) {
             onCopy={copy}
             onExport={exportSurvey}
             onRemove={remove}
-          />
+          >
+            <LanguageChoices
+              language={language}
+              names={directory?.languages ?? null}
+              onLanguage={chooseLanguage}
+              onNames={setNamesIn}
+            />
+          </SurveyList>
         )}
         {page === 'edit' && survey && catalog && directory && (
           <SurveyEditor
