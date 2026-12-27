@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { AccessEngine, depthFromMask } from '../src/core/access';
+import { isKnown, withLineTables } from '../src/core/lineTables';
 import {
   AccessMode,
   Depth,
@@ -291,6 +292,46 @@ describe('sécurité hiérarchique', () => {
       },
     );
     expect(names(engine, 'ceo', 'Read')).toEqual(['seller:1']);
+  });
+});
+
+describe('tables de lignes', () => {
+  const quote: EntityInfo = {
+    ...account,
+    logicalName: 'quote',
+    privileges: (['Create', 'Read', 'Write', 'Delete', 'AppendTo'] as const).map((verb) => ({ id: `${verb}Quote`, verb })),
+  };
+  const bare = (logicalName: string): EntityInfo => ({ ...account, logicalName, organizationOwned: true, privileges: [] });
+  const line = withLineTables([quote, bare('quotedetail')])[1]!;
+  const boss = user('boss', 'root');
+  const alice = user('alice', 'paris', { managerId: 'boss' });
+  const engineWith = (privileges: Record<string, Depth>) => {
+    const base = directory({ users: [boss, alice], roles: [role('r', 'root')] });
+    base.organization.hierarchy.mode = 'manager';
+    return new AccessEngine(base, assignments({ userRoles: [{ from: 'boss', to: 'r' }] }, { r: privileges }));
+  };
+
+  it('prend les privilèges et la propriété de sa table principale, si elle est là', () => {
+    expect(line).toMatchObject({ logicalName: 'quotedetail', organizationOwned: false, privileges: quote.privileges });
+    expect(line.main).toBe(quote);
+    expect(withLineTables([bare('quotedetail'), bare('demo_ligne')]).map((e) => e.privileges)).toEqual([[], []]);
+  });
+
+  it('lire une ligne demande de lire sa table principale, hiérarchie comprise', () => {
+    const explain = (privileges: Record<string, Depth>, target: EntityInfo) =>
+      engineWith(privileges).explainUser(boss, target, 'Read');
+    expect(explain({ ReadQuote: Depth.Deep }, line)).toEqual(explain({ ReadQuote: Depth.Deep }, quote));
+    expect(explain({ ReadQuote: Depth.Deep }, line)).toMatchObject({ depth: Depth.Deep, hierarchy: [{ level: 1 }] });
+    expect(explain({ WriteQuote: Depth.Global }, line).granted).toBe(false);
+  });
+
+  it('les autres actions ne sont pas vérifiées : ni accordées, ni connues', () => {
+    const all = Object.fromEntries(quote.privileges.map((p) => [p.id, Depth.Global]));
+    for (const action of ['Create', 'Write', 'Delete', 'AppendTo'] as const) {
+      expect(engineWith(all).explainUser(boss, line, action).granted, action).toBe(false);
+      expect([isKnown(line, action), isKnown(quote, action)], action).toEqual([false, true]);
+    }
+    expect(isKnown(line, 'Read')).toBe(true);
   });
 });
 

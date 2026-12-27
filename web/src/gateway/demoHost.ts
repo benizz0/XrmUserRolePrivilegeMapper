@@ -36,6 +36,19 @@ const entityIndex = (name: string) => ENTITIES.findIndex((e) => e[0] === name) +
 const privilegeId = (entity: string, verb: Verb) => guid(6, entityIndex(entity) * 16 + VERBS.indexOf(verb));
 const metadataId = (entity: string) => guid(5, entityIndex(entity));
 
+/** Table de lignes : comme dans Dynamics, aucun privilège propre. */
+const LINES: EntityInfo = {
+  logicalName: 'quotedetail',
+  displayName: 'Ligne de devis',
+  metadataId: guid(5, 100),
+  entitySetName: 'quotedetails',
+  objectTypeCode: 1085,
+  organizationOwned: false,
+  custom: false,
+  processFlow: false,
+  privileges: [],
+};
+
 const ENTITY_INFOS: EntityInfo[] = ENTITIES.map(([logicalName, displayName, objectTypeCode, organizationOwned = false]) => ({
   logicalName,
   displayName,
@@ -388,7 +401,7 @@ export function createDemoGateway(): DataverseGateway {
       userId: userId('Nadia Ferrand'),
     }),
     fetchAll: async (fetch) => runFetch(fetch),
-    getEntities: async () => ENTITY_INFOS,
+    getEntities: async () => [...ENTITY_INFOS, LINES],
     getLookups: async (entities) => LOOKUPS.filter((l) => entities.includes(l.entity)),
     getRequiredComponents: async (components: ComponentRef[], progress) => {
       progress?.(components.length, components.length);

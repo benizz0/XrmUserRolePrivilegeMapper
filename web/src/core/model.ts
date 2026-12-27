@@ -70,6 +70,8 @@ export interface Securable {
   /** true : pas de propriétaire, donc accès à tout ou à rien. */
   organizationOwned: boolean;
   privileges: readonly { id: Guid; verb: Action }[];
+  /** Table de lignes : `privileges` sont ceux de cette table principale. Voir `core/lineTables.ts`. */
+  main?: EntityInfo;
 }
 
 export interface EntityPrivilege {

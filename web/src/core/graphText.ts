@@ -15,6 +15,9 @@ export interface GraphStyle {
 /** Les nœuds sont écrits dans l'ordre où ils arrivent : celui de l'écran. */
 type Writer = (graph: AccessGraph, style: GraphStyle) => string;
 
+/** Ces formats n'ont pas de légende : ce que l'écran montre par un contour est écrit dans le nom. */
+const nameOf = ({ label, rightsFrom }: GraphNode): string => (rightsFrom ? `${label} (droits de ${rightsFrom})` : label);
+
 const code = (char: string): number => char.codePointAt(0)!;
 const oneLine = (text: string): string => text.replace(/\p{Cc}+/gu, ' ');
 
@@ -68,7 +71,7 @@ const plantUml: Writer = (graph, style) => {
           chain.push(`${title}_${i + 1}`);
         }
         for (const node of section.nodes) {
-          lines.push(`rectangle "${text(node.label)}" as ${ids.get(node.id)} #white;line:${style.kindColors[kind].slice(1)}`);
+          lines.push(`rectangle "${text(nameOf(node))}" as ${ids.get(node.id)} #white;line:${style.kindColors[kind].slice(1)}`);
           chain.push(ids.get(node.id)!);
         }
       }
@@ -84,7 +87,12 @@ const plantUml: Writer = (graph, style) => {
     const side = row.get(edge.target)! < row.get(edge.source)! ? 'left' : 'right';
     const dashes = '-'.repeat(Math.max(1, column.get(edge.target)! - column.get(edge.source)!));
     // PlantUML refuse une épaisseur décimale.
-    const arrow = edge.kind === 'hierarchy' ? `.[${color}]${side}.>` : `-[${color},thickness=${Math.round(width)}]${dashes}>`;
+    const arrow =
+      edge.kind === 'hierarchy'
+        ? `.[${color}]${side}.>`
+        : edge.kind === 'link'
+          ? `~[${color}]${side}~`
+          : `-[${color},thickness=${Math.round(width)}]${dashes}>`;
     lines.push(`${ids.get(edge.source)} ${arrow} ${ids.get(edge.target)}${label && ` : ${text(label)}`}`);
   }
   return [...lines, '@enduml', ''].join('\n');
@@ -99,7 +107,7 @@ const mermaid: Writer = (graph, style) => {
     lines.push(`  subgraph ${kind}s["${text(style.kindLabels[kind])}"]`);
     for (const [i, section] of sections(nodes, style).entries()) {
       if (section.label !== null) lines.push(`    subgraph ${kind}s_${i + 1}["${text(section.label)}"]`);
-      for (const node of section.nodes) lines.push(`    ${ids.get(node.id)}["${text(node.label)}"]`);
+      for (const node of section.nodes) lines.push(`    ${ids.get(node.id)}["${text(nameOf(node))}"]`);
       if (section.label !== null) lines.push('    end');
     }
     lines.push('  end');
@@ -109,7 +117,7 @@ const mermaid: Writer = (graph, style) => {
   const styles: string[] = [];
   graph.edges.forEach((edge, i) => {
     const { label, color, width } = style.edge(edge);
-    const arrow = edge.kind === 'hierarchy' ? '-.->' : '-->';
+    const arrow = edge.kind === 'hierarchy' ? '-.->' : edge.kind === 'link' ? '-.-' : '-->';
     lines.push(`  ${ids.get(edge.source)} ${arrow}${label && `|"${text(label)}"|`} ${ids.get(edge.target)}`);
     styles.push(`  linkStyle ${i} stroke:${color},stroke-width:${width}px`);
   });
@@ -131,15 +139,19 @@ const dot: Writer = (graph, style) => {
     for (const [i, section] of sections(nodes, style).entries()) {
       if (section.label !== null) lines.push(`    subgraph cluster_${kind}_${i + 1} {`, `    label=${text(section.label)};`);
       for (const node of section.nodes) {
-        lines.push(`    ${ids.get(node.id)} [label=${text(node.label)}, color="${style.kindColors[kind]}"];`);
+        lines.push(`    ${ids.get(node.id)} [label=${text(nameOf(node))}, color="${style.kindColors[kind]}"];`);
       }
       if (section.label !== null) lines.push('    }');
     }
     lines.push('  }');
   }
+  const extras: Partial<Record<GraphEdge['kind'], string>> = {
+    hierarchy: ', style=dashed, constraint=false',
+    link: ', style=dotted, dir=none, constraint=false',
+  };
   for (const edge of graph.edges) {
     const { label, color, width } = style.edge(edge);
-    const extra = edge.kind === 'hierarchy' ? ', style=dashed, constraint=false' : '';
+    const extra = extras[edge.kind] ?? '';
     lines.push(
       `  ${ids.get(edge.source)} -> ${ids.get(edge.target)} [label=${text(label)}, color="${color}", penwidth=${width}${extra}];`,
     );
@@ -172,7 +184,7 @@ const graphMl: Writer = (graph, style) => {
     ...families(graph).flatMap(({ kind, nodes }) =>
       nodes.map((n) => {
         const group = style.group(n);
-        const values = [data('label', n.label), data('type', style.kindLabels[kind]), group && data('group', group.label)];
+        const values = [data('label', nameOf(n)), data('type', style.kindLabels[kind]), group && data('group', group.label)];
         return `    <node id="${ids.get(n.id)}">${values.filter(Boolean).join('')}</node>`;
       }),
     ),

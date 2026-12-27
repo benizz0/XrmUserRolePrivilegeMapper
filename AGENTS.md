@@ -50,7 +50,10 @@ Une interface, deux hôtes. `web/src/gateway/detectHost.ts` choisit l'hôte au d
 - Entité et privilège divers sont deux `Securable` : le moteur ne connaît qu'une cible et une action (`Hold` pour un
   privilège divers). Pas de second calcul à côté.
 - La disposition ne change que le dessin et les exports. Dans une colonne passent d'abord les groupes, puis l'ordre
-  manuel, puis la place qui limite les croisements.
+  manuel, puis les liens entre entités, puis la place qui limite les croisements.
+- Un lien entre entités (`core/entityLinks.ts`) n'ouvre aucun droit et n'ajoute aucune entité. Les droits d'une table de
+  lignes viennent d'une autre liste, `core/lineTables.ts`, que l'enquête ne change pas.
+- Une règle de droits non vérifiée s'affiche « ? », jamais comme un refus ni comme un accès.
 - Un onglet de filtre a un seul mode, `include` ou `exclude`. Sans choix, il veut dire « tout » dans les deux modes, sauf
   les privilèges divers : toujours en `include`, et « aucun » sans choix.
 
@@ -80,6 +83,9 @@ Points vérifiés dans la documentation Microsoft, faciles à casser par une sim
   puis retire ceux que les métadonnées rattachent à une table.
 - En mode d'accès restreint, un privilège divers ne reste que si son `accessright` vaut 1 (lecture). Mesuré sur le mode 3,
   supposé identique pour le mode 2. `prvPromoteToAdmin` fait exception : perdu malgré son `accessright`.
+- Table de lignes (`quotedetail`, etc.) : aucun privilège propre, Dataverse contrôle ceux de la table principale. Lire
+  demande « Lire » : documenté et mesuré. Documenté pour la 8.2 mais pas mesuré, donc pas calculé : écrire demande
+  « Écrire », supprimer « Ajouter à », créer « Créer » et « Ajouter à ».
 - Réglages dans `organization.orgdborgsettings` : `ManagersMustBeInSameOrParentBusinessUnitAsReports`,
   `AuthorizationEnableHSMForDisabledUsers`, `EnableOwnershipAcrossBusinessUnits`.
 

@@ -599,8 +599,27 @@ main:has(.graph-page) {
   width: 22px;
 }
 
-.legend .dashed {
+.legend .hierarchy {
   border-top: 1.5px dashed #666666;
+}
+
+.legend .link {
+  border-top: 2px dotted #191919;
+}
+
+.legend .rightsFrom {
+  height: 12px;
+  border: 1.5px dashed #191919;
+  border-radius: 3px;
+}
+
+.list .removed td:not(.actions) {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.list .removed td:nth-child(3) {
+  text-decoration: none;
 }
 
 .graph-body {

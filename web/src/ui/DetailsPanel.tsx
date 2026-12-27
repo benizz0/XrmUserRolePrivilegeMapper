@@ -1,5 +1,6 @@
 import { useMemo } from 'preact/hooks';
 import { modeLimit, type AccessEngine, type Explanation, type Grant } from '../core/access';
+import { isKnown } from '../core/lineTables';
 import { nodeId, type AccessGraph, type GraphNode, type NodeKind, type SurveyScope, type Targets } from '../core/graph';
 import {
   Depth,
@@ -152,7 +153,20 @@ function Identity({ engine, graph, targets, node, directory, onOpen }: Props & {
       ]);
     }
   }
-  if (node.kind === 'entity') rows.push(['Nom logique', <code>{node.members[0]}</code>]);
+  if (node.kind === 'entity') {
+    rows.push(['Nom logique', <code>{node.members[0]}</code>]);
+    const main = targets.entities.find((e) => e.logicalName === node.members[0])?.main?.displayName;
+    if (main) {
+      rows.push([
+        'Droits',
+        `Viennent de ${main} : lire une ligne y demande « Lire ». Pour les autres actions, Microsoft documente, sans que ce soit vérifié : écrire demande « Écrire », supprimer « Ajouter à », créer « Créer » et « Ajouter à ».`,
+      ]);
+    }
+    const near = graph.edges
+      .filter((e) => e.kind === 'link' && (e.source === node.id || e.target === node.id))
+      .map((e) => (e.source === node.id ? e.target : e.source));
+    if (near.length) rows.push(['Entités liées', <Links ids={near} graph={graph} onOpen={onOpen} />]);
+  }
   if (node.kind === 'privilege') {
     const privilege = targets.privileges.find((p) => p.id === node.members[0]);
     rows.push(['Nom technique', <code>{privilege?.name}</code>]);
@@ -175,6 +189,7 @@ function Why({ engine, scope, graph, targets, question, onAsk }: Props & { quest
   if (!node || !subject) return null;
   const principal = principalOf(engine, node);
   const result = explain(engine, principal, subject.target, question.action);
+  const { main } = subject.target;
   const holder = node.members.length > 1 ? 'chaque membre' : node.label;
   const hidden = result.grants.filter((g) => !scope.role(g.role.rootId) || (g.team && !scope.team(g.team.id))).length;
   return (
@@ -183,6 +198,7 @@ function Why({ engine, scope, graph, targets, question, onAsk }: Props & { quest
         {node.label} · {question.action !== 'Hold' && `${ACTION_LABELS[question.action]} · `}
         {subject.label}
       </h3>
+      {main && <p>Cette table n'a pas de droit propre : Dataverse contrôle celui sur {main.displayName}.</p>}
       {!result.granted && <p>Aucun rôle ne donne ce privilège.</p>}
       {result.granted && (
         <p class="verdict">
@@ -257,7 +273,16 @@ function GrantItem(props: {
   );
 }
 
-function DepthCell(props: { depth: Depth; label: string; active: boolean; onClick?: () => void }) {
+const UNKNOWN = 'Non vérifié pour une table de lignes';
+
+function DepthCell(props: { depth: Depth | null; label: string; active: boolean; onClick?: () => void }) {
+  if (props.depth === null) {
+    return (
+      <td class="none" title={UNKNOWN}>
+        ?
+      </td>
+    );
+  }
   if (props.depth === Depth.None) return <td class="none">–</td>;
   const title = `${props.label} : ${DEPTH_LABELS[props.depth]}`;
   return (
@@ -279,10 +304,13 @@ interface AccessRow {
   /** Nœud de la ligne. */
   id: string;
   label: string;
-  depths: Depth[];
+  /** null : règle non vérifiée, voir `isKnown`. */
+  depths: (Depth | null)[];
 }
 
-const opens = (row: AccessRow) => row.depths.some((d) => d !== Depth.None);
+const opens = (row: AccessRow) => row.depths.some((d) => d !== null && d !== Depth.None);
+const depthsOf = (target: Securable, actions: readonly Action[], depth: (action: Action) => Depth) =>
+  actions.map((action) => (isKnown(target, action) ? depth(action) : null));
 
 function AccessTable(props: {
   title: string;
@@ -319,7 +347,7 @@ function AccessTable(props: {
                   {actions.map((action, i) => (
                     <DepthCell
                       key={action}
-                      depth={row.depths[i]!}
+                      depth={row.depths[i] ?? null}
                       label={`${row.label}, ${ACTION_LABELS[action]}`}
                       active={isActive?.(row, action) ?? false}
                       onClick={onAsk && (() => onAsk(row, action))}
@@ -329,6 +357,7 @@ function AccessTable(props: {
               ))}
             </tbody>
           </table>
+          {rows.some((row) => row.depths.includes(null)) && <p class="muted">« ? » : {UNKNOWN.toLowerCase()}, dont les droits viennent de sa table principale.</p>}
         </div>
       )}
     </section>
@@ -343,7 +372,7 @@ function PrincipalAccess({ engine, scope, targets, node, question, onAsk }: Prop
     const row = ({ id, label, target }: Subject, actions: readonly Action[]): AccessRow => ({
       id,
       label,
-      depths: actions.map((action) => explain(engine, principal, target, action).depth),
+      depths: depthsOf(target, actions, (action) => explain(engine, principal, target, action).depth),
     });
     return [
       targets.entities.map((e) => row(entitySubject(e), verbs)).filter(opens),
@@ -373,7 +402,7 @@ function Holders({ engine, scope, graph, targets, node, question, onAsk }: Props
       .filter((n) => n.kind === 'user')
       .map((n) => {
         const principal = principalOf(engine, n);
-        return { id: n.id, label: n.label, depths: actions.map((a) => explain(engine, principal, target, a).depth), principal };
+        return { id: n.id, label: n.label, depths: depthsOf(target, actions, (a) => explain(engine, principal, target, a).depth), principal };
       })
       .filter(opens)
       .sort((a, b) => a.label.localeCompare(b.label));
@@ -405,7 +434,11 @@ function RoleContents({ scope, graph, targets, node }: Props) {
       .filter((e) => e.source === node.id && e.kind === 'privilege')
       .map((e) => ({ edge: e, to: graph.nodes.find((n) => n.id === e.target)! }))
       .filter(({ to }) => to.kind === kind)
-      .map(({ edge, to }) => ({ id: to.id, label: to.label, depths: actions.map((a) => edge.verbs[a] ?? Depth.None) }));
+      .map(({ edge, to }) => ({
+        id: to.id,
+        label: to.label,
+        depths: depthsOf(subjectOf(targets, to.id)!.target, actions, (a) => edge.verbs[a] ?? Depth.None),
+      }));
   return (
     <>
       <AccessTable title="Privilèges sur les entités de l'enquête" head="Entité" actions={verbs} rows={rows('entity', verbs)} />

@@ -1,3 +1,4 @@
+import type { EntityLink, LinkChanges } from './entityLinks';
 import type { Directory, Guid, Verb } from './model';
 import { VERBS } from './model';
 
@@ -62,6 +63,7 @@ export interface Survey {
    */
   origin: { environment: string; url: string; source: string | null; siteMap: SiteMapPlace[] };
   filters: Record<Dimension, Filter>;
+  links: LinkChanges;
   options: SurveyOptions;
 }
 
@@ -100,6 +102,7 @@ export function createSurvey(name: string, environment: string, url: string, sou
     modifiedOn: now,
     origin: { environment, url, source, siteMap: [] },
     filters: emptyFilters(),
+    links: { added: [], removed: [] },
     options: {
       verbs: ['Create', 'Read', 'Write', 'Delete'],
       includeChildBusinessUnits: true,
@@ -143,6 +146,16 @@ export function addPlaces(places: readonly SiteMapPlace[], more: readonly SiteMa
   return [...known.values()];
 }
 
+function parseLinks(value: unknown): EntityLink[] {
+  if (!Array.isArray(value)) return [];
+  const links = new Map<string, EntityLink>();
+  for (const item of value.filter(isRecord)) {
+    const link = { main: text(item.main).toLowerCase(), linked: text(item.linked).toLowerCase() };
+    if (link.main && link.linked && link.main !== link.linked) links.set(`${link.main}>${link.linked}`, link);
+  }
+  return [...links.values()];
+}
+
 export interface FilterItem {
   dimension: Dimension;
   ref: Ref;
@@ -182,6 +195,7 @@ export function readSurvey(json: string): ReadSurvey {
   const origin = isRecord(raw.origin) ? raw.origin : {};
   const filters = isRecord(raw.filters) ? raw.filters : {};
   const options = isRecord(raw.options) ? raw.options : {};
+  const links = isRecord(raw.links) ? raw.links : {};
   const base = createSurvey(text(raw.name, 'Enquête importée'), text(origin.environment), text(origin.url));
   const verbs = Array.isArray(options.verbs) ? VERBS.filter((v) => (options.verbs as unknown[]).includes(v)) : [];
   const parsed = emptyFilters();
@@ -215,6 +229,7 @@ export function readSurvey(json: string): ReadSurvey {
       siteMap: parsePlaces(origin.siteMap),
     },
     filters: parsed,
+    links: { added: parseLinks(links.added), removed: parseLinks(links.removed) },
     options: {
       verbs: verbs.length > 0 ? verbs : base.options.verbs,
       includeChildBusinessUnits: flag(options.includeChildBusinessUnits, base.options.includeChildBusinessUnits),

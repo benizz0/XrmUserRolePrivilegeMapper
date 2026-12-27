@@ -3,10 +3,12 @@ import { AccessEngine } from '../src/core/access';
 import { parseForm, parseSiteMap, parseViewJoins } from '../src/core/customizationXml';
 import { arrange, type ArrangementOptions } from '../src/core/arrangement';
 import { CATEGORIES, entityCategories } from '../src/core/entityCategories';
+import { addLink, entityLinks, removeLink, type EntityLink } from '../src/core/entityLinks';
 import {
   buildGraph,
   highlightAccess,
   highlightNode,
+  linkEntities,
   scopedTargets,
   SurveyScope,
   type AccessGraph,
@@ -56,7 +58,7 @@ async function graphOf(configure: (survey: Survey) => void, groupIdenticalUsers 
   };
   const labels = (kind: string) => graph.nodes.filter((n) => n.kind === kind).map((n) => n.label).sort();
   const id = (label: string) => graph.nodes.find((n) => n.label === label)!.id;
-  return { graph, engine, labels, id, layout, shown, frames };
+  return { graph, engine, labels, id, layout, shown, frames, arranged };
 }
 
 describe('graphe', () => {
@@ -307,6 +309,80 @@ describe('groupes d’entités', () => {
   });
 });
 
+describe('entités liées', () => {
+  const links = (...pairs: [string, string][]): EntityLink[] => pairs.map(([main, linked]) => ({ main, linked }));
+  const none = { added: [], removed: [] };
+  /** Ordre des entités de l'enquête une fois liées. */
+  const linkedOrder = async (
+    pairs: EntityLink[],
+    configure: (s: Survey) => void = () => undefined,
+    options: Partial<ArrangementOptions> = {},
+  ) => {
+    const { graph, arranged } = await graphOf(configure);
+    const linked = linkEntities(graph, pairs);
+    return [...layoutColumns(linked, arranged(options)).positions.keys()].filter((id) => id.startsWith('entity:')).map((id) => id.slice(7));
+  };
+  const follows = (order: string[], main: string, ...linked: string[]) => {
+    const at = order.indexOf(main);
+    expect(new Set(order.slice(at + 1, at + 1 + linked.length)), order.join(' ')).toEqual(new Set(linked));
+  };
+
+  it('une table de lignes se choisit et se montre, avec l’origine de ses droits', async () => {
+    const { graph } = await graphOf((s) => void (s.filters.entities.refs = [pick('entities', 'Ligne de devis')]));
+    expect(graph.nodes.filter((n) => n.kind === 'entity')).toMatchObject([{ label: 'Ligne de devis', rightsFrom: 'Devis' }]);
+    const actions = graph.edges.filter((e) => e.kind === 'privilege').flatMap((e) => Object.keys(e.verbs));
+    expect([...new Set(actions)]).toEqual(['Read']);
+  });
+
+  it('se suivent dans la colonne, la principale en premier', async () => {
+    follows(await linkedOrder(entityLinks(none)), 'quote', 'quotedetail');
+    follows(await linkedOrder(entityLinks(none)), 'product', 'pricelevel');
+    follows(await linkedOrder(links(['task', 'account'], ['task', 'quote'], ['quote', 'demo_region'])), 'task', 'account', 'quote', 'demo_region');
+  });
+
+  it('liée à plusieurs, suit la première affichée ; en boucle, aucune ne se perd', async () => {
+    const order = await linkedOrder(links(['account', 'task'], ['incident', 'task']));
+    const first = order.indexOf('account') < order.indexOf('incident') ? 'account' : 'incident';
+    follows(order, first, 'task');
+    const loop = await linkedOrder(links(['account', 'task'], ['task', 'account']));
+    expect([...loop].sort()).toEqual([...order].sort());
+    expect(Math.abs(loop.indexOf('account') - loop.indexOf('task'))).toBe(1);
+  });
+
+  it('le groupe et l’ordre manuel passent avant les liens', async () => {
+    const pair = links(['account', 'demo_region']);
+    const grouped = await linkedOrder(pair, undefined, { entities: 'category' });
+    expect(grouped.indexOf('demo_region')).toBeGreaterThan(grouped.indexOf('incident'));
+    const chosen = ['Région', 'Devis', 'Compte'].map((n) => pick('entities', n));
+    const manual = await linkedOrder(pair, (s) => void (s.filters.entities = { mode: 'include', order: 'manual', refs: chosen }));
+    expect(manual).toEqual(['demo_region', 'quote', 'account']);
+  });
+
+  it('un lien ne change aucun accès, n’ajoute aucune entité et n’est pas suivi', async () => {
+    const { graph } = await graphOf((s) => void (s.filters.entities.refs = ['Devis', 'Ligne', 'Compte'].map((n) => pick('entities', n))));
+    const linked = linkEntities(graph, [...entityLinks(none), ...links(['quote', 'quote'])]);
+    expect(linked.nodes).toBe(graph.nodes);
+    expect(linked.edges.slice(0, graph.edges.length)).toEqual(graph.edges);
+    expect(linked.edges.slice(graph.edges.length)).toMatchObject([{ source: 'entity:quote', target: 'entity:quotedetail', kind: 'link' }]);
+    const alone = highlightNode(graph, 'entity:quote');
+    const lit = highlightNode(linked, 'entity:quote');
+    expect([...lit.nodes].filter((id) => !alone.nodes.has(id))).toEqual(['entity:quotedetail']);
+    expect(lit.edges.size).toBe(alone.edges.size + 1);
+  });
+
+  it('les liens fournis se retirent et se remettent ; un lien ajouté puis retiré ne laisse rien', () => {
+    const [provided, own] = [{ main: 'quote', linked: 'quotedetail' }, { main: 'account', linked: 'demo_visite' }];
+    const removed = removeLink(none, provided);
+    expect(entityLinks(none)).toContainEqual(provided);
+    expect(entityLinks(removed)).not.toContainEqual(provided);
+    expect(addLink(removed, provided)).toEqual(none);
+    expect(addLink(none, provided)).toEqual(none);
+    expect(entityLinks(addLink(none, own))).toContainEqual(own);
+    expect(addLink(addLink(none, own), own).added).toEqual([own]);
+    expect(removeLink(addLink(none, own), own)).toEqual(none);
+  });
+});
+
 describe('privilèges divers', () => {
   const withPrivileges = (...labels: string[]) => (s: Survey) => {
     s.filters.privileges.refs = labels.map((l) => pick('privileges', l));
@@ -411,6 +487,21 @@ describe('export texte', () => {
       'Ventes "Nord"',
       undefined,
     ]);
+  });
+
+  it('distingue un lien d’un accès, et nomme la table d’où viennent les droits', () => {
+    const line = { ...node('entity:l', 'entity', 'Ligne'), rightsFrom: 'Devis "A"' };
+    const linked: AccessGraph = {
+      ...graph,
+      nodes: [node('entity:d', 'entity', 'Devis'), line],
+      edges: [{ id: '1', source: 'entity:d', target: 'entity:l', kind: 'link', verbs: {} }],
+    };
+    const text = (extension: string) => TEXT_FORMATS.find((f) => f.extension === extension)!.write(linked, style);
+    expect(text('dot')).toContain('"Ligne (droits de Devis \\"A\\")"');
+    expect(text('dot')).toMatch(/n1 -> n2 \[.*style=dotted, dir=none, constraint=false\]/);
+    expect(text('puml')).toContain('n1 ~[#123456]right~ n2');
+    expect(text('mmd')).toContain('n1 -.- n2');
+    expect(text('graphml')).toContain('<data key="link">link</data>');
   });
 
   it('PlantUML : balisage, directives et accents codés', () => {
@@ -556,6 +647,7 @@ describe('enquête', () => {
     survey.filters.entities.refs = [pick('entities', 'Compte')];
     survey.options.verbs = ['Read', 'Share'];
     survey.origin.siteMap = [{ entity: 'account', area: 'Ventes', group: 'Clients' }];
+    survey.links = { added: [{ main: 'account', linked: 'absente_ici' }], removed: [{ main: 'quote', linked: 'quotedetail' }] };
     expect(parseSurvey(serializeSurvey(survey))).toEqual(survey);
   });
 
@@ -574,8 +666,9 @@ describe('enquête', () => {
 
   it('nettoie un fichier abîmé, identifiant compris', () => {
     const survey = parseSurvey(
-      '{"schema":"user-role-privilege-mapper/survey","version":1,"id":"../../x","filters":{"users":{"allow":[{"id":"A"},{"id":"a"},null,3]}},"options":{"verbs":["Hack"]},"origin":{"siteMap":[null,{"area":"x"},{"entity":"Lead"},{"entity":"lead","area":"y"}]}}',
+      '{"schema":"user-role-privilege-mapper/survey","version":1,"id":"../../x","filters":{"users":{"allow":[{"id":"A"},{"id":"a"},null,3]}},"options":{"verbs":["Hack"]},"origin":{"siteMap":[null,{"area":"x"},{"entity":"Lead"},{"entity":"lead","area":"y"}]},"links":{"added":[null,{"main":"a"},{"main":"a","linked":"a"},{"main":"A","linked":"b"},{"main":"a","linked":"b"}],"removed":3}}',
     );
+    expect(survey.links).toEqual({ added: [{ main: 'a', linked: 'b' }], removed: [] });
     expect(survey.origin.siteMap).toEqual([{ entity: 'lead', area: '', group: '' }]);
     expect(survey.id).toMatch(/^[0-9a-f-]{36}$/);
     expect(survey.filters.users.refs).toEqual([{ id: 'a', key: 'a', label: 'a' }]);

@@ -1,3 +1,4 @@
+import { isKnown } from './lineTables';
 import {
   AccessMode,
   Depth,
@@ -159,7 +160,7 @@ export class AccessEngine {
 
   roleDepth(role: Role, target: Securable, action: Action): Depth {
     const privileges = this.assignments.rolePrivileges.get(role.rootId);
-    if (!privileges) return Depth.None;
+    if (!privileges || !isKnown(target, action)) return Depth.None;
     let best: Depth = Depth.None;
     for (const privilege of target.privileges) {
       if (privilege.verb !== action) continue;

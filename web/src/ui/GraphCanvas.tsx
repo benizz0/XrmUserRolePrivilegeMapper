@@ -4,7 +4,7 @@ import type { Arrangement } from '../core/arrangement';
 import type { AccessGraph, Highlight } from '../core/graph';
 import { NODE_HEIGHT, NODE_WIDTH, type Layout } from '../core/layout';
 import { Depth, type Action, type Directory, type Verb } from '../core/model';
-import { DEPTH_COLORS, DEPTH_LABELS, DEPTH_WIDTHS, edgeDepth, KIND_COLORS, KIND_LABELS, ACTION_LABELS } from './labels';
+import { DEPTH_COLORS, DEPTH_LABELS, DEPTH_WIDTHS, edgeDepth, KIND_COLORS, KIND_LABELS, ACTION_LABELS, MARKS } from './labels';
 
 interface Props {
   /** Remplie au montage : la page s'en sert pour exporter l'image. */
@@ -22,6 +22,8 @@ interface Props {
 }
 
 const HIERARCHY_BEND = 80;
+/** Deux entités voisines sont reliées de près ; plus loin, l'arc s'écarte pour contourner celles d'entre elles. */
+const linkBend = (distance: number): number => Math.min(HIERARCHY_BEND, distance / 2 + 8);
 const FIT_PADDING = 30;
 
 const STYLE: cytoscape.StylesheetJson = [
@@ -45,6 +47,10 @@ const STYLE: cytoscape.StylesheetJson = [
     },
   },
   { selector: 'node[?group]', style: { 'border-style': 'double', 'border-width': 4, 'font-weight': 600 } },
+  {
+    selector: 'node[?rightsFrom]',
+    style: { 'border-style': 'dashed', 'border-dash-pattern': [...MARKS.rightsFrom.dash] },
+  },
   {
     selector: 'node.group',
     style: {
@@ -118,6 +124,18 @@ const STYLE: cytoscape.StylesheetJson = [
       'control-point-weights': 0.5,
       'source-endpoint': '270deg',
       'target-endpoint': '270deg',
+    },
+  },
+  {
+    selector: 'edge[kind = "link"]',
+    style: {
+      'line-style': 'dashed',
+      'line-dash-pattern': [...MARKS.link.dash],
+      'line-color': MARKS.link.color,
+      'line-opacity': 0.7,
+      width: MARKS.link.width,
+      'source-endpoint': '90deg',
+      'target-endpoint': '90deg',
     },
   },
   { selector: '.faded', style: { opacity: 0.1 } },
@@ -195,7 +213,8 @@ export function GraphCanvas(props: Props) {
           label: node.label,
           group: node.members.length > 1,
           color: KIND_COLORS[node.kind],
-          tooltip: [node.label, unit].filter(Boolean).join('\n'),
+          rightsFrom: node.rightsFrom,
+          tooltip: [node.label, unit, node.rightsFrom && `Droits de ${node.rightsFrom}`].filter(Boolean).join('\n'),
         },
         position: { ...positions.get(node.id)! },
       });
@@ -209,8 +228,10 @@ export function GraphCanvas(props: Props) {
       });
     }
     for (const edge of graph.edges) {
+      const drop = positions.get(edge.target)!.y - positions.get(edge.source)!.y;
+      const bend = edge.kind === 'link' ? -linkBend(Math.abs(drop)) : HIERARCHY_BEND;
       elements.push({
-        classes: edge.kind === 'hierarchy' ? 'arc' : 'columns',
+        classes: edge.kind === 'hierarchy' || edge.kind === 'link' ? 'arc' : 'columns',
         data: {
           id: edge.id,
           source: edge.source,
@@ -218,8 +239,9 @@ export function GraphCanvas(props: Props) {
           kind: edge.kind,
           color: '#c2c2c2',
           width: 1,
-          // Le signe suit le sens de l'arête : l'arc reste toujours à gauche de la colonne.
-          bend: positions.get(edge.source)!.y > positions.get(edge.target)!.y ? -HIERARCHY_BEND : HIERARCHY_BEND,
+          // Le signe suit le sens de l'arête : l'arc reste du même côté de la colonne, à gauche pour la hiérarchie, à
+          // droite pour les entités liées, que les accès atteignent par la gauche.
+          bend: drop < 0 ? -bend : bend,
         },
       });
     }
@@ -247,6 +269,7 @@ export function GraphCanvas(props: Props) {
         });
       });
       cy.current!.edges('[kind = "hierarchy"]').data('tooltip', 'Accès hiérarchique');
+      cy.current!.edges('[kind = "link"]').data('tooltip', 'Entités liées, sans effet sur les accès');
     });
   }, [graph, verb, layout]);
 
