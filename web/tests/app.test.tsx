@@ -793,6 +793,129 @@ describe('liens entre entités', () => {
     await type('Liée', 'inconnue');
     await sees('Choisir deux entités');
   });
+
+  describe('import des relations', () => {
+    const VISIT = 'Lier Compte et Visite commerciale';
+    const LINES = 'Lier Devis et Ligne de devis';
+    const dialog = () => root.querySelector('dialog');
+    const boxes = () => [...root.querySelectorAll<HTMLInputElement>('dialog tbody input')];
+    const box = (name: string) => boxes().find((b) => b.getAttribute('aria-label') === name);
+    const offered = () => boxes().map((b) => b.getAttribute('aria-label')!.replace(/^Lier /, ''));
+    const open = async (configure: (s: Survey) => void = () => undefined, gateway: Partial<DataverseGateway> = {}) => {
+      HTMLDialogElement.prototype.showModal ??= function () {
+        this.open = true;
+      };
+      HTMLDialogElement.prototype.close ??= function () {
+        this.open = false;
+        this.dispatchEvent(new Event('close'));
+      };
+      const survey = await store(configure);
+      start(gateway);
+      await click('Modifier');
+      await click('Liens entre entités');
+      await click('Importer les relations');
+      return survey;
+    };
+    const entities = (mode: 'include' | 'exclude', ...names: string[]) => (s: Survey) =>
+      void (s.filters.entities = { mode, order: 'auto', refs: names.map((id) => ({ id, key: id, label: id })) });
+
+    it('ajoute les relations cochées, rétablit un lien retiré, et l’enregistre', async () => {
+      const { id } = await open((s) => void (s.links.removed = [{ main: 'quote', linked: 'quotedetail' }]));
+      await vi.waitFor(() => expect(offered()).toHaveLength(9));
+      expect(boxes().some((b) => b.checked)).toBe(false);
+      expect(named('Ajouter 0 lien')!.disabled).toBe(true);
+      expect(box(LINES)!.closest('tr')!.textContent).toContain('Par défaut, retiré');
+      expect(box(VISIT)!.closest('tr')!.textContent).toContain('demo_comptefactureid, demo_compteid');
+
+      box(VISIT)!.click();
+      box(LINES)!.click();
+      await click('Ajouter 2 liens');
+      await vi.waitFor(() => expect(dialog()).toBeNull());
+      await vi.waitFor(() => expect(rows().join()).toContain('Visite commerciale demo_visiteAjouté'));
+      await click('Enregistrer');
+      await vi.waitFor(async () =>
+        expect(await saved(id)).toEqual({ added: [{ main: 'account', linked: 'demo_visite' }], removed: [] }),
+      );
+
+      // Au second import, les mêmes couples sont signalés et ne se cochent plus.
+      await click('Importer les relations');
+      await vi.waitFor(() => expect(box(VISIT)!.disabled).toBe(true));
+      expect(box(VISIT)!.closest('tr')!.textContent).toContain('Déjà liées');
+      expect(box(LINES)!.disabled).toBe(true);
+    });
+
+    it('un couple lié dans l’autre sens est déjà lié', async () => {
+      await open((s) => void (s.links.added = [{ main: 'demo_visite', linked: 'account' }]));
+      await vi.waitFor(() => expect(box(VISIT)!.disabled).toBe(true));
+    });
+
+    it.each([
+      ['include', ['account', 'demo_visite', 'task'], ['Compte et Tâche', 'Compte et Visite commerciale']],
+      ['exclude', ['account', 'task'], ['Devis et Ligne de devis']],
+    ] as const)('suit l’onglet des entités : %s', async (mode, names, expected) => {
+      await open(entities(mode, ...names));
+      await vi.waitFor(() => expect(offered()).toEqual(expected));
+    });
+
+    it('« tout cocher » suit la recherche, qui ne décoche rien', async () => {
+      await open();
+      await vi.waitFor(() => expect(offered()).toHaveLength(9));
+      const search = root.querySelector<HTMLInputElement>('dialog input[type=search]')!;
+      const find = (text: string) => {
+        search.value = text;
+        search.dispatchEvent(new InputEvent('input', { bubbles: true }));
+      };
+      find('regardingobjectid');
+      await vi.waitFor(() => expect(offered()).toHaveLength(6));
+      await click('Tout cocher');
+      await vi.waitFor(() => expect(boxes().every((b) => b.checked)).toBe(true));
+      find('demo_visite');
+      await vi.waitFor(() => expect(offered()).toEqual(['Compte et Visite commerciale']));
+      expect(named('Ajouter 6 liens')).toBeDefined();
+      find('regardingobjectid');
+      await click('Tout décocher');
+      await vi.waitFor(() => expect(named('Ajouter 0 lien')!.disabled).toBe(true));
+    });
+
+    it('dit quand il n’y a aucune relation', async () => {
+      await open(entities('include', 'product', 'demo_region'));
+      await sees('Aucune relation parentale entre les entités retenues');
+    });
+
+    it('dit quand la lecture échoue, et recommence', async () => {
+      const demo = createDemoGateway();
+      const getRelationships = vi.fn(demo.getRelationships).mockRejectedValueOnce(new Error('Droit manquant'));
+      await open(undefined, { getRelationships });
+      await sees('Droit manquant');
+      await click('Réessayer');
+      await vi.waitFor(() => expect(offered()).toHaveLength(9));
+      expect(root.textContent).not.toContain('Droit manquant');
+    });
+
+    it('des centaines de relations se lisent page par page, dans le dialogue puis dans les liens', async () => {
+      const demo = createDemoGateway();
+      const model = (await demo.getEntities())[0]!;
+      const extra = Array.from({ length: 120 }, (_, i) => `demo_t${String(i).padStart(3, '0')}`);
+      await open(undefined, {
+        getEntities: async () => [
+          ...(await demo.getEntities()),
+          ...extra.map((name) => ({ ...model, logicalName: name, displayName: name, names: {}, metadataId: name })),
+        ],
+        getRelationships: async () => {
+          const cascade = { assign: 'Cascade', delete: null, reparent: null, share: null, unshare: null };
+          return extra.map((referencing) => ({ referencing, attribute: 'x', referenced: 'account', cascade }));
+        },
+      });
+      await sees('Page 1 sur 3 · 120 résultats');
+      expect(boxes()).toHaveLength(50);
+      await click('Tout cocher');
+      await click('Ajouter 120 liens');
+      await vi.waitFor(() => expect(dialog()).toBeNull());
+      // Les liens fournis dont les deux tables sont dans la démo s'y ajoutent.
+      await vi.waitFor(() => expect(rows()).toHaveLength(50));
+      await sees('Page 1 sur 3 · 122 résultats');
+    });
+  });
 });
 
 describe('graphe', () => {

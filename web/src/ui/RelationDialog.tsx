@@ -1,0 +1,203 @@
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { entityLinks, isProvided, pairKey, type EntityLink, type LinkChanges } from '../core/entityLinks';
+import { parentalPairs, type ParentalPair } from '../core/parentalRelations';
+import type { Ref } from '../core/survey';
+import type { DataverseGateway } from '../gateway/types';
+import { errorText, labels } from '../labels';
+import { Pager } from './Pager';
+
+/** Rendre des milliers de lignes fige la page. */
+export const PAGE_ROWS = 50;
+
+interface Props {
+  gateway: DataverseGateway;
+  /** Entités retenues par l'enquête : une relation n'est proposée qu'entre deux d'entre elles. */
+  entities: Ref[];
+  links: LinkChanges;
+  onAdd(links: EntityLink[]): void;
+  onClose(): void;
+}
+
+/** Couple avec les noms à afficher. */
+interface Row {
+  key: string;
+  pair: ParentalPair;
+  main: Ref;
+  linked: Ref;
+  /** Tout ce que la recherche parcourt. */
+  text: string;
+}
+
+function toRow(pair: ParentalPair, byName: ReadonlyMap<string, Ref>): Row {
+  const main = byName.get(pair.main)!;
+  const linked = byName.get(pair.linked)!;
+  const text = [main.label, main.key, linked.label, linked.key, ...pair.attributes].join('\n').toLowerCase();
+  return { key: pairKey(pair), pair, main, linked, text };
+}
+
+export function RelationDialog({ gateway, entities, links, onAdd, onClose }: Props) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const alive = useRef(true);
+  const [pairs, setPairs] = useState<ParentalPair[] | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(0);
+  const [checked, setChecked] = useState<ReadonlySet<string>>(new Set());
+
+  const read = () => {
+    setError(null);
+    const names = entities.map((r) => r.id);
+    gateway.getRelationships(names).then(
+      (found) => alive.current && setPairs(parentalPairs(found, new Set(names))),
+      (e: unknown) => alive.current && setError(e),
+    );
+  };
+  useEffect(() => {
+    dialog.current!.showModal();
+    read();
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+
+  const rows = useMemo(() => {
+    const byName = new Map(entities.map((r) => [r.id, r]));
+    return (pairs ?? [])
+      .map((pair) => toRow(pair, byName))
+      .sort((a, b) => a.main.label.localeCompare(b.main.label) || a.linked.label.localeCompare(b.linked.label));
+  }, [pairs, entities]);
+  const already = useMemo(() => new Set(entityLinks(links).map(pairKey)), [links]);
+  const matches = useMemo(() => {
+    const needle = search.trim().toLowerCase();
+    return needle ? rows.filter((r) => r.text.includes(needle)) : rows;
+  }, [rows, search]);
+  const free = matches.filter((r) => !already.has(r.key));
+  const allChecked = free.length > 0 && free.every((r) => checked.has(r.key));
+
+  /** Une ligne cochée le reste quand la recherche la cache : le bouton d'ajout donne le total. */
+  const mark = (some: Row[], on: boolean) =>
+    // Depuis l'état du moment : deux clics peuvent se suivre avant un rendu.
+    setChecked((current) => {
+      const next = new Set(current);
+      for (const { key } of some) {
+        if (on) next.add(key);
+        else next.delete(key);
+      }
+      return next;
+    });
+
+  const status = ({ key, pair }: Row): string => {
+    if (already.has(key)) return labels.links.linkedAlready;
+    return isProvided(pair) ? labels.links.defaultRemoved : '';
+  };
+
+  return (
+    <dialog ref={dialog} class="import" onClose={onClose} aria-labelledby="relations-title">
+      <header>
+        <h2 id="relations-title">{labels.links.parental}</h2>
+        <button type="button" class="quiet" onClick={() => dialog.current!.close()}>
+          {labels.common.close}
+        </button>
+      </header>
+      <p class="muted">{labels.links.parentalHint}</p>
+      {error !== null && (
+        <div class="notice error" role="alert">
+          <p>{errorText(error)}</p>
+          <button type="button" onClick={read}>
+            {labels.common.retry}
+          </button>
+        </div>
+      )}
+      {/* Toujours présent : un lecteur d'écran n'annonce que les changements d'une zone déjà dans la page. */}
+      <p class="muted" role="status">
+        {!pairs && error === null && labels.links.readingRelations}
+        {pairs?.length === 0 && labels.links.noRelation}
+      </p>
+      {rows.length > 0 && (
+        <>
+          <div class="actions">
+            <input
+              type="search"
+              placeholder={labels.common.search}
+              aria-label={labels.links.searchRelations}
+              value={search}
+              onInput={(e) => {
+                setSearch(e.currentTarget.value);
+                setPage(0);
+              }}
+            />
+            {free.length > 0 && (
+              <button type="button" class="link" onClick={() => mark(free, !allChecked)}>
+                {allChecked ? labels.sources.uncheckAll : labels.sources.checkAll}
+              </button>
+            )}
+          </div>
+          <Pager
+            label={labels.pager.list(labels.links.parental)}
+            page={page}
+            pageCount={Math.max(1, Math.ceil(matches.length / PAGE_ROWS))}
+            total={matches.length}
+            onChange={setPage}
+          />
+          <div class="results">
+            {matches.length > 0 && (
+              <table class="list">
+                <thead>
+                  <tr>
+                    <th scope="col">{labels.links.main}</th>
+                    <th scope="col">{labels.links.linked}</th>
+                    <th scope="col">{labels.links.columns}</th>
+                    <th scope="col">{labels.links.status}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {matches.slice(page * PAGE_ROWS, (page + 1) * PAGE_ROWS).map((row) => (
+                    <tr key={row.key}>
+                      <td>
+                        <label>
+                          <input
+                            type="checkbox"
+                            aria-label={labels.links.pair(row.main.label, row.linked.label)}
+                            checked={already.has(row.key) || checked.has(row.key)}
+                            disabled={already.has(row.key)}
+                            onChange={(e) => mark([row], e.currentTarget.checked)}
+                          />
+                          <span>
+                            {row.main.label} <small>{row.main.key}</small>
+                          </span>
+                        </label>
+                      </td>
+                      <td>
+                        {row.linked.label} <small>{row.linked.key}</small>
+                      </td>
+                      <td>
+                        <small>{row.pair.attributes.join(', ')}</small>
+                      </td>
+                      <td>
+                        <small>{status(row)}</small>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+          <footer>
+            <span class="spacer" />
+            <button
+              type="button"
+              class="primary"
+              disabled={checked.size === 0}
+              onClick={() => {
+                onAdd(rows.filter((r) => checked.has(r.key)).map(({ pair: { main, linked } }) => ({ main, linked })));
+                dialog.current!.close();
+              }}
+            >
+              {labels.links.addChecked(checked.size)}
+            </button>
+          </footer>
+        </>
+      )}
+    </dialog>
+  );
+}
