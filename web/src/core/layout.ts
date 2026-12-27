@@ -31,8 +31,10 @@ export interface Layout {
 /**
  * Colonnes utilisateurs, équipes, rôles, entités et privilèges. Dans une famille : d'abord l'ordre des groupes, puis
  * celui choisi à la main, puis les liens entre entités, puis celui qui limite les croisements d'arêtes.
+ *
+ * `airy` : chaque colonne prend la hauteur de la plus haute, sa place libre répartie également entre ses lignes.
  */
-export function layoutColumns(graph: AccessGraph, arrangement: Arrangement): Layout {
+export function layoutColumns(graph: AccessGraph, arrangement: Arrangement, airy = false): Layout {
   const chosen = new Map(
     graph.nodes.map((n) => [n.id, { group: arrangement.group(n)?.rank ?? Infinity, own: arrangement.rank(n) }]),
   );
@@ -86,35 +88,45 @@ export function layoutColumns(graph: AccessGraph, arrangement: Arrangement): Lay
 
   const positions = new Map<string, Point>();
   const headers: Layout['headers'] = [];
+  const measured = columns.filter((column) => column.length > 0).map((column) => measure(column, arrangement));
+  const tallest = Math.max(...measured.map((column) => column.height));
   let left = 0;
-  for (const column of columns) {
-    if (column.length === 0) continue;
-    const sections = column.map((nodes) => {
-      const blocks = splitGroups(nodes, arrangement);
-      const width = Math.max(1, Math.ceil(nodes.length / MAX_ROWS));
-      const rows = blocks.map((block) => Math.ceil(block.length / width));
-      const height = rows.reduce((sum, r) => sum + r * ROW, 0) + (blocks.length - 1) * GROUP_GAP;
-      return { kind: nodes[0]!.kind, blocks, width, rows, height };
-    });
-    const total = sections.reduce((sum, s) => sum + s.height, 0) + (sections.length - 1) * SECTION_GAP;
-    let sectionTop = -total / 2;
-    for (const { kind, blocks, width, rows, height } of sections) {
-      let top = sectionTop;
-      headers.push({ kind, x: left + ((width - 1) * SUBCOLUMN) / 2, y: top - 56 });
+  for (const { sections, rowCount, height } of measured) {
+    const shownHeight = airy ? tallest : height;
+    const spare = (shownHeight - height) / rowCount;
+    const pitch = ROW + spare;
+    let top = -shownHeight / 2;
+    sections.forEach(({ kind, blocks, width, rows }, s) => {
+      // Les titres du haut s'alignent d'une colonne à l'autre. Le suivant reste près de sa famille : à mi-chemin, il
+      // semblerait aussi bien appartenir à celle du dessus.
+      const headerTop = s === 0 ? top : top + spare / 2;
+      headers.push({ kind, x: left + ((width - 1) * SUBCOLUMN) / 2, y: headerTop - 56 });
       blocks.forEach((block, b) => {
         block.forEach((node, i) => {
           positions.set(node.id, {
             x: left + Math.floor(i / rows[b]!) * SUBCOLUMN,
-            y: top + (i % rows[b]!) * ROW + ROW / 2,
+            y: top + (i % rows[b]!) * pitch + pitch / 2,
           });
         });
-        top += rows[b]! * ROW + GROUP_GAP;
+        top += rows[b]! * pitch + (b < blocks.length - 1 ? GROUP_GAP : SECTION_GAP);
       });
-      sectionTop += height + SECTION_GAP;
-    }
+    });
     left += (Math.max(...sections.map((s) => s.width)) - 1) * SUBCOLUMN + NODE_WIDTH + COLUMN_GAP;
   }
   return { positions, headers };
+}
+
+/** Hauteur d'une colonne tassée, et nombre de lignes entre lesquelles répartir une place libre. */
+function measure(column: GraphNode[][], arrangement: Arrangement) {
+  const sections = column.map((nodes) => {
+    const blocks = splitGroups(nodes, arrangement);
+    const width = Math.max(1, Math.ceil(nodes.length / MAX_ROWS));
+    return { kind: nodes[0]!.kind, blocks, width, rows: blocks.map((block) => Math.ceil(block.length / width)) };
+  });
+  const rowCount = sections.flatMap((s) => s.rows).reduce((sum, r) => sum + r, 0);
+  const groupGaps = sections.reduce((sum, s) => sum + s.blocks.length - 1, 0);
+  const height = rowCount * ROW + groupGaps * GROUP_GAP + (sections.length - 1) * SECTION_GAP;
+  return { sections, rowCount, height };
 }
 
 /** Place chaque entité liée à la suite de sa principale, de la première affichée si elle en a plusieurs. */
