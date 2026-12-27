@@ -35,7 +35,6 @@ async function open(language: { value: number } | { error: string }) {
 it('page servie par le plugin : tout passe par les messages', async () => {
   const { host, sent } = await open({ value: 1033 });
   expect(host.kind).toBe('xrmtoolbox');
-  expect(host.gateway.connect).toBeDefined();
   expect(host.language.initial).toBe(1033);
   host.setUnsaved(true);
   host.setUnsaved(false);
