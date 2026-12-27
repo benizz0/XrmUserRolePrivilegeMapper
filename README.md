@@ -11,7 +11,8 @@ La même interface tourne dans XrmToolBox et dans Dynamics (ressource web), en l
 
 > **État** : première version. Requêtes et calcul des accès comparés à un environnement Dataverse de test : rôles,
 > équipes, divisions et hiérarchie par manager concordent.
-> Restent à vérifier en conditions réelles : le plugin dans XrmToolBox, l'import de la solution, la hiérarchie par poste.
+> Restent à vérifier en conditions réelles : le plugin dans XrmToolBox, l'import de chaque solution, Dynamics 8.2, la
+> hiérarchie par poste.
 
 - [Fonctions](#fonctions)
 - [Installer](#installer)
@@ -53,7 +54,7 @@ La même interface tourne dans XrmToolBox et dans Dynamics (ressource web), en l
 | Pour | Il faut |
 |---|---|
 | Le plugin | XrmToolBox 1.2026.9.78 ou plus récent, runtime Microsoft Edge WebView2 |
-| La ressource web | Dynamics 365 / Dataverse 9.0 ou plus récent |
+| La ressource web | Dynamics 365 / Dataverse 8.2 ou plus récent, et un navigateur à jour (Edge, Chrome, Firefox). Pas Internet Explorer 11. |
 
 Il n'y a pas encore de version publiée. Les fichiers se compilent (voir [Développer](#développer)) ou se prennent dans
 une exécution de la [CI](https://github.com/benizz0/XrmUserRolePrivilegeMapper/actions/workflows/ci.yml), artefact
@@ -62,8 +63,17 @@ une exécution de la [CI](https://github.com/benizz0/XrmUserRolePrivilegeMapper/
 **XrmToolBox** : le fermer, copier `UserRolePrivilegeMapper.dll` dans `%AppData%\MscrmTools\XrmToolBox\Plugins`, puis le
 rouvrir.
 
-**Dynamics** : importer un des zips, puis ouvrir
+**Dynamics** : importer le zip qui correspond à la version, puis ouvrir
 `<organisation>/WebResources/urpm_/accessmapper/index.html`, ou ajouter cette ressource web au sitemap d'une app.
+
+| Environnement | Zip à prendre |
+|---|---|
+| En ligne (Dataverse) | `…_crm92` |
+| On-premises 9.1 | `…_crm91` |
+| On-premises 8.2 ou 9.0 | `…_crm82` |
+
+Avec le suffixe `_managed`, la solution est managée : à préférer hors d'un environnement de développement. L'interface est la
+même dans tous les zips. Dynamics refuse une solution d'une version plus récente que la sienne.
 
 L'outil lit avec les droits de la personne connectée. Pour un résultat complet, il faut pouvoir lire utilisateurs,
 équipes, divisions, rôles et personnalisations dans toute l'organisation.
@@ -125,7 +135,8 @@ npm --prefix web run dev
 | Script | Rôle |
 |---|---|
 | `scripts\Invoke-Checks.ps1` | Tous les contrôles de la CI, en local. À lancer avant une pull request. |
-| `scripts\Build-Solution.ps1` | Solutions Dynamics, non managée et managée, dans `solution\bin`. |
+| `scripts\Build-Solution.ps1 -All` | Solutions Dynamics de toutes les versions visées, non managées et managées, dans `solution\bin`. |
+| `scripts\Build-Solution.ps1 -Target 8.2` | Seulement celles d'une version : 8.2, 9.1 ou 9.2. |
 | `scripts\Install-Plugin.ps1` | Compile le plugin et le copie dans XrmToolBox, qui doit être fermé. |
 | `scripts\Set-Version.ps1 1.2.0` | Change la version du plugin, de la solution et de l'interface. |
 | `scripts\Test-Confidentiality.ps1` | Cherche secrets, adresses et URL d'environnement dans le dépôt. |
@@ -165,7 +176,7 @@ Rien d'autre à changer : la langue apparaît dans la liste, et toutes ses varia
 | `web/` | Interface et calcul des accès (TypeScript), compilés en un seul fichier HTML. |
 | `UserRolePrivilegeMapper/` | Plugin XrmToolBox : affiche l'interface dans WebView2 et relaie vers `IOrganizationService`. |
 | `UserRolePrivilegeMapper.Tests/` | Tests du plugin. |
-| `solution/` | Sources de la solution Dynamics. |
+| `solution/` | Modèles de la solution Dynamics et versions visées. |
 | `scripts/` | Compilation, installation, version et contrôles. |
 
 Règles d'architecture, modèle de sécurité et pièges connus : [AGENTS.md](AGENTS.md).
@@ -193,4 +204,6 @@ Règles d'architecture, modèle de sécurité et pièges connus : [AGENTS.md](AG
   rôles de sécurité attribués », n'ont pas de requête lisible et ne sont pas proposées.
 - La case « Masquer les utilisateurs dont le nom commence par « # » » suit le nom, pas la nature du compte : plusieurs comptes
   d'application de Microsoft n'ont pas de « # » et restent dans la liste. Elle n'est pas gardée dans l'enquête.
+- Dynamics 8.2 : Microsoft ne le prend plus en charge depuis janvier 2026. Il ne dit pas si un rôle d'équipe s'applique aussi au
+  membre : la portée « utilisateur » reçue d'une équipe y est limitée aux enregistrements de l'équipe, et l'outil le signale.
 - Si WebView2 ne démarre pas dans XrmToolBox, le message n'existe qu'en français et en anglais.
