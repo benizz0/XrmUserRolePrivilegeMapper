@@ -10,9 +10,10 @@ La même interface tourne dans XrmToolBox et dans Dynamics (ressource web), en l
 *Environnement fictif : toutes les personnes et équipes de cette image sont inventées.*
 
 > **État** : première version. Requêtes et calcul des accès comparés à un environnement Dataverse de test : rôles,
-> équipes, divisions et hiérarchie par manager concordent.
-> Restent à vérifier en conditions réelles : le plugin dans XrmToolBox, l'import de chaque solution, l'application et la page
-> de configuration, Dynamics 8.2, la hiérarchie par poste.
+> équipes, divisions et hiérarchie par manager concordent. Solution managée importée en ligne : l'application et la page de
+> configuration ouvrent l'outil.
+> Restent à vérifier en conditions réelles : le plugin dans XrmToolBox, les solutions on-premises (8.2 et 9.1), la hiérarchie
+> par poste.
 
 - [Fonctions](#fonctions)
 - [Installer](#installer)
