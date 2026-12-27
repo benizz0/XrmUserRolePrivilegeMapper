@@ -158,7 +158,6 @@ npm --prefix web run dev
 | `scripts\Build-Solution.ps1 -Target 8.2` | Seulement celles d'une version : 8.2, 9.1 ou 9.2. |
 | `scripts\Install-Plugin.ps1` | Compile le plugin et le copie dans XrmToolBox, qui doit être fermé. |
 | `scripts\Set-Version.ps1 1.2.0` | Change la version du plugin, de la solution et de l'interface. |
-| `scripts\Test-Confidentiality.ps1` | Cherche secrets, adresses et URL d'environnement dans le dépôt. |
 
 Si Windows refuse de les lancer : `powershell -ExecutionPolicy Bypass -File scripts\Invoke-Checks.ps1`.
 

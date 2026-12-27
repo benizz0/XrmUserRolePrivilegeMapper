@@ -172,5 +172,4 @@ Ne jamais ajouter au dépôt : enquête ou graphe exporté, réponse d'un enviro
 login de personne réelle, chaîne de connexion, jeton. Tests et démonstration utilisent des données inventées et le domaine
 `demo.example`. L'image `docs/graphe.png` vient de l'environnement fictif.
 
-`scripts\Test-Confidentiality.ps1`, lancé par la CI, reconnaît les URL, adresses et secrets à leur forme. Il ne reconnaît
-pas un nom de personne ou de client : relire le diff reste nécessaire. L'historique Git garde tout ce qui y est entré.
+Aucun contrôle automatique ne le vérifie : relire le diff avant chaque commit. L'historique Git garde tout ce qui y est entré.
