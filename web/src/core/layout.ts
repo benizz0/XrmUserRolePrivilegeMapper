@@ -6,11 +6,15 @@ const ROW = NODE_HEIGHT + 10;
 const COLUMN_GAP = 130;
 const SUBCOLUMN = NODE_WIDTH + 24;
 const GROUP_GAP = 46;
+/** Entre deux familles d'une même colonne : laisse la place du second titre. */
+const SECTION_GAP = 100;
 /** Au-delà, une colonne se replie sur plusieurs sous-colonnes. */
 const MAX_ROWS = 24;
 const SWEEPS = 6;
 
-export const COLUMN_ORDER: readonly NodeKind[] = ['user', 'team', 'role', 'entity'];
+/** Une colonne empile une ou plusieurs familles : les privilèges sans table passent sous les entités. */
+const COLUMNS: readonly (readonly NodeKind[])[] = [['user'], ['team'], ['role'], ['entity', 'privilege']];
+export const KIND_ORDER = COLUMNS.flat();
 
 export interface Point {
   x: number;
@@ -19,11 +23,11 @@ export interface Point {
 
 export interface Layout {
   positions: Map<string, Point>;
-  /** Milieu horizontal et haut de chaque colonne, pour les titres. */
+  /** Milieu horizontal et haut de chaque famille, pour les titres. */
   headers: { kind: NodeKind; x: number; y: number }[];
 }
 
-/** Colonnes utilisateurs, équipes, rôles, entités, ordonnées pour limiter les croisements d'arêtes. */
+/** Colonnes utilisateurs, équipes, rôles, entités et privilèges, ordonnées pour limiter les croisements d'arêtes. */
 export function layoutColumns(graph: AccessGraph, groupByUnit: boolean): Layout {
   const neighbours = new Map<string, string[]>(graph.nodes.map((n) => [n.id, []]));
   for (const edge of graph.edges) {
@@ -31,25 +35,31 @@ export function layoutColumns(graph: AccessGraph, groupByUnit: boolean): Layout 
     neighbours.get(edge.source)!.push(edge.target);
     neighbours.get(edge.target)!.push(edge.source);
   }
-  const columns = COLUMN_ORDER.map((kind) =>
-    graph.nodes.filter((n) => n.kind === kind).sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true })),
+  const columns = COLUMNS.map((kinds) =>
+    kinds
+      .map((kind) =>
+        graph.nodes
+          .filter((n) => n.kind === kind)
+          .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true })),
+      )
+      .filter((section) => section.length > 0),
   );
   const rank = new Map<string, number>();
-  const setRanks = (column: GraphNode[]) =>
-    column.forEach((node, i) => rank.set(node.id, column.length > 1 ? i / (column.length - 1) : 0.5));
+  const setRanks = (sections: GraphNode[][]) =>
+    sections.flat().forEach((node, i, all) => rank.set(node.id, all.length > 1 ? i / (all.length - 1) : 0.5));
   columns.forEach(setRanks);
   for (let sweep = 0; sweep < SWEEPS; sweep++) {
     const order = sweep % 2 ? [...columns.keys()] : [...columns.keys()].reverse();
     for (const index of order) {
       const column = columns[index]!;
       const weight = new Map(
-        column.map((node) => {
+        column.flat().map((node) => {
           const linked = neighbours.get(node.id)!;
           const mean = linked.reduce((sum, id) => sum + rank.get(id)!, 0) / (linked.length || 1);
           return [node.id, linked.length ? mean : rank.get(node.id)!];
         }),
       );
-      column.sort((a, b) => weight.get(a.id)! - weight.get(b.id)!);
+      for (const section of column) section.sort((a, b) => weight.get(a.id)! - weight.get(b.id)!);
       setRanks(column);
     }
   }
@@ -57,25 +67,33 @@ export function layoutColumns(graph: AccessGraph, groupByUnit: boolean): Layout 
   const positions = new Map<string, Point>();
   const headers: Layout['headers'] = [];
   let left = 0;
-  columns.forEach((column, index) => {
-    if (column.length === 0) return;
-    const blocks = groupByUnit ? groupUnits(column) : [column];
-    const width = Math.max(1, Math.ceil(column.length / MAX_ROWS));
-    const rows = blocks.map((block) => Math.ceil(block.length / width));
-    const height = rows.reduce((sum, r) => sum + r * ROW, 0) + (blocks.length - 1) * GROUP_GAP;
-    let top = -height / 2;
-    headers.push({ kind: COLUMN_ORDER[index]!, x: left + ((width - 1) * SUBCOLUMN) / 2, y: top - 56 });
-    blocks.forEach((block, b) => {
-      block.forEach((node, i) => {
-        positions.set(node.id, {
-          x: left + Math.floor(i / rows[b]!) * SUBCOLUMN,
-          y: top + (i % rows[b]!) * ROW + ROW / 2,
-        });
-      });
-      top += rows[b]! * ROW + GROUP_GAP;
+  for (const column of columns) {
+    if (column.length === 0) continue;
+    const sections = column.map((nodes) => {
+      const blocks = groupByUnit ? groupUnits(nodes) : [nodes];
+      const width = Math.max(1, Math.ceil(nodes.length / MAX_ROWS));
+      const rows = blocks.map((block) => Math.ceil(block.length / width));
+      const height = rows.reduce((sum, r) => sum + r * ROW, 0) + (blocks.length - 1) * GROUP_GAP;
+      return { kind: nodes[0]!.kind, blocks, width, rows, height };
     });
-    left += (width - 1) * SUBCOLUMN + NODE_WIDTH + COLUMN_GAP;
-  });
+    const total = sections.reduce((sum, s) => sum + s.height, 0) + (sections.length - 1) * SECTION_GAP;
+    let sectionTop = -total / 2;
+    for (const { kind, blocks, width, rows, height } of sections) {
+      let top = sectionTop;
+      headers.push({ kind, x: left + ((width - 1) * SUBCOLUMN) / 2, y: top - 56 });
+      blocks.forEach((block, b) => {
+        block.forEach((node, i) => {
+          positions.set(node.id, {
+            x: left + Math.floor(i / rows[b]!) * SUBCOLUMN,
+            y: top + (i % rows[b]!) * ROW + ROW / 2,
+          });
+        });
+        top += rows[b]! * ROW + GROUP_GAP;
+      });
+      sectionTop += height + SECTION_GAP;
+    }
+    left += (Math.max(...sections.map((s) => s.width)) - 1) * SUBCOLUMN + NODE_WIDTH + COLUMN_GAP;
+  }
   return { positions, headers };
 }
 

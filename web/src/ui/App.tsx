@@ -21,6 +21,9 @@ import { SurveyList } from './SurveyList';
 
 type Page = 'surveys' | 'edit' | 'graph';
 
+const fileName = (survey: Survey, extension: string): string =>
+  `${survey.name.replace(/[^\p{L}\p{N} _-]+/gu, '').trim() || 'enquete'}.${extension}`;
+
 export function App({ host }: { host: Host }) {
   const [context, setContext] = useState<HostContext | null>(null);
   const [directory, setDirectory] = useState<Directory | null>(null);
@@ -104,8 +107,7 @@ export function App({ host }: { host: Host }) {
   const exportSurvey = (id: string) =>
     run(async () => {
       const json = id === survey?.id ? serializeSurvey(survey) : await host.surveys.load(id);
-      const name = parseSurvey(json).name.replace(/[^\p{L}\p{N} _-]+/gu, '').trim() || 'enquete';
-      await host.files.exportJson(`${name}.json`, json);
+      await host.files.exportFile(fileName(parseSurvey(json), 'json'), json);
     });
 
   const importFile = () =>
@@ -229,7 +231,7 @@ export function App({ host }: { host: Host }) {
           </button>
         </div>
       )}
-      {directory && directory.warnings.length > 0 && page === 'graph' && (
+      {directory && directory.warnings.length > 0 && page !== 'surveys' && (
         <div class="notice" role="status">
           <p>{directory.warnings.join(' ')}</p>
         </div>
@@ -265,7 +267,15 @@ export function App({ host }: { host: Host }) {
           />
         )}
         {page === 'graph' && survey && directory && (
-          <GraphPage gateway={host.gateway} directory={directory} survey={survey} onEdit={() => setPage('edit')} />
+          <GraphPage
+            gateway={host.gateway}
+            directory={directory}
+            survey={survey}
+            onEdit={() => setPage('edit')}
+            onExport={(extension, content) =>
+              run(async () => void (await host.files.exportFile(fileName(survey, extension), await content())))
+            }
+          />
         )}
         {page !== 'surveys' && !directory && !error && <p class="placeholder">Lecture de l'environnement…</p>}
       </main>

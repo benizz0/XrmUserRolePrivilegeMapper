@@ -1,28 +1,50 @@
 import { useMemo } from 'preact/hooks';
 import { modeLimit, type AccessEngine, type Explanation, type Grant } from '../core/access';
-import type { AccessGraph, GraphNode, SurveyScope } from '../core/graph';
-import { Depth, type Directory, type EntityInfo, type Team, type User, type Verb } from '../core/model';
-import { DEPTH_COLORS, DEPTH_LABELS, DEPTHS, describeScope, MODE_NOTES, VERB_LABELS } from './labels';
+import { nodeId, type AccessGraph, type GraphNode, type NodeKind, type SurveyScope, type Targets } from '../core/graph';
+import {
+  Depth,
+  type Action,
+  type Directory,
+  type EntityInfo,
+  type Securable,
+  type TaskPrivilege,
+  type Team,
+  type User,
+} from '../core/model';
+import { DEPTH_COLORS, DEPTH_LABELS, DEPTHS, describeScope, MODE_NOTES, ACTION_LABELS } from './labels';
 
 export interface Question {
   /** Nœud utilisateur ou équipe. */
   principal: string;
-  /** Nœud entité. */
-  entity: string;
-  verb: Verb;
+  /** Nœud entité ou privilège. */
+  target: string;
+  action: Action;
 }
 
 interface Props {
   engine: AccessEngine;
   scope: SurveyScope;
   graph: AccessGraph;
-  entities: EntityInfo[];
+  targets: Targets;
   node: GraphNode;
   question: Question | null;
   onAsk(question: Question | null): void;
   onOpen(nodeId: string): void;
   onClose(): void;
 }
+
+const HOLD: readonly Action[] = ['Hold'];
+
+/** Une entité ou un privilège, vu depuis son nœud. */
+interface Subject {
+  id: string;
+  label: string;
+  target: Securable;
+}
+const entitySubject = (e: EntityInfo): Subject => ({ id: nodeId('entity', e.logicalName), label: e.displayName, target: e });
+const privilegeSubject = (p: TaskPrivilege): Subject => ({ id: nodeId('privilege', p.id), label: p.label, target: p });
+const subjectOf = ({ entities, privileges }: Targets, id: string): Subject | undefined =>
+  [...entities.map(entitySubject), ...privileges.map(privilegeSubject)].find((s) => s.id === id);
 
 type Principal = { user: User; team: null } | { user: null; team: Team };
 
@@ -32,10 +54,10 @@ function principalOf(engine: AccessEngine, node: GraphNode): Principal {
   return node.kind === 'user' ? { user: engine.users.get(id)!, team: null } : { user: null, team: engine.teams.get(id)! };
 }
 
-function explain(engine: AccessEngine, principal: Principal, entity: EntityInfo, verb: Verb): Explanation {
+function explain(engine: AccessEngine, principal: Principal, target: Securable, action: Action): Explanation {
   return principal.user
-    ? engine.explainUser(principal.user, entity, verb)
-    : engine.explainTeam(principal.team!, entity, verb);
+    ? engine.explainUser(principal.user, target, action)
+    : engine.explainTeam(principal.team!, target, action);
 }
 
 export function DepthMeter({ depth }: { depth: Depth }) {
@@ -50,7 +72,7 @@ export function DepthMeter({ depth }: { depth: Depth }) {
 }
 
 export function DetailsPanel(props: Props) {
-  const { engine, graph, node, question, onClose } = props;
+  const { engine, node, question, onClose } = props;
   const directory = engine.directory;
   return (
     <aside class="details">
@@ -65,14 +87,20 @@ export function DetailsPanel(props: Props) {
       </header>
       <Identity {...props} directory={directory} />
       {question && <Why {...props} question={question} />}
-      {node.kind === 'user' || node.kind === 'team' ? <EntityTable {...props} /> : null}
-      {node.kind === 'role' && <RoleTable {...props} />}
-      {node.kind === 'entity' && <PrincipalTable {...props} graph={graph} />}
+      {(node.kind === 'user' || node.kind === 'team') && <PrincipalAccess {...props} />}
+      {node.kind === 'role' && <RoleContents {...props} />}
+      {(node.kind === 'entity' || node.kind === 'privilege') && <Holders {...props} />}
     </aside>
   );
 }
 
-const KIND_TITLES = { user: 'Utilisateur', team: 'Équipe', role: 'Rôle', entity: 'Entité' };
+const KIND_TITLES: Record<NodeKind, string> = {
+  user: 'Utilisateur',
+  team: 'Équipe',
+  role: 'Rôle',
+  entity: 'Entité',
+  privilege: 'Privilège divers',
+};
 
 function Links({ ids, graph, onOpen }: { ids: string[]; graph: AccessGraph; onOpen(id: string): void }) {
   const nodes = ids.map((id) => graph.nodes.find((n) => n.id === id)).filter((n): n is GraphNode => n !== undefined);
@@ -88,7 +116,7 @@ function Links({ ids, graph, onOpen }: { ids: string[]; graph: AccessGraph; onOp
   );
 }
 
-function Identity({ engine, graph, node, directory, onOpen }: Props & { directory: Directory }) {
+function Identity({ engine, graph, targets, node, directory, onOpen }: Props & { directory: Directory }) {
   const unit = directory.businessUnits.find((b) => b.id === node.businessUnitId)?.name;
   const outgoing = (kind: string, prefix = '') =>
     graph.edges.filter((e) => e.source === node.id && e.kind === kind && e.target.startsWith(prefix)).map((e) => e.target);
@@ -125,6 +153,10 @@ function Identity({ engine, graph, node, directory, onOpen }: Props & { director
     }
   }
   if (node.kind === 'entity') rows.push(['Nom logique', <code>{node.members[0]}</code>]);
+  if (node.kind === 'privilege') {
+    const privilege = targets.privileges.find((p) => p.id === node.members[0]);
+    rows.push(['Nom technique', <code>{privilege?.name}</code>]);
+  }
   return (
     <dl>
       {rows.map(([term, value]) => (
@@ -137,18 +169,19 @@ function Identity({ engine, graph, node, directory, onOpen }: Props & { director
   );
 }
 
-function Why({ engine, scope, graph, entities, question, onAsk }: Props & { question: Question }) {
+function Why({ engine, scope, graph, targets, question, onAsk }: Props & { question: Question }) {
   const node = graph.nodes.find((n) => n.id === question.principal);
-  const entity = entities.find((e) => `entity:${e.logicalName}` === question.entity);
-  if (!node || !entity) return null;
+  const subject = subjectOf(targets, question.target);
+  if (!node || !subject) return null;
   const principal = principalOf(engine, node);
-  const result = explain(engine, principal, entity, question.verb);
+  const result = explain(engine, principal, subject.target, question.action);
   const holder = node.members.length > 1 ? 'chaque membre' : node.label;
   const hidden = result.grants.filter((g) => !scope.role(g.role.rootId) || (g.team && !scope.team(g.team.id))).length;
   return (
     <section class="why" aria-live="polite">
       <h3>
-        {node.label} · {VERB_LABELS[question.verb]} · {entity.displayName}
+        {node.label} · {question.action !== 'Hold' && `${ACTION_LABELS[question.action]} · `}
+        {subject.label}
       </h3>
       {!result.granted && <p>Aucun rôle ne donne ce privilège.</p>}
       {result.granted && (
@@ -158,7 +191,14 @@ function Why({ engine, scope, graph, entities, question, onAsk }: Props & { ques
       )}
       <ol>
         {result.grants.map((grant, i) => (
-          <GrantItem key={i} grant={grant} directory={engine.directory} holder={holder} showTeam={principal.user !== null} />
+          <GrantItem
+            key={i}
+            grant={grant}
+            directory={engine.directory}
+            holder={holder}
+            showTeam={principal.user !== null}
+            opensRecords={question.action !== 'Hold'}
+          />
         ))}
       </ol>
       {hidden > 0 && (
@@ -190,8 +230,15 @@ function Why({ engine, scope, graph, entities, question, onAsk }: Props & { ques
   );
 }
 
-function GrantItem(props: { grant: Grant; directory: Directory; holder: string; showTeam: boolean }) {
-  const { grant, directory, holder, showTeam } = props;
+function GrantItem(props: {
+  grant: Grant;
+  directory: Directory;
+  holder: string;
+  showTeam: boolean;
+  /** false : privilège sans table, dont la portée ne désigne pas forcément des enregistrements. */
+  opensRecords: boolean;
+}) {
+  const { grant, directory, holder, showTeam, opensRecords } = props;
   const unit = directory.businessUnits.find((b) => b.id === grant.role.businessUnitId)?.name;
   return (
     <li class={grant.effective ? '' : 'covered'}>
@@ -201,22 +248,12 @@ function GrantItem(props: { grant: Grant; directory: Directory; holder: string; 
         rôle <strong>{grant.role.name}</strong> (division {unit ?? 'inconnue'})
       </p>
       <p class="muted">
-        Ouvre {grant.scopes.map((s) => describeScope(s, directory, holder)).join(' et ')}.
+        {!opensRecords && grant.scopes.some((s) => s.kind === 'organization')
+          ? "Vaut dans toute l'organisation."
+          : `Ouvre ${grant.scopes.map((s) => describeScope(s, directory, holder)).join(' et ')}.`}
         {!grant.effective && ' Déjà couvert par un chemin plus large.'}
       </p>
     </li>
-  );
-}
-
-function VerbHead({ verbs }: { verbs: Verb[] }) {
-  return (
-    <>
-      {verbs.map((verb) => (
-        <th key={verb} scope="col">
-          {VERB_LABELS[verb]}
-        </th>
-      ))}
-    </>
   );
 }
 
@@ -238,137 +275,143 @@ function DepthCell(props: { depth: Depth; label: string; active: boolean; onClic
   );
 }
 
-function EntityTable({ engine, scope, entities, node, question, onAsk }: Props) {
-  const verbs = scope.survey.options.verbs;
-  const rows = useMemo(() => {
-    const principal = principalOf(engine, node);
-    return entities
-      .map((entity) => ({ entity, depths: verbs.map((verb) => explain(engine, principal, entity, verb).depth) }))
-      .filter((row) => row.depths.some((d) => d !== Depth.None));
-  }, [engine, node, entities, verbs]);
-  return (
-    <section>
-      <h3>Accès aux entités</h3>
-      <p class="muted">Choisir une case pour voir d'où vient l'accès.</p>
-      <div class="scroll">
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Entité</th>
-              <VerbHead verbs={verbs} />
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map(({ entity, depths }) => (
-              <tr key={entity.logicalName}>
-                <th scope="row">{entity.displayName}</th>
-                {depths.map((depth, i) => {
-                  const ask: Question = { principal: node.id, entity: `entity:${entity.logicalName}`, verb: verbs[i]! };
-                  return (
-                    <DepthCell
-                      key={verbs[i]}
-                      depth={depth}
-                      label={`${entity.displayName}, ${VERB_LABELS[verbs[i]!]}`}
-                      active={question?.entity === ask.entity && question.verb === ask.verb}
-                      onClick={() => onAsk(ask)}
-                    />
-                  );
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </section>
-  );
+interface AccessRow {
+  /** Nœud de la ligne. */
+  id: string;
+  label: string;
+  depths: Depth[];
 }
 
-function PrincipalTable({ engine, scope, graph, entities, node, question, onAsk }: Props) {
-  const verbs = scope.survey.options.verbs;
-  const rows = useMemo(() => {
-    const entity = entities.find((e) => `entity:${e.logicalName}` === node.id)!;
-    return graph.nodes
-      .filter((n) => n.kind === 'user')
-      .map((n) => {
-        const principal = principalOf(engine, n);
-        return { node: n, depths: verbs.map((verb) => explain(engine, principal, entity, verb).depth) };
-      })
-      .filter((row) => row.depths.some((d) => d !== Depth.None))
-      .sort((a, b) => a.node.label.localeCompare(b.node.label));
-  }, [engine, graph, node, entities, verbs]);
-  const uncertain = rows.filter((r) => modeLimit(principalOf(engine, r.node).user!) === 'noBusinessData');
+const opens = (row: AccessRow) => row.depths.some((d) => d !== Depth.None);
+
+function AccessTable(props: {
+  title: string;
+  head: string;
+  actions: readonly Action[];
+  rows: AccessRow[];
+  isActive?(row: AccessRow, action: Action): boolean;
+  onAsk?(row: AccessRow, action: Action): void;
+}) {
+  const { title, head, actions, rows, isActive, onAsk } = props;
   return (
     <section>
-      <h3>Qui y accède</h3>
-      <p class="muted">Choisir une case pour voir d'où vient l'accès.</p>
-      <div class="scroll">
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Utilisateur</th>
-              <VerbHead verbs={verbs} />
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.node.id}>
-                <th scope="row">{row.node.label}</th>
-                {row.depths.map((depth, i) => (
-                  <DepthCell
-                    key={verbs[i]}
-                    depth={depth}
-                    label={`${row.node.label}, ${VERB_LABELS[verbs[i]!]}`}
-                    active={question?.principal === row.node.id && question.verb === verbs[i]}
-                    onClick={() => onAsk({ principal: row.node.id, entity: node.id, verb: verbs[i]! })}
-                  />
+      <h3>{title}</h3>
+      {onAsk && rows.length > 0 && <p class="muted">Choisir une case pour voir d'où vient l'accès.</p>}
+      {rows.length === 0 ? (
+        <p class="muted">Aucun.</p>
+      ) : (
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">{head}</th>
+                {actions.map((action) => (
+                  <th key={action} scope="col">
+                    {ACTION_LABELS[action]}
+                  </th>
                 ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {uncertain.length > 0 && (
-        <p class="note">
-          Mode d'accès Administratif, accès sans doute plus étroit qu'affiché :{' '}
-          {uncertain.map((r) => r.node.label).join(', ')}.
-        </p>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row.id}>
+                  <th scope="row">{row.label}</th>
+                  {actions.map((action, i) => (
+                    <DepthCell
+                      key={action}
+                      depth={row.depths[i]!}
+                      label={`${row.label}, ${ACTION_LABELS[action]}`}
+                      active={isActive?.(row, action) ?? false}
+                      onClick={onAsk && (() => onAsk(row, action))}
+                    />
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </section>
   );
 }
 
-function RoleTable({ scope, graph, node }: Props) {
+/** Ce qu'un utilisateur ou une équipe peut faire : les tables, puis les privilèges sans table. */
+function PrincipalAccess({ engine, scope, targets, node, question, onAsk }: Props) {
   const verbs = scope.survey.options.verbs;
-  const edges = graph.edges.filter((e) => e.source === node.id && e.kind === 'privilege');
-  const label = (id: string) => graph.nodes.find((n) => n.id === id)?.label ?? id;
+  const [entities, privileges] = useMemo(() => {
+    const principal = principalOf(engine, node);
+    const row = ({ id, label, target }: Subject, actions: readonly Action[]): AccessRow => ({
+      id,
+      label,
+      depths: actions.map((action) => explain(engine, principal, target, action).depth),
+    });
+    return [
+      targets.entities.map((e) => row(entitySubject(e), verbs)).filter(opens),
+      targets.privileges.map((p) => row(privilegeSubject(p), HOLD)).filter(opens),
+    ];
+  }, [engine, node, targets, verbs]);
+  const shared = {
+    isActive: (row: AccessRow, action: Action) => question?.target === row.id && question.action === action,
+    onAsk: (row: AccessRow, action: Action) => onAsk({ principal: node.id, target: row.id, action }),
+  };
   return (
-    <section>
-      <h3>Privilèges sur les entités de l'enquête</h3>
-      <div class="scroll">
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Entité</th>
-              <VerbHead verbs={verbs} />
-            </tr>
-          </thead>
-          <tbody>
-            {edges.map((edge) => (
-              <tr key={edge.id}>
-                <th scope="row">{label(edge.target)}</th>
-                {verbs.map((verb) => (
-                  <DepthCell
-                    key={verb}
-                    depth={edge.verbs[verb] ?? Depth.None}
-                    label={`${label(edge.target)}, ${VERB_LABELS[verb]}`}
-                    active={false}
-                  />
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </section>
+    <>
+      <AccessTable title="Accès aux entités" head="Entité" actions={verbs} rows={entities} {...shared} />
+      {targets.privileges.length > 0 && (
+        <AccessTable title="Privilèges divers" head="Privilège" actions={HOLD} rows={privileges} {...shared} />
+      )}
+    </>
+  );
+}
+
+/** Qui atteint une entité ou détient un privilège. */
+function Holders({ engine, scope, graph, targets, node, question, onAsk }: Props) {
+  const actions = node.kind === 'privilege' ? HOLD : scope.survey.options.verbs;
+  const rows = useMemo(() => {
+    const { target } = subjectOf(targets, node.id)!;
+    return graph.nodes
+      .filter((n) => n.kind === 'user')
+      .map((n) => {
+        const principal = principalOf(engine, n);
+        return { id: n.id, label: n.label, depths: actions.map((a) => explain(engine, principal, target, a).depth), principal };
+      })
+      .filter(opens)
+      .sort((a, b) => a.label.localeCompare(b.label));
+  }, [engine, graph, node, targets, actions]);
+  const uncertain = rows.filter((r) => modeLimit(r.principal.user!) === 'noBusinessData');
+  return (
+    <>
+      <AccessTable
+        title={node.kind === 'privilege' ? 'Qui le détient' : 'Qui y accède'}
+        head="Utilisateur"
+        actions={actions}
+        rows={rows}
+        isActive={(row, action) => question?.principal === row.id && question.action === action}
+        onAsk={(row, action) => onAsk({ principal: row.id, target: node.id, action })}
+      />
+      {uncertain.length > 0 && (
+        <p class="note">
+          Mode d'accès Administratif, accès sans doute plus étroit qu'affiché : {uncertain.map((r) => r.label).join(', ')}.
+        </p>
+      )}
+    </>
+  );
+}
+
+function RoleContents({ scope, graph, targets, node }: Props) {
+  const verbs = scope.survey.options.verbs;
+  const rows = (kind: NodeKind, actions: readonly Action[]): AccessRow[] =>
+    graph.edges
+      .filter((e) => e.source === node.id && e.kind === 'privilege')
+      .map((e) => ({ edge: e, to: graph.nodes.find((n) => n.id === e.target)! }))
+      .filter(({ to }) => to.kind === kind)
+      .map(({ edge, to }) => ({ id: to.id, label: to.label, depths: actions.map((a) => edge.verbs[a] ?? Depth.None) }));
+  return (
+    <>
+      <AccessTable title="Privilèges sur les entités de l'enquête" head="Entité" actions={verbs} rows={rows('entity', verbs)} />
+      {targets.privileges.length > 0 && (
+        <AccessTable title="Privilèges divers" head="Privilège" actions={HOLD} rows={rows('privilege', HOLD)} />
+      )}
+    </>
   );
 }

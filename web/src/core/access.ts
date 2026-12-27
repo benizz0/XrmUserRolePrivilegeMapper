@@ -1,15 +1,16 @@
 import {
   AccessMode,
   Depth,
+  type Action,
   type Assignments,
   type BusinessUnit,
   type Directory,
-  type EntityInfo,
   type Guid,
   type Role,
+  type Securable,
+  type TaskPrivilege,
   type Team,
   type User,
-  type Verb,
 } from './model';
 
 export type Scope =
@@ -44,7 +45,7 @@ export interface Explanation {
   hierarchy: HierarchyGrant[];
 }
 
-const HIERARCHY_DIRECT_VERBS: readonly Verb[] = ['Read', 'Write', 'Append', 'AppendTo'];
+const HIERARCHY_DIRECT_VERBS: readonly Action[] = ['Read', 'Write', 'Append', 'AppendTo'];
 
 /** Ce que le mode d'accès d'un compte retire à ses rôles. */
 export type ModeLimit = 'none' | 'readOnly' | 'noBusinessData';
@@ -63,8 +64,15 @@ export function modeLimit(user: User): ModeLimit {
   }
 }
 
-export function modeAllows(user: User, verb: Verb): boolean {
-  return verb === 'Read' || modeLimit(user) !== 'readOnly';
+const isTask = (target: Securable): target is TaskPrivilege => 'readOnly' in target;
+
+/** Ce droit subsiste-t-il pour un compte limité à la lecture ? */
+export function survivesReadOnly(target: Securable, action: Action): boolean {
+  return isTask(target) ? target.readOnly : action === 'Read';
+}
+
+export function modeAllows(user: User, target: Securable, action: Action): boolean {
+  return modeLimit(user) !== 'readOnly' || survivesReadOnly(target, action);
 }
 
 export function depthFromMask(mask: number): Depth {
@@ -149,36 +157,36 @@ export class AccessEngine {
     return (this.teamsByUser.get(userId) ?? []).filter((t) => this.teamRoles(t.id).length > 0);
   }
 
-  roleDepth(role: Role, entity: EntityInfo, verb: Verb): Depth {
+  roleDepth(role: Role, target: Securable, action: Action): Depth {
     const privileges = this.assignments.rolePrivileges.get(role.rootId);
     if (!privileges) return Depth.None;
     let best: Depth = Depth.None;
-    for (const privilege of entity.privileges) {
-      if (privilege.verb !== verb) continue;
+    for (const privilege of target.privileges) {
+      if (privilege.verb !== action) continue;
       const depth = privileges.get(privilege.id) ?? Depth.None;
       if (depth > best) best = depth;
     }
     return best;
   }
 
-  explainUser(user: User, entity: EntityInfo, verb: Verb): Explanation {
+  explainUser(user: User, target: Securable, action: Action): Explanation {
     const grants: Grant[] = [];
-    if (!modeAllows(user, verb)) return { ...summarize(grants), hierarchy: [] };
-    for (const role of this.directRoles(user.id)) this.pushGrant(grants, role, null, entity, verb);
+    if (!modeAllows(user, target, action)) return { ...summarize(grants), hierarchy: [] };
+    for (const role of this.directRoles(user.id)) this.pushGrant(grants, role, null, target, action);
     for (const team of this.teamsWithRoles(user.id)) {
-      for (const role of this.teamRoles(team.id)) this.pushGrant(grants, role, team, entity, verb);
+      for (const role of this.teamRoles(team.id)) this.pushGrant(grants, role, team, target, action);
     }
     this.markEffective(grants, user.businessUnitId);
     return {
       ...summarize(grants),
       // Sans le privilège lui-même, la hiérarchie n'ouvre rien : le contrôle de privilège passe en premier.
-      hierarchy: grants.length > 0 && !entity.organizationOwned ? this.hierarchyFor(user, verb) : [],
+      hierarchy: grants.length > 0 && !target.organizationOwned ? this.hierarchyFor(user, action) : [],
     };
   }
 
-  explainTeam(team: Team, entity: EntityInfo, verb: Verb): Explanation {
+  explainTeam(team: Team, target: Securable, action: Action): Explanation {
     const grants: Grant[] = [];
-    for (const role of this.teamRoles(team.id)) this.pushGrant(grants, role, team, entity, verb);
+    for (const role of this.teamRoles(team.id)) this.pushGrant(grants, role, team, target, action);
     this.markEffective(grants, team.businessUnitId);
     return { ...summarize(grants), hierarchy: [] };
   }
@@ -196,10 +204,10 @@ export class AccessEngine {
     return result;
   }
 
-  private hierarchyFor(user: User, verb: Verb): HierarchyGrant[] {
-    if (!HIERARCHY_DIRECT_VERBS.includes(verb)) return [];
+  private hierarchyFor(user: User, action: Action): HierarchyGrant[] {
+    if (!HIERARCHY_DIRECT_VERBS.includes(action)) return [];
     // Au-delà du subordonné direct, la hiérarchie ne donne que la lecture.
-    return this.reports(user).filter((r) => r.level === 1 || verb === 'Read');
+    return this.reports(user).filter((r) => r.level === 1 || action === 'Read');
   }
 
   private managerReports(user: User): HierarchyGrant[] {
@@ -245,10 +253,10 @@ export class AccessEngine {
     return result;
   }
 
-  private pushGrant(grants: Grant[], role: Role, team: Team | null, entity: EntityInfo, verb: Verb): void {
-    const depth = this.roleDepth(role, entity, verb);
+  private pushGrant(grants: Grant[], role: Role, team: Team | null, target: Securable, action: Action): void {
+    const depth = this.roleDepth(role, target, action);
     if (depth === Depth.None) return;
-    grants.push({ role, team, depth, scopes: scopesOf(role, team, depth, entity), effective: true });
+    grants.push({ role, team, depth, scopes: scopesOf(role, team, depth, target), effective: true });
   }
 
   private markEffective(grants: Grant[], holderBusinessUnitId: Guid): void {
@@ -286,9 +294,9 @@ export class AccessEngine {
   }
 }
 
-function scopesOf(role: Role, team: Team | null, depth: Depth, entity: EntityInfo): Scope[] {
+function scopesOf(role: Role, team: Team | null, depth: Depth, target: Securable): Scope[] {
   // Une table sans propriétaire n'a que deux états : accès à tout, ou à rien.
-  if (depth === Depth.Global || entity.organizationOwned) return [{ kind: 'organization' }];
+  if (depth === Depth.Global || target.organizationOwned) return [{ kind: 'organization' }];
   if (depth === Depth.Deep) return [{ kind: 'businessUnit', id: role.businessUnitId, children: true }];
   if (depth === Depth.Local) return [{ kind: 'businessUnit', id: role.businessUnitId, children: false }];
   if (!team) return [{ kind: 'own' }];

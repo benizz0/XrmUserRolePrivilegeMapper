@@ -55,8 +55,9 @@ export function warnBeforeUnload(unsaved: boolean): void {
 }
 
 export class BrowserFiles implements FileExchange {
-  exportJson(fileName: string, json: string): Promise<boolean> {
-    const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+  exportFile(fileName: string, content: string | Blob): Promise<boolean> {
+    const blob = typeof content === 'string' ? new Blob([content], { type: 'text/plain' }) : content;
+    const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
     link.download = fileName;

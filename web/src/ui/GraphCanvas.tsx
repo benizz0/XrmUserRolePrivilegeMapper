@@ -1,11 +1,13 @@
 import cytoscape from 'cytoscape';
 import { useEffect, useMemo, useRef } from 'preact/hooks';
-import type { AccessGraph, GraphEdge, Highlight } from '../core/graph';
+import type { AccessGraph, Highlight } from '../core/graph';
 import { layoutColumns, NODE_HEIGHT, NODE_WIDTH } from '../core/layout';
-import { Depth, type Directory, type Verb } from '../core/model';
-import { DEPTH_COLORS, DEPTH_LABELS, KIND_COLORS, KIND_LABELS, VERB_LABELS } from './labels';
+import { Depth, type Action, type Directory, type Verb } from '../core/model';
+import { DEPTH_COLORS, DEPTH_LABELS, DEPTH_WIDTHS, edgeDepth, KIND_COLORS, KIND_LABELS, ACTION_LABELS } from './labels';
 
 interface Props {
+  /** Remplie au montage : la page s'en sert pour exporter l'image. */
+  cy: { current: cytoscape.Core | null };
   graph: AccessGraph;
   directory: Directory;
   /** null : la plus large profondeur, toutes actions confondues. */
@@ -17,21 +19,8 @@ interface Props {
   onSelect(nodeId: string | null): void;
 }
 
-const EDGE_WIDTH: Record<Depth, number> = {
-  [Depth.None]: 1,
-  [Depth.Basic]: 1.25,
-  [Depth.Local]: 2,
-  [Depth.Deep]: 3,
-  [Depth.Global]: 4.5,
-};
-
 const HIERARCHY_BEND = 80;
 const FIT_PADDING = 30;
-
-export function edgeDepth(edge: GraphEdge, verb: Verb | null): Depth {
-  if (verb) return edge.verbs[verb] ?? Depth.None;
-  return Object.values(edge.verbs).reduce<Depth>((best, d) => (d > best ? d : best), Depth.None);
-}
 
 const STYLE: cytoscape.StylesheetJson = [
   {
@@ -136,10 +125,9 @@ const STYLE: cytoscape.StylesheetJson = [
 ];
 
 export function GraphCanvas(props: Props) {
-  const { graph, directory, verb, groupByUnit, highlight, target, onSelect } = props;
+  const { cy, graph, directory, verb, groupByUnit, highlight, target, onSelect } = props;
   const container = useRef<HTMLDivElement>(null);
   const tooltip = useRef<HTMLDivElement>(null);
-  const cy = useRef<cytoscape.Core | null>(null);
   /** Vrai tant que l'utilisateur n'a pas déplacé la vue : le graphe suit alors la taille du cadre. */
   const fitted = useRef(true);
   const select = useRef(onSelect);
@@ -180,6 +168,7 @@ export function GraphCanvas(props: Props) {
     return () => {
       observer.disconnect();
       instance.destroy();
+      cy.current = null;
     };
   }, []);
 
@@ -251,9 +240,9 @@ export function GraphCanvas(props: Props) {
         element.toggleClass('off', depth === Depth.None);
         element.data({
           color: DEPTH_COLORS[depth],
-          width: EDGE_WIDTH[depth],
+          width: DEPTH_WIDTHS[depth],
           tooltip: Object.entries(edge.verbs)
-            .map(([v, d]) => `${VERB_LABELS[v as Verb]} : ${DEPTH_LABELS[d]}`)
+            .map(([v, d]) => `${ACTION_LABELS[v as Action]} : ${DEPTH_LABELS[d]}`)
             .join('\n'),
         });
       });

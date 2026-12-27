@@ -12,9 +12,13 @@ La même interface tourne dans XrmToolBox et dans Dynamics (ressource web), en l
   portée du privilège (utilisateur, division, division et enfants, organisation).
 - **Origine d'un accès** : choisir une personne ou une entité, puis une action. Tous les chemins s'affichent : rôle
   direct, rôle reçu par une équipe, sécurité hiérarchique. Le chemin qui l'emporte est mis en avant.
+- **Privilèges divers** : droits sans table, comme l'export vers Excel ou la lecture de l'audit. Ceux choisis dans
+  l'enquête s'affichent sous les entités, avec la même recherche d'origine.
 - **Enquêtes** : listes d'inclusion et d'exclusion d'entités, d'utilisateurs, d'équipes, de divisions et de rôles.
 - **Création assistée** : partir d'une app, d'un sitemap ou d'une solution. Depuis une app, l'outil lit aussi les
   formulaires, les vues et les dépendances Dynamics, et propose les entités liées avec la raison de chacune.
+- **Export du graphe** : image PNG, PlantUML, Mermaid, Graphviz DOT ou GraphML. L'export suit les filtres et le
+  regroupement affichés.
 
 ## Prérequis
 
@@ -71,7 +75,8 @@ L'outil ne fait que lire Dataverse et n'envoie rien ailleurs. Une enquête est u
 - Dynamics : stockage interne du navigateur ;
 - export et import possibles dans les deux cas.
 
-**Une enquête contient des noms, des logins et l'URL de l'environnement.** Ne pas la publier ni l'ajouter à ce dépôt.
+**Une enquête contient des noms, des logins et l'URL de l'environnement ; un graphe exporté contient des noms et les
+droits de chacun.** Ne pas les publier ni les ajouter à ce dépôt.
 
 ## Organisation du dépôt
 
@@ -91,4 +96,6 @@ Règles d'architecture et pièges connus : [AGENTS.md](AGENTS.md).
 - Compte de support Microsoft : ramené à la lecture, mais Dataverse réduit aussi la portée de certaines lectures.
 - Tables retirées de la sécurité hiérarchique : aucun attribut documenté ne les liste, elles sont traitées comme actives.
 - Équipes liées à un groupe Entra ID : Dataverse n'y ajoute un membre qu'à sa connexion. Les autres n'apparaissent pas.
+- Privilèges divers : Dataverse ne publie pas leur libellé. Les plus courants ont un nom français, les autres un nom tiré
+  de leur nom technique, toujours affiché à côté.
 - Interface en français seulement.

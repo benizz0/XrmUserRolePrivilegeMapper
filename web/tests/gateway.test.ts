@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { globalContextScriptUrl } from '../src/gateway/detectHost';
 import { fetchXml, isIn, mapLimit, where } from '../src/gateway/fetchXml';
 import { endpointVersion, normalizeRow, readPagingCookie, WebApiGateway } from '../src/gateway/webApiGateway';
-import { WebViewBridge } from '../src/gateway/webViewGateway';
+import { WebViewBridge, WebViewFiles } from '../src/gateway/webViewGateway';
 import { BrowserSurveyStore } from '../src/storage/browserStorage';
 import { createSurvey, serializeSurvey } from '../src/core/survey';
 
@@ -107,6 +107,26 @@ describe('pont WebView2', () => {
     await expect(failure).rejects.toThrow('non connecté');
     expect(listener).toHaveBeenCalledOnce();
   });
+});
+
+it("envoie à l'hôte un texte tel quel et une image en base64", async () => {
+  const sent: { id: number; args: unknown }[] = [];
+  let emit: (event: { data: unknown }) => void = () => undefined;
+  const files = new WebViewFiles(
+    new WebViewBridge({
+      postMessage: (m) => {
+        sent.push(m as { id: number; args: unknown });
+        queueMicrotask(() => emit({ data: { id: sent[sent.length - 1]!.id, kind: 'result', value: true } }));
+      },
+      addEventListener: (_type, listener) => (emit = listener),
+    }),
+  );
+  expect(await files.exportFile('a.puml', 'é')).toBe(true);
+  expect(await files.exportFile('a.png', new Blob([new Uint8Array([0x89, 0x50, 0xff])]))).toBe(true);
+  expect(sent.map((m) => m.args)).toEqual([
+    { fileName: 'a.puml', text: 'é' },
+    { fileName: 'a.png', base64: 'iVD/' },
+  ]);
 });
 
 it('sépare les enquêtes par organisation', async () => {

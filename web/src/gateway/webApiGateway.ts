@@ -1,5 +1,6 @@
 import { VERBS, type EntityInfo, type Verb } from '../core/model';
-import { escapeXml, mapLimit } from './fetchXml';
+import { escapeXml } from '../core/xml';
+import { mapLimit } from './fetchXml';
 import type {
   Cell,
   ComponentRef,

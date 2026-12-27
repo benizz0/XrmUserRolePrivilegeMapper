@@ -1,7 +1,16 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { AccessEngine, depthFromMask } from '../src/core/access';
-import { AccessMode, Depth, type Assignments, type Directory, type EntityInfo, type Role, type User } from '../src/core/model';
+import {
+  AccessMode,
+  Depth,
+  type Assignments,
+  type Directory,
+  type EntityInfo,
+  type Role,
+  type TaskPrivilege,
+  type User,
+} from '../src/core/model';
 
 const account: EntityInfo = {
   logicalName: 'account',
@@ -23,6 +32,14 @@ const product: EntityInfo = {
   organizationOwned: true,
   privileges: [{ id: 'readproduct', verb: 'Read' }],
 };
+const task = (id: string, readOnly: boolean): TaskPrivilege => ({
+  id,
+  name: id,
+  label: id,
+  organizationOwned: true,
+  readOnly,
+  privileges: [{ id, verb: 'Hold' }],
+});
 const user = (id: string, businessUnitId: string, extra: Partial<User> = {}): User => ({
   id,
   name: id,
@@ -61,6 +78,7 @@ const directory = (extra: Partial<Directory>, organization: Partial<Directory['o
   roles: [],
   positions: [],
   entities: [account, product],
+  privileges: [],
   warnings: [],
   ...extra,
 });
@@ -272,5 +290,40 @@ describe('sécurité hiérarchique', () => {
       },
     );
     expect(names(engine, 'ceo', 'Read')).toEqual(['seller:1']);
+  });
+});
+
+describe('privilèges sans table', () => {
+  const excel = task('excel', true);
+  const language = task('language', false);
+  const engineFor = (accessMode: number, inherited = true) => {
+    const boss = user('boss', 'root', { accessMode });
+    const alice = user('alice', 'root', { managerId: 'boss' });
+    const team = { id: 'team', name: 'team', businessUnitId: 'root', type: 0 };
+    const engine = new AccessEngine(
+      directory(
+        { users: [boss, alice], teams: [team], roles: [role('r', 'root', { memberInheritance: inherited })] },
+        { hierarchy: { mode: 'manager', maxDepth: 3, requireParentBusinessUnit: true, includeDisabledReports: false } },
+      ),
+      assignments(
+        { teamRoles: [{ from: 'team', to: 'r' }], memberships: [{ from: 'boss', to: 'team' }] },
+        { r: { excel: Depth.Global, language: Depth.Global } },
+      ),
+    );
+    return { engine, boss };
+  };
+
+  it("vient d'un rôle d'équipe, vaut partout, et la hiérarchie ne l'étend pas", () => {
+    const { engine, boss } = engineFor(AccessMode.ReadWrite);
+    const result = engine.explainUser(boss, excel, 'Hold');
+    expect(result.depth).toBe(Depth.Global);
+    expect(result.grants.map((g) => [g.team?.id, g.scopes])).toEqual([['team', [{ kind: 'organization' }]]]);
+    expect(result.hierarchy).toEqual([]);
+  });
+
+  it.each([AccessMode.Read, AccessMode.Support])("mode d'accès %i : seul un privilège de lecture subsiste", (mode) => {
+    const { engine, boss } = engineFor(mode);
+    expect(engine.explainUser(boss, excel, 'Hold').granted).toBe(true);
+    expect(engine.explainUser(boss, language, 'Hold').granted).toBe(false);
   });
 });

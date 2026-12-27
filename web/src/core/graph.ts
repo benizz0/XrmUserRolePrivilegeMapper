@@ -1,8 +1,20 @@
-import { modeAllows, modeLimit, type AccessEngine } from './access';
-import { Depth, type Directory, type EntityInfo, type Guid, type Team, type User, type Verb } from './model';
+import { modeLimit, survivesReadOnly, type AccessEngine } from './access';
+import {
+  Depth,
+  type Action,
+  type Directory,
+  type EntityInfo,
+  type Guid,
+  type Role,
+  type Securable,
+  type TaskPrivilege,
+  type Team,
+  type User,
+} from './model';
 import type { Filter, Survey } from './survey';
 
-export type NodeKind = 'user' | 'team' | 'role' | 'entity';
+/** `privilege` : privilège sans table. Les droits sur une table sont portés par l'arête rôle -> entité. */
+export type NodeKind = 'user' | 'team' | 'role' | 'entity' | 'privilege';
 
 export interface GraphNode {
   id: string;
@@ -19,7 +31,7 @@ export interface GraphEdge {
   target: string;
   kind: 'member' | 'assigned' | 'privilege' | 'hierarchy';
   /** kind = privilege : profondeur par action. */
-  verbs: Partial<Record<Verb, Depth>>;
+  verbs: Partial<Record<Action, Depth>>;
 }
 
 export interface AccessGraph {
@@ -34,7 +46,7 @@ export interface GraphOptions {
   groupIdenticalUsers: boolean;
 }
 
-const nodeId = (kind: NodeKind, id: string): string => `${kind}:${id}`;
+export const nodeId = (kind: NodeKind, id: string): string => `${kind}:${id}`;
 
 function admits(filter: Filter): (id: string) => boolean {
   const allow = new Set(filter.allow.map((r) => r.id));
@@ -47,6 +59,7 @@ export class SurveyScope {
   readonly team: (id: Guid) => boolean;
   readonly role: (rootId: Guid) => boolean;
   readonly entity: (logicalName: string) => boolean;
+  readonly privilege: (id: Guid) => boolean;
   private readonly units: Set<Guid>;
 
   constructor(
@@ -56,6 +69,9 @@ export class SurveyScope {
     this.team = admits(survey.filters.teams);
     this.role = admits(survey.filters.roles);
     this.entity = admits(survey.filters.entities);
+    // Seule dimension où une liste vide ne montre rien : ces privilèges sont un ajout, choisi un à un.
+    const { privileges } = survey.filters;
+    this.privilege = privileges.allow.length > 0 ? admits(privileges) : () => false;
     this.units = businessUnitsInScope(directory, survey);
   }
 
@@ -104,14 +120,23 @@ function businessUnitsInScope(directory: Directory, survey: Survey): Set<Guid> {
   return new Set([...allowed].filter((id) => !denied.has(id)));
 }
 
-export function scopedEntities(directory: Directory, scope: SurveyScope): EntityInfo[] {
-  return directory.entities.filter((e) => e.privileges.length > 0 && scope.entity(e.logicalName));
+/** Ce que l'enquête étudie. */
+export interface Targets {
+  entities: EntityInfo[];
+  privileges: TaskPrivilege[];
+}
+
+export function scopedTargets(directory: Directory, scope: SurveyScope): Targets {
+  return {
+    entities: directory.entities.filter((e) => e.privileges.length > 0 && scope.entity(e.logicalName)),
+    privileges: directory.privileges.filter((p) => scope.privilege(p.id)),
+  };
 }
 
 export function buildGraph(
   engine: AccessEngine,
   scope: SurveyScope,
-  entities: EntityInfo[],
+  { entities, privileges }: Targets,
   options: GraphOptions,
 ): AccessGraph {
   const { verbs, hierarchy } = scope.survey.options;
@@ -123,30 +148,32 @@ export function buildGraph(
   };
 
   // Un nœud par rôle racine : ses copies par division partagent les mêmes privilèges.
-  const roleVerbs = new Map<Guid, Set<Verb>>();
-  for (const role of engine.directory.roles) {
-    if (roleVerbs.has(role.rootId) || !scope.role(role.rootId)) continue;
-    const opened = new Set<Verb>();
-    for (const entity of entities) {
-      const depths: GraphEdge['verbs'] = {};
-      for (const verb of verbs) {
-        const depth = engine.roleDepth(role, entity, verb);
-        if (depth === Depth.None) continue;
-        depths[verb] = depth;
-        opened.add(verb);
-      }
-      if (Object.keys(depths).length === 0) continue;
-      addEdge('privilege', nodeId('role', role.rootId), nodeId('entity', entity.logicalName), depths);
+  // La valeur dit si le rôle garde un effet pour un compte limité à la lecture.
+  const usefulRoles = new Map<Guid, boolean>();
+  const open = (role: Role, target: Securable, id: string, actions: readonly Action[]) => {
+    const depths: GraphEdge['verbs'] = {};
+    for (const action of actions) {
+      const depth = engine.roleDepth(role, target, action);
+      if (depth === Depth.None) continue;
+      depths[action] = depth;
+      usefulRoles.set(role.rootId, usefulRoles.get(role.rootId) || survivesReadOnly(target, action));
     }
-    if (opened.size > 0) roleVerbs.set(role.rootId, opened);
+    if (Object.keys(depths).length > 0) addEdge('privilege', nodeId('role', role.rootId), id, depths);
+  };
+  const seenRoles = new Set<Guid>();
+  for (const role of engine.directory.roles) {
+    if (seenRoles.has(role.rootId) || !scope.role(role.rootId)) continue;
+    seenRoles.add(role.rootId);
+    for (const entity of entities) open(role, entity, nodeId('entity', entity.logicalName), verbs);
+    for (const privilege of privileges) open(role, privilege, nodeId('privilege', privilege.id), ['Hold']);
   }
 
   const teamRoles = new Map<Guid, Guid[]>();
   const openRoles = (roles: { rootId: Guid }[]) => [
-    ...new Set(roles.map((r) => r.rootId).filter((id) => roleVerbs.has(id))),
+    ...new Set(roles.map((r) => r.rootId).filter((id) => usefulRoles.has(id))),
   ];
-  /** Un rôle qui n'ouvre que des actions retirées par le mode d'accès n'apporte rien à cette personne. */
-  const usableBy = (user: User) => (rootId: Guid) => [...roleVerbs.get(rootId)!].some((verb) => modeAllows(user, verb));
+  /** Un rôle qui n'ouvre que des droits retirés par le mode d'accès n'apporte rien à cette personne. */
+  const usableBy = (user: User) => (rootId: Guid) => modeLimit(user) !== 'readOnly' || usefulRoles.get(rootId)!;
   const teamsOf = (user: User) =>
     engine.teamsWithRoles(user.id).filter((team) => {
       if (!scope.team(team.id)) return false;
@@ -234,6 +261,7 @@ export function buildGraph(
   for (const team of engine.directory.teams) addNode('team', team.id, team.name, team.businessUnitId);
   for (const [id, name] of rootNames) addNode('role', id, name, null);
   for (const entity of entities) addNode('entity', entity.logicalName, entity.displayName, null);
+  for (const privilege of privileges) addNode('privilege', privilege.id, privilege.label, null);
 
   return { nodes: [...nodes.values()], edges: [...edges.values()], usersInScope: inScope.length, usersWithoutAccess };
 }
@@ -278,11 +306,11 @@ export function highlightNode(graph: AccessGraph, id: string): Highlight {
   return result;
 }
 
-/** Seulement les chemins qui donnent `verb` sur `entityId` à `principalId`. */
-export function highlightAccess(graph: AccessGraph, principalId: string, entityId: string, verb: Verb): Highlight {
-  const result: Highlight = { nodes: new Set([principalId, entityId]), edges: new Set() };
+/** Seulement les chemins qui donnent `action` sur `targetId` à `principalId`. */
+export function highlightAccess(graph: AccessGraph, principalId: string, targetId: string, action: Action): Highlight {
+  const result: Highlight = { nodes: new Set([principalId, targetId]), edges: new Set() };
   const grants = new Map(
-    graph.edges.filter((e) => e.kind === 'privilege' && e.target === entityId && e.verbs[verb]).map((e) => [e.source, e]),
+    graph.edges.filter((e) => e.kind === 'privilege' && e.target === targetId && e.verbs[action]).map((e) => [e.source, e]),
   );
   const visit = (holder: string): boolean => {
     let found = false;

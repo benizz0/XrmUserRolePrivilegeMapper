@@ -1,4 +1,5 @@
 import { depthFromMask } from '../core/access';
+import { privilegeLabel } from '../core/privilegeLabels';
 import {
   Depth,
   type Assignments,
@@ -8,8 +9,10 @@ import {
   type HierarchySettings,
   type Pair,
   type Role,
+  type Securable,
+  type TaskPrivilege,
 } from '../core/model';
-import { chunk, fetchXml, isIn, mapLimit, where } from '../gateway/fetchXml';
+import { chunk, fetchXml, isEqual, isIn, mapLimit, where } from '../gateway/fetchXml';
 import type { DataverseGateway, Row } from '../gateway/types';
 
 const text = (row: Row, key: string): string => (row[key] === null || row[key] === undefined ? '' : String(row[key]));
@@ -24,7 +27,7 @@ export function readOrgSetting(xml: string, name: string, fallback: boolean): bo
 
 export async function loadDirectory(gateway: DataverseGateway): Promise<Directory> {
   const warnings: string[] = [];
-  const [organizations, units, users, teams, roles, positions, entities] = await Promise.all([
+  const [organizations, units, users, teams, roles, positions, entities, unbound] = await Promise.all([
     gateway.fetchAll(
       fetchXml('organization', {
         attributes: [
@@ -67,6 +70,10 @@ export async function loadDirectory(gateway: DataverseGateway): Promise<Director
         return [] as Row[];
       }),
     gateway.getEntities(),
+    gateway.fetchAll(UNBOUND_PRIVILEGES).catch((error: unknown) => {
+      warnings.push(`Privilèges divers illisibles : ${message(error)}`);
+      return [] as Row[];
+    }),
   ]);
   const organization = organizations[0] ?? {};
   const settings = text(organization, 'orgdborgsettings');
@@ -105,8 +112,46 @@ export async function loadDirectory(gateway: DataverseGateway): Promise<Director
       parentId: guid(r, 'parentpositionid'),
     })),
     entities,
+    privileges: readTaskPrivileges(unbound, entities),
     warnings,
   };
+}
+
+/**
+ * Privilèges sans action sur une table. Le nom ne suffit pas à les reconnaître : `prvReadAuditSummary` a l'air d'une
+ * lecture de table. Ils sont rattachés au type d'objet 0, ou ont un droit d'accès nul ; aucun des deux critères ne les
+ * couvre tous.
+ */
+const UNBOUND_PRIVILEGES = fetchXml('privilege', {
+  attributes: ['privilegeid', 'name', 'accessright', 'canbebasic', 'canbelocal', 'canbedeep'],
+  body:
+    '<link-entity name="privilegeobjecttypecodes" from="privilegeid" to="privilegeid" link-type="outer" alias="target"/>' +
+    `<filter type="or">${isEqual('accessright', 0)}` +
+    '<condition entityname="target" attribute="objecttypecode" operator="eq" value="0"/></filter>',
+  order: 'privilegeid',
+});
+const ACCESS_RIGHT_READ = 1;
+
+function readTaskPrivileges(rows: Row[], entities: readonly EntityInfo[]): TaskPrivilege[] {
+  // Les tables de métadonnées (colonne, relation…) sont aussi au type 0 : leurs privilèges restent ceux d'une table.
+  const bound = new Set(entities.flatMap((e) => e.privileges.map((p) => p.id)));
+  const found = new Map<Guid, TaskPrivilege>();
+  for (const row of rows) {
+    const id = text(row, 'privilegeid');
+    if (bound.has(id)) continue;
+    const name = text(row, 'name');
+    found.set(id, {
+      id,
+      name,
+      label: privilegeLabel(name),
+      organizationOwned: !row.canbebasic && !row.canbelocal && !row.canbedeep,
+      // Non documenté, mesuré avec RetrieveUserPrivileges : un compte restreint garde les privilèges au droit
+      // d'accès « lecture », sauf la promotion d'un administrateur.
+      readOnly: Number(row.accessright) === ACCESS_RIGHT_READ && name !== 'prvPromoteToAdmin',
+      privileges: [{ id, verb: 'Hold' }],
+    });
+  }
+  return [...found.values()];
 }
 
 function readHierarchy(organization: Row, settings: string): HierarchySettings {
@@ -167,7 +212,7 @@ export async function loadAssignments(
   gateway: DataverseGateway,
   directory: Directory,
   userIds: readonly Guid[],
-  entities: readonly EntityInfo[],
+  targets: readonly Securable[],
 ): Promise<Assignments> {
   const teamIds = directory.teams.map((t) => t.id);
   const [userRoles, teamRoles, memberships] = await Promise.all([
@@ -185,7 +230,7 @@ export async function loadAssignments(
     userRoles,
     teamRoles,
     memberships,
-    rolePrivileges: await loadRolePrivileges(gateway, [...used], entities),
+    rolePrivileges: await loadRolePrivileges(gateway, [...used], targets),
   };
 }
 
@@ -196,14 +241,14 @@ export async function loadAssignments(
 async function loadRolePrivileges(
   gateway: DataverseGateway,
   roles: readonly Role[],
-  entities: readonly EntityInfo[],
+  targets: readonly Securable[],
 ): Promise<Assignments['rolePrivileges']> {
   const rootOf = new Map<Guid, Guid>();
   for (const role of roles) {
     rootOf.set(role.id, role.rootId);
     rootOf.set(role.rootId, role.rootId);
   }
-  const privilegeIds = [...new Set(entities.flatMap((e) => e.privileges.map((p) => p.id)))];
+  const privilegeIds = [...new Set(targets.flatMap((t) => t.privileges.map((p) => p.id)))];
   const queries = chunk([...rootOf.keys()], ID_CHUNK).flatMap((roleIds) =>
     chunk(privilegeIds, ID_CHUNK).map((ids) =>
       fetchXml('roleprivileges', {

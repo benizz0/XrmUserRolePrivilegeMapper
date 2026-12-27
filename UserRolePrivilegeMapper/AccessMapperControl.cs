@@ -115,7 +115,7 @@ namespace UserRolePrivilegeMapper
                     surveys.Remove(SurveyId(args));
                     return null;
                 case "files.export":
-                    return Export((string)args["fileName"], (string)args["json"]);
+                    return Export((string)args["fileName"], (string)args["text"], (string)args["base64"]);
                 case "files.import":
                     return new { json = Import() };
                 case "setUnsaved":
@@ -161,12 +161,16 @@ namespace UserRolePrivilegeMapper
             }
         }
 
-        private bool Export(string fileName, string json)
+        /// <summary>Un fichier texte arrive dans <paramref name="text"/>, une image dans <paramref name="base64"/>.</summary>
+        private bool Export(string fileName, string text, string base64)
         {
-            using (var dialog = new SaveFileDialog { FileName = fileName, Filter = JsonFilter, DefaultExt = "json" })
+            var extension = Path.GetExtension(fileName);
+            var filter = $"Fichier {extension} (*{extension})|*{extension}";
+            using (var dialog = new SaveFileDialog { FileName = fileName, Filter = filter, DefaultExt = extension })
             {
                 if (dialog.ShowDialog(this) != DialogResult.OK) return false;
-                File.WriteAllText(dialog.FileName, json);
+                if (base64 != null) File.WriteAllBytes(dialog.FileName, Convert.FromBase64String(base64));
+                else File.WriteAllText(dialog.FileName, text);
                 return true;
             }
         }

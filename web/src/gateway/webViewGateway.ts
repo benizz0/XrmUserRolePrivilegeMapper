@@ -104,9 +104,23 @@ export class WebViewSurveyStore implements SurveyStore {
   remove = (id: string) => this.bridge.call<void>('surveys.remove', { id });
 }
 
+/** Un message WebView2 est du JSON : le binaire y passe en base64. */
+function toBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve((reader.result as string).split(',')[1]!);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}
+
 export class WebViewFiles implements FileExchange {
   constructor(private readonly bridge: WebViewBridge) {}
 
-  exportJson = (fileName: string, json: string) => this.bridge.call<boolean>('files.export', { fileName, json });
+  exportFile = async (fileName: string, content: string | Blob) =>
+    this.bridge.call<boolean>('files.export', {
+      fileName,
+      ...(typeof content === 'string' ? { text: content } : { base64: await toBase64(content) }),
+    });
   importJson = async () => (await this.bridge.call<{ json: string | null }>('files.import')).json;
 }

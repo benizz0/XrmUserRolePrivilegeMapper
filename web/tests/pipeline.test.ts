@@ -1,12 +1,24 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { AccessEngine } from '../src/core/access';
 import { parseForm, parseSiteMap, parseViewJoins } from '../src/core/customizationXml';
-import { buildGraph, highlightAccess, highlightNode, scopedEntities, SurveyScope } from '../src/core/graph';
+import {
+  buildGraph,
+  highlightAccess,
+  highlightNode,
+  scopedTargets,
+  SurveyScope,
+  type AccessGraph,
+  type GraphNode,
+  type NodeKind,
+} from '../src/core/graph';
+import { TEXT_FORMATS, type GraphStyle } from '../src/core/graphText';
+import { layoutColumns } from '../src/core/layout';
 import type { Directory, Verb } from '../src/core/model';
-import { buildCatalog, createSurvey, parseSurvey, resolveSurvey, serializeSurvey, type Survey } from '../src/core/survey';
+import { buildCatalog, createSurvey, parseSurvey, resolveSurvey, serializeSurvey, type Dimension, type Survey } from '../src/core/survey';
 import { analyze, listSources } from '../src/data/analysis';
 import { loadAssignments, loadDirectory, readOrgSetting } from '../src/data/directory';
 import { createDemoGateway, runFetch } from '../src/gateway/demoHost';
+import { edgeText } from '../src/ui/labels';
 
 const gateway = createDemoGateway();
 let directory: Directory;
@@ -14,7 +26,7 @@ beforeAll(async () => {
   directory = await loadDirectory(gateway);
 });
 
-const pick = (dimension: 'entities' | 'users' | 'teams' | 'businessUnits' | 'roles', label: string) => {
+const pick = (dimension: Dimension, label: string) => {
   const ref = buildCatalog(directory)[dimension].find((r) => r.label.startsWith(label));
   if (!ref) throw new Error(`${dimension} ${label} absent de la démo`);
   return ref;
@@ -24,10 +36,10 @@ async function graphOf(configure: (survey: Survey) => void, groupIdenticalUsers 
   const survey = createSurvey('test', 'Démo', '');
   configure(survey);
   const scope = new SurveyScope(directory, survey);
-  const entities = scopedEntities(directory, scope);
+  const targets = scopedTargets(directory, scope);
   const candidates = directory.users.filter((u) => scope.candidate(u)).map((u) => u.id);
-  const engine = new AccessEngine(directory, await loadAssignments(gateway, directory, candidates, entities));
-  const graph = buildGraph(engine, scope, entities, { groupIdenticalUsers });
+  const engine = new AccessEngine(directory, await loadAssignments(gateway, directory, candidates, [...targets.entities, ...targets.privileges]));
+  const graph = buildGraph(engine, scope, targets, { groupIdenticalUsers });
   const labels = (kind: string) => graph.nodes.filter((n) => n.kind === kind).map((n) => n.label).sort();
   const id = (label: string) => graph.nodes.find((n) => n.label === label)!.id;
   return { graph, engine, labels, id };
@@ -133,6 +145,118 @@ describe('graphe', () => {
   });
 });
 
+describe('privilèges divers', () => {
+  const withPrivileges = (...labels: string[]) => (s: Survey) => {
+    s.filters.privileges.allow = labels.map((l) => pick('privileges', l));
+  };
+
+  it('écarte ceux des tables, et garde ceux dont le nom ressemble à une action de table', () => {
+    const names = directory.privileges.map((p) => p.name);
+    expect(names).toContain('prvReadAuditSummary');
+    expect(names).toContain('prvPublishArticle');
+    expect(names).not.toContain('prvReaddemo_region');
+    expect(names).not.toContain('prvReadAccount');
+    expect(pick('privileges', 'Process Mining Export Data').key).toBe('prvProcessMiningExportData');
+  });
+
+  it("n'en montre aucun sans choix, et seulement ceux choisis", async () => {
+    expect((await graphOf(() => undefined)).labels('privilege')).toEqual([]);
+    const { labels, graph, id } = await graphOf(withPrivileges('Exporter vers Excel', 'Afficher la synthèse'));
+    expect(labels('privilege')).toEqual(["Afficher la synthèse d'audit", 'Exporter vers Excel']);
+    expect(labels('entity')).toContain('Compte');
+    const holders = graph.edges.filter((e) => e.target === id('Exporter vers Excel'));
+    expect(holders.map((e) => e.verbs)).toEqual([{ Hold: 8 }, { Hold: 8 }, { Hold: 8 }]);
+  });
+
+  it('les place sous les entités, dans la même colonne', async () => {
+    const { graph } = await graphOf(withPrivileges('Exporter vers Excel', 'Imprimer'));
+    const { positions, headers } = layoutColumns(graph, true);
+    const at = (kind: string) => graph.nodes.filter((n) => n.kind === kind).map((n) => positions.get(n.id)!);
+    expect(Math.min(...at('privilege').map((p) => p.y))).toBeGreaterThan(Math.max(...at('entity').map((p) => p.y)));
+    expect(at('privilege')[0]!.x).toBe(at('entity')[0]!.x);
+    const header = headers.find((h) => h.kind === 'privilege')!;
+    expect(header.y).toBeGreaterThan(Math.max(...at('entity').map((p) => p.y)));
+    expect(header.y).toBeLessThan(Math.min(...at('privilege').map((p) => p.y)));
+  });
+
+  it("isole le chemin qui donne l'export Excel", async () => {
+    const { graph, id } = await graphOf(withPrivileges('Exporter vers Excel'));
+    const access = highlightAccess(graph, id('Claire Dumas'), id('Exporter vers Excel'), 'Hold');
+    const names = [...access.nodes].map((n) => graph.nodes.find((x) => x.id === n)!.label).sort();
+    expect(names).toEqual(['Claire Dumas', 'Direction', 'Exporter vers Excel', 'Lecture globale', 'Responsable des ventes']);
+  });
+
+  it("environnement sans accès à la liste : le reste se charge, avec un avertissement", async () => {
+    const broken = {
+      ...gateway,
+      fetchAll: (fetch: string) =>
+        fetch.includes('entity name="privilege"') ? Promise.reject(new Error('interdit')) : gateway.fetchAll(fetch),
+    };
+    const loaded = await loadDirectory(broken);
+    expect(loaded.privileges).toEqual([]);
+    expect(loaded.users.length).toBe(directory.users.length);
+    expect(loaded.warnings[0]).toContain('interdit');
+  });
+});
+
+describe('export texte', () => {
+  const NAME = 'R&D "Nord" <b>__x__</b> \\n #1;';
+  const style: GraphStyle = {
+    title: 'Essai',
+    kindLabels: { user: 'Utilisateurs', team: 'Équipes', role: 'Rôles', entity: 'Entités', privilege: 'Privilèges' },
+    kindColors: { user: '#111111', team: '#222222', role: '#333333', entity: '#444444', privilege: '#555555' },
+    edge: (edge) => ({ label: edge.kind === 'privilege' ? 'Lire' : '', color: '#123456', width: 1.75 }),
+  };
+  const node = (id: string, kind: NodeKind, label: string): GraphNode => ({ id, kind, label, members: [id], businessUnitId: null });
+  const graph: AccessGraph = {
+    nodes: [node('user:a', 'user', NAME), node('role:r', 'role', 'Rôle'), node('privilege:p', 'privilege', 'Exporter')],
+    edges: [
+      { id: '1', source: 'user:a', target: 'role:r', kind: 'assigned', verbs: {} },
+      { id: '2', source: 'role:r', target: 'privilege:p', kind: 'privilege', verbs: { Hold: 8 } },
+      { id: '3', source: 'user:a', target: 'user:a', kind: 'hierarchy', verbs: {} },
+    ],
+    usersInScope: 1,
+    usersWithoutAccess: [],
+  };
+  const write = (extension: string) => TEXT_FORMATS.find((f) => f.extension === extension)!.write(graph, style);
+
+  it('PlantUML : balisage, directives et accents codés', () => {
+    const text = write('puml');
+    expect(text.startsWith('@startuml\n')).toBe(true);
+    expect(text).toContain('R<U+0026>D <U+0022>Nord<U+0022> <U+003C>b<U+003E><U+005F>_x');
+    expect(text).toContain('n2 -[#123456,thickness=2]-> n3 : Lire');
+    expect(text).toContain('"R<U+00F4>le"');
+    expect(text).toMatch(/^[\x00-\x7f]*$/);
+    expect(text).toContain('n1 .[#123456].> n1\n');
+  });
+
+  it('Mermaid : guillemets, dièses et chevrons codés', () => {
+    const text = write('mmd');
+    expect(text).toContain('n1["R#38;D #34;Nord#34; #60;b#62;');
+    expect(text).toContain('n2 -->|"Lire"| n3');
+    expect(text).toContain('n1 -.-> n1');
+  });
+
+  it('DOT : guillemets et barres obliques échappés', () => {
+    expect(write('dot')).toContain('n1 [label="R&amp;D \\"Nord\\" <b>__x__</b> \\\\n #1;"');
+  });
+
+  it('GraphML : XML valide, noms intacts, références résolues', () => {
+    const xml = new DOMParser().parseFromString(write('graphml'), 'text/xml');
+    expect(xml.querySelector('parsererror')).toBeNull();
+    expect(xml.querySelector('node data[key="label"]')!.textContent).toBe(NAME);
+    const ids = Array.from(xml.querySelectorAll('node'), (n) => n.getAttribute('id'));
+    for (const edge of xml.querySelectorAll('edge')) expect(ids).toContain(edge.getAttribute('target'));
+  });
+
+  it("libellé d'arête : actions groupées par portée, limitées à l'action choisie", () => {
+    const edge = { ...graph.edges[1]!, verbs: { Create: 1, Read: 8, Append: 8 } as const };
+    expect(edgeText(edge, null)).toBe('Lire, Ajouter (Organisation) · Créer (Utilisateur)');
+    expect(edgeText(edge, 'Create')).toBe('Créer (Utilisateur)');
+    expect(edgeText(graph.edges[1]!, 'Read')).toBe('Organisation');
+  });
+});
+
 describe('analyse', () => {
   const run = async (kind: 'app' | 'sitemap' | 'solution') => {
     const [source] = await listSources(gateway, kind);
@@ -222,6 +346,15 @@ describe('enquête', () => {
     ['{"schema":"autre"}', "n'est pas une enquête"],
     ['{"schema":"user-role-privilege-mapper/survey","version":99}', 'plus récente'],
   ])('refuse %s', (json, reason) => expect(() => parseSurvey(json)).toThrow(reason));
+
+  it("lit une enquête v1, d'avant les privilèges divers", () => {
+    const survey = createSurvey('ancienne', '', '');
+    survey.filters.entities.allow = [pick('entities', 'Compte')];
+    const { privileges: _, ...filters } = survey.filters;
+    const read = parseSurvey(JSON.stringify({ ...survey, version: 1, filters }));
+    expect(read).toEqual({ ...survey, version: 2 });
+    expect(read.filters.privileges).toEqual({ allow: [], deny: [] });
+  });
 
   it('nettoie un fichier abîmé, identifiant compris', () => {
     const survey = parseSurvey(

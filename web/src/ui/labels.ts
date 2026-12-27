@@ -1,9 +1,9 @@
 import type { ModeLimit, Scope } from '../core/access';
-import type { NodeKind } from '../core/graph';
-import { Depth, type Directory, type Verb } from '../core/model';
+import type { GraphEdge, NodeKind } from '../core/graph';
+import { Depth, type Action, type Directory, type Verb } from '../core/model';
 import type { Dimension } from '../core/survey';
 
-export const VERB_LABELS: Record<Verb, string> = {
+export const ACTION_LABELS: Record<Action, string> = {
   Create: 'Créer',
   Read: 'Lire',
   Write: 'Écrire',
@@ -12,6 +12,7 @@ export const VERB_LABELS: Record<Verb, string> = {
   AppendTo: 'Ajouter à',
   Assign: 'Attribuer',
   Share: 'Partager',
+  Hold: 'Détenu',
 };
 
 /** Effet du mode d'accès, tel qu'annoncé dans la fiche d'un utilisateur. */
@@ -40,26 +41,55 @@ export const DEPTH_COLORS: Record<Depth, string> = {
   [Depth.Global]: '#0e3d7e',
 };
 
+export const DEPTH_WIDTHS: Record<Depth, number> = {
+  [Depth.None]: 1,
+  [Depth.Basic]: 1.25,
+  [Depth.Local]: 2,
+  [Depth.Deep]: 3,
+  [Depth.Global]: 4.5,
+};
+
 export const KIND_LABELS: Record<NodeKind, string> = {
   user: 'Utilisateurs',
   team: 'Équipes',
   role: 'Rôles',
   entity: 'Entités',
+  privilege: 'Privilèges divers',
 };
 export const KIND_COLORS: Record<NodeKind, string> = {
   user: '#666666',
   team: '#00b894',
   role: '#f47230',
   entity: '#191919',
+  privilege: '#b0439e',
 };
 
 export const DIMENSION_LABELS: Record<Dimension, string> = {
   entities: 'Entités',
+  privileges: 'Privilèges divers',
   users: 'Utilisateurs',
   teams: 'Équipes',
   businessUnits: 'Divisions',
   roles: 'Rôles',
 };
+
+/** Profondeur à montrer pour une arête. Le choix d'une action ne concerne que les tables. */
+export function edgeDepth(edge: GraphEdge, verb: Verb | null): Depth {
+  if (verb && !edge.verbs.Hold) return edge.verbs[verb] ?? Depth.None;
+  return Object.values(edge.verbs).reduce<Depth>((best, d) => (d > best ? d : best), Depth.None);
+}
+
+/** Une ligne par arête exportée : « Lire, Ajouter (Division) · Créer (Utilisateur) ». */
+export function edgeText(edge: GraphEdge, verb: Verb | null): string {
+  if (edge.verbs.Hold) return DEPTH_LABELS[edge.verbs.Hold];
+  const actions = (Object.entries(edge.verbs) as [Verb, Depth][]).filter(([v]) => !verb || v === verb);
+  return [...DEPTHS]
+    .reverse()
+    .map((depth) => [depth, actions.filter(([, d]) => d === depth).map(([v]) => ACTION_LABELS[v])] as const)
+    .filter(([, names]) => names.length > 0)
+    .map(([depth, names]) => `${names.join(', ')} (${DEPTH_LABELS[depth]})`)
+    .join(' · ');
+}
 
 export function describeScope(scope: Scope, directory: Directory, holder: string): string {
   const unit = (id: string) => directory.businessUnits.find((b) => b.id === id)?.name ?? 'division inconnue';

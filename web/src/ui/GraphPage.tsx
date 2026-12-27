@@ -1,19 +1,35 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import type cytoscape from 'cytoscape';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { AccessEngine } from '../core/access';
-import { buildGraph, highlightAccess, highlightNode, scopedEntities, SurveyScope } from '../core/graph';
-import type { Directory, Verb } from '../core/model';
+import type { GraphStyle } from '../core/graphText';
+import { buildGraph, highlightAccess, highlightNode, scopedTargets, SurveyScope } from '../core/graph';
+import { Depth, type Directory, type Verb } from '../core/model';
 import type { Survey } from '../core/survey';
 import { loadAssignments } from '../data/directory';
 import type { DataverseGateway } from '../gateway/types';
 import { DetailsPanel, type Question } from './DetailsPanel';
+import { ExportMenu } from './ExportMenu';
 import { GraphCanvas } from './GraphCanvas';
-import { DEPTH_COLORS, DEPTH_LABELS, DEPTHS, errorText, KIND_LABELS, VERB_LABELS } from './labels';
+import { graphImage } from './graphImage';
+import {
+  ACTION_LABELS,
+  DEPTH_COLORS,
+  DEPTH_LABELS,
+  DEPTH_WIDTHS,
+  DEPTHS,
+  edgeDepth,
+  edgeText,
+  errorText,
+  KIND_COLORS,
+  KIND_LABELS,
+} from './labels';
 
 interface Props {
   gateway: DataverseGateway;
   directory: Directory;
   survey: Survey;
   onEdit(): void;
+  onExport(extension: string, content: () => string | Promise<Blob>): void;
 }
 
 /** Au-delà, dessiner prend du temps et le résultat ne se lit pas : on demande d'abord. */
@@ -21,7 +37,8 @@ const LARGE_GRAPH = 1500;
 /** À partir de ce nombre d'utilisateurs, ceux aux accès identiques sont regroupés d'office. */
 const GROUP_FROM = 20;
 
-export function GraphPage({ gateway, directory, survey, onEdit }: Props) {
+export function GraphPage({ gateway, directory, survey, onEdit, onExport }: Props) {
+  const cy = useRef<cytoscape.Core | null>(null);
   const [engine, setEngine] = useState<AccessEngine | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -34,34 +51,34 @@ export function GraphPage({ gateway, directory, survey, onEdit }: Props) {
   const [drawLarge, setDrawLarge] = useState(false);
 
   const scope = useMemo(() => new SurveyScope(directory, survey), [directory, survey]);
-  const entities = useMemo(() => scopedEntities(directory, scope), [directory, scope]);
+  const targets = useMemo(() => scopedTargets(directory, scope), [directory, scope]);
 
   useEffect(() => {
     let current = true;
     setEngine(null);
     setError(null);
     const candidates = directory.users.filter((u) => scope.candidate(u)).map((u) => u.id);
-    loadAssignments(gateway, directory, candidates, entities).then(
+    loadAssignments(gateway, directory, candidates, [...targets.entities, ...targets.privileges]).then(
       (assignments) => current && setEngine(new AccessEngine(directory, assignments)),
       (e: unknown) => current && setError(errorText(e)),
     );
     return () => {
       current = false;
     };
-  }, [gateway, directory, scope, entities, attempt]);
+  }, [gateway, directory, scope, targets, attempt]);
 
   const graphs = useMemo(() => {
     if (!engine) return null;
-    const single = buildGraph(engine, scope, entities, { groupIdenticalUsers: false });
+    const single = buildGraph(engine, scope, targets, { groupIdenticalUsers: false });
     const grouped = grouping ?? single.usersInScope >= GROUP_FROM;
-    return { grouped, graph: grouped ? buildGraph(engine, scope, entities, { groupIdenticalUsers: true }) : single };
-  }, [engine, scope, entities, grouping]);
+    return { grouped, graph: grouped ? buildGraph(engine, scope, targets, { groupIdenticalUsers: true }) : single };
+  }, [engine, scope, targets, grouping]);
   const graph = graphs?.graph ?? null;
 
   const node = graph?.nodes.find((n) => n.id === selected) ?? null;
   const highlight = useMemo(() => {
     if (!graph || !node) return null;
-    return question ? highlightAccess(graph, question.principal, question.entity, question.verb) : highlightNode(graph, node.id);
+    return question ? highlightAccess(graph, question.principal, question.target, question.action) : highlightNode(graph, node.id);
   }, [graph, node, question]);
 
   const select = (id: string | null) => {
@@ -90,7 +107,7 @@ export function GraphPage({ gateway, directory, survey, onEdit }: Props) {
         <p>
           {graph.usersInScope === 0
             ? 'Aucun utilisateur ne correspond aux filtres.'
-            : `Aucun des ${graph.usersInScope} utilisateurs retenus n'a de droit affichable sur ces entités.`}
+            : `Aucun des ${graph.usersInScope} utilisateurs retenus n'a de droit affichable sur les entités et privilèges choisis.`}
         </p>
         <button type="button" onClick={onEdit}>
           Modifier les filtres
@@ -102,7 +119,7 @@ export function GraphPage({ gateway, directory, survey, onEdit }: Props) {
     return (
       <div class="placeholder">
         <p>
-          Ce graphe compte {graph.nodes.length} éléments, dont {entities.length} entités. Il sera long à dessiner et
+          Ce graphe compte {graph.nodes.length} éléments, dont {targets.entities.length} entités. Il sera long à dessiner et
           difficile à lire.
         </p>
         <button type="button" class="primary" onClick={onEdit}>
@@ -114,6 +131,25 @@ export function GraphPage({ gateway, directory, survey, onEdit }: Props) {
       </div>
     );
   }
+
+  const shownVerb = question && question.action !== 'Hold' ? question.action : verb;
+  const hierarchy = graph.edges.some((e) => e.kind === 'hierarchy');
+  const title = [survey.name, directory.organization.name, new Date().toLocaleDateString('fr-FR')].filter(Boolean).join(' · ');
+  const style: GraphStyle = {
+    title,
+    kindLabels: KIND_LABELS,
+    kindColors: KIND_COLORS,
+    edge: (edge) => {
+      if (edge.kind !== 'privilege') return { label: '', color: '#8a8a8a', width: 1 };
+      const depth = edgeDepth(edge, shownVerb);
+      return { label: edgeText(edge, shownVerb), color: DEPTH_COLORS[depth], width: DEPTH_WIDTHS[depth] };
+    },
+  };
+  /** Comme à l'écran : une action choisie cache les arêtes qui ne la donnent pas. */
+  const shownGraph = () => ({
+    ...graph,
+    edges: graph.edges.filter((e) => e.kind !== 'privilege' || edgeDepth(e, shownVerb) !== Depth.None),
+  });
 
   const options = graph.nodes.map((n) => ({ id: n.id, text: `${n.label} · ${KIND_LABELS[n.kind]}` }));
   return (
@@ -140,7 +176,7 @@ export function GraphPage({ gateway, directory, survey, onEdit }: Props) {
             <option value="">Toutes</option>
             {survey.options.verbs.map((v) => (
               <option key={v} value={v}>
-                {VERB_LABELS[v]}
+                {ACTION_LABELS[v]}
               </option>
             ))}
           </select>
@@ -153,6 +189,10 @@ export function GraphPage({ gateway, directory, survey, onEdit }: Props) {
           <input type="checkbox" checked={graphs!.grouped} onChange={(e) => setGrouping(e.currentTarget.checked)} />
           Regrouper les accès identiques
         </label>
+        <ExportMenu
+          onImage={() => onExport('png', () => graphImage(cy.current!, title, hierarchy))}
+          onText={(format) => onExport(format.extension, () => format.write(shownGraph(), style))}
+        />
         <span class="spacer" />
         <ul class="legend" aria-label="Légende des liens">
           {DEPTHS.map((d, i) => (
@@ -161,7 +201,7 @@ export function GraphPage({ gateway, directory, survey, onEdit }: Props) {
               {DEPTH_LABELS[d]}
             </li>
           ))}
-          {graph.edges.some((e) => e.kind === 'hierarchy') && (
+          {hierarchy && (
             <li>
               <i class="dashed" />
               Hiérarchie
@@ -171,9 +211,10 @@ export function GraphPage({ gateway, directory, survey, onEdit }: Props) {
       </div>
       <div class="graph-body">
         <GraphCanvas
+          cy={cy}
           graph={graph}
           directory={directory}
-          verb={question?.verb ?? verb}
+          verb={shownVerb}
           groupByUnit={byUnit}
           highlight={highlight}
           target={target}
@@ -184,7 +225,7 @@ export function GraphPage({ gateway, directory, survey, onEdit }: Props) {
             engine={engine}
             scope={scope}
             graph={graph}
-            entities={entities}
+            targets={targets}
             node={node}
             question={question}
             onAsk={setQuestion}

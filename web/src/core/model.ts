@@ -2,6 +2,8 @@ export type Guid = string;
 
 export const VERBS = ['Create', 'Read', 'Write', 'Delete', 'Append', 'AppendTo', 'Assign', 'Share'] as const;
 export type Verb = (typeof VERBS)[number];
+/** Un privilège sans table n'a pas d'action : on le détient ou non. */
+export type Action = Verb | 'Hold';
 
 /** Valeurs de `privilegedepthmask`. L'ordre numérique est aussi l'ordre de portée. */
 export const Depth = { None: 0, Basic: 1, Local: 2, Deep: 4, Global: 8 } as const;
@@ -63,12 +65,19 @@ export interface Position {
   parentId: Guid | null;
 }
 
+/** Ce qu'un rôle peut ouvrir : une table, ou un privilège sans table. */
+export interface Securable {
+  /** true : pas de propriétaire, donc accès à tout ou à rien. */
+  organizationOwned: boolean;
+  privileges: readonly { id: Guid; verb: Action }[];
+}
+
 export interface EntityPrivilege {
   id: Guid;
   verb: Verb;
 }
 
-export interface EntityInfo {
+export interface EntityInfo extends Securable {
   logicalName: string;
   displayName: string;
   metadataId: Guid;
@@ -77,6 +86,17 @@ export interface EntityInfo {
   organizationOwned: boolean;
   custom: boolean;
   privileges: EntityPrivilege[];
+}
+
+/** Privilège qui ne porte sur aucune table, comme « Exporter vers Excel ». */
+export interface TaskPrivilege extends Securable {
+  id: Guid;
+  /** Nom technique, identique d'un environnement à l'autre. */
+  name: string;
+  label: string;
+  /** Conservé par un compte limité à la lecture. */
+  readOnly: boolean;
+  privileges: readonly { id: Guid; verb: 'Hold' }[];
 }
 
 export interface HierarchySettings {
@@ -103,6 +123,7 @@ export interface Directory {
   roles: Role[];
   positions: Position[];
   entities: EntityInfo[];
+  privileges: TaskPrivilege[];
   warnings: string[];
 }
 

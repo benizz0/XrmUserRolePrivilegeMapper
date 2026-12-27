@@ -50,6 +50,22 @@ const ENTITY_INFOS: EntityInfo[] = ENTITIES.map(([logicalName, displayName, obje
   })),
 }));
 
+/** Privilèges sans table. `unbound` : rattaché au type d'objet 0 ; les autres ont un droit d'accès nul. */
+const TASKS: [name: string, accessRight: number, unbound: boolean, anyDepth?: boolean][] = [
+  ['prvExportToExcel', 1, true],
+  ['prvPrint', 1, true],
+  ['prvReadRecordAuditHistory', 1, true],
+  ['prvReadAuditSummary', 1, true],
+  ['prvDeleteAuditPartitions', 2, true],
+  ['prvBulkDelete', 1, true],
+  ['prvExportCustomization', 1, true],
+  ['prvPromoteToAdmin', 1, true],
+  ['prvPublishArticle', 0, false],
+  ['prvProcessMiningExportData', 0, true],
+  ['prvDisableUser', 0, false, true],
+];
+const taskId = (name: string) => guid(14, TASKS.findIndex((t) => t[0] === name) + 1);
+
 const B = 1;
 const L = 2;
 const D = 4;
@@ -61,7 +77,7 @@ const crud = (c: number, r: number, w: number, d: number): Partial<Record<Verb, 
   ...(w && { Write: w }),
   ...(d && { Delete: d }),
 });
-const ROLES: { name: string; inherited: number; grants: Grants }[] = [
+const ROLES: { name: string; inherited: number; grants: Grants; tasks?: Record<string, number> }[] = [
   {
     name: 'Commercial',
     inherited: 1,
@@ -73,6 +89,7 @@ const ROLES: { name: string; inherited: number; grants: Grants }[] = [
       demo_visite: crud(B, B, B, B),
       product: crud(0, G, 0, 0),
     },
+    tasks: { prvPrint: G },
   },
   {
     name: 'Responsable des ventes',
@@ -85,20 +102,31 @@ const ROLES: { name: string; inherited: number; grants: Grants }[] = [
       salesorder: crud(D, D, L, 0),
       demo_visite: crud(D, D, D, L),
     },
+    tasks: { prvExportToExcel: G, prvPrint: G, prvBulkDelete: G, prvDeleteAuditPartitions: G, prvDisableUser: D },
   },
   {
     name: 'Technicien support',
     inherited: 1,
     grants: { incident: crud(L, L, L, 0), account: crud(0, D, 0, 0), contact: crud(0, D, B, 0), task: crud(B, L, B, B) },
   },
-  { name: 'Lecture globale', inherited: 1, grants: Object.fromEntries(ENTITIES.map(([n]) => [n, crud(0, G, 0, 0)])) },
+  {
+    name: 'Lecture globale',
+    inherited: 1,
+    grants: Object.fromEntries(ENTITIES.map(([n]) => [n, crud(0, G, 0, 0)])),
+    tasks: { prvExportToExcel: G, prvReadRecordAuditHistory: G, prvReadAuditSummary: G },
+  },
   { name: 'Projet Atlas', inherited: 0, grants: { opportunity: crud(B, B, B, 0), quote: crud(B, B, 0, 0) } },
   {
     name: 'Gestion du catalogue',
     inherited: 1,
     grants: { product: crud(G, G, G, G), pricelevel: crud(G, G, G, G), demo_region: crud(G, G, G, 0) },
   },
-  { name: 'Administrateur système', inherited: 1, grants: Object.fromEntries(ENTITIES.map(([n]) => [n, crud(G, G, G, G)])) },
+  {
+    name: 'Administrateur système',
+    inherited: 1,
+    grants: Object.fromEntries(ENTITIES.map(([n]) => [n, crud(G, G, G, G)])),
+    tasks: Object.fromEntries(TASKS.map(([n]) => [n, G])),
+  },
 ];
 const unitList = Object.keys(UNITS) as Unit[];
 const rootRole = (name: string) => guid(4, (ROLES.findIndex((r) => r.name === name) + 1) * 16);
@@ -206,15 +234,34 @@ const TABLES: Record<string, Row[]> = {
   teammembership: PEOPLE.flatMap((p) =>
     (p.teams ?? []).map((t) => ({ systemuserid: userId(p.name), teamid: teamId(t) })),
   ),
-  roleprivileges: ROLES.flatMap((r) =>
-    Object.entries(r.grants).flatMap(([entity, verbs]) =>
+  privilege: [
+    ...TASKS.map(([name, accessright, unbound, anyDepth = false]) => ({
+      privilegeid: taskId(name),
+      name,
+      accessright,
+      canbebasic: anyDepth,
+      canbelocal: anyDepth,
+      canbedeep: anyDepth,
+      'target.objecttypecode': unbound ? 0 : 8,
+    })),
+    // Comme les tables de métadonnées : au type d'objet 0, mais lié à une table.
+    { privilegeid: privilegeId('demo_region', 'Read'), name: 'prvReaddemo_region', accessright: 1, 'target.objecttypecode': 0 },
+    { privilegeid: privilegeId('account', 'Read'), name: 'prvReadAccount', accessright: 1, 'target.objecttypecode': 1 },
+  ],
+  roleprivileges: ROLES.flatMap((r) => [
+    ...Object.entries(r.grants).flatMap(([entity, verbs]) =>
       Object.entries(verbs).map(([verb, mask]) => ({
         roleid: rootRole(r.name),
         privilegeid: privilegeId(entity, verb as Verb),
         privilegedepthmask: mask as number,
       })),
     ),
-  ),
+    ...Object.entries(r.tasks ?? {}).map(([name, mask]) => ({
+      roleid: rootRole(r.name),
+      privilegeid: taskId(name),
+      privilegedepthmask: mask,
+    })),
+  ]),
   appmodule: [{ appmoduleid: APP.id, appmoduleidunique: APP.unique, name: 'Espace Ventes', uniquename: 'demo_EspaceVentes' }],
   appmodulecomponent: [
     { appmoduleidunique: APP.unique, objectid: metadataId('account'), componenttype: 1 },
@@ -305,20 +352,26 @@ export function runFetch(fetch: string): Row[] {
   const table = entity && TABLES[entity.getAttribute('name') ?? ''];
   if (!entity || !table) throw new Error(`Table inconnue dans la démo : ${entity?.getAttribute('name')}`);
   const columns = Array.from(entity.querySelectorAll('attribute'), (a) => a.getAttribute('name')!);
-  const conditions = Array.from(entity.querySelectorAll('condition'), (c) => {
+  const raw = (value: unknown) => String(typeof value === 'boolean' ? Number(value) : value);
+  const holds = (c: Element, row: Row): boolean => {
+    if (c.tagName === 'filter') {
+      const parts = Array.from(c.children, (part) => holds(part, row));
+      return c.getAttribute('type') === 'or' ? parts.some(Boolean) : parts.every(Boolean);
+    }
     const values = c.hasAttribute('value')
       ? [c.getAttribute('value')!]
       : Array.from(c.querySelectorAll('value'), (v) => v.textContent ?? '');
     const names = values.map((v) => ENTITIES.find((e) => String(e[2]) === v)?.[0] ?? v);
-    const attribute = c.getAttribute('attribute')!;
-    return { attribute, values: new Set(/typecode$/.test(attribute) ? names : values) };
-  });
+    // Une jointure de la démo est déjà faite : ses colonnes sont dans la ligne, préfixées par l'alias.
+    const attribute = [c.getAttribute('entityname'), c.getAttribute('attribute')].filter(Boolean).join('.');
+    return (/typecode$/.test(attribute) ? names : values).includes(raw(row[attribute]));
+  };
+  const filters = Array.from(entity.children).filter((c) => c.tagName === 'filter');
   // Comme Dataverse : sans condition sur isappaware, les sitemaps d'app sont tus, sauf demandés par identifiant.
-  const hidesAppSiteMaps = table === TABLES.sitemap && conditions.length === 0;
-  const raw = (value: unknown) => String(typeof value === 'boolean' ? Number(value) : value);
+  const hidesAppSiteMaps = table === TABLES.sitemap && filters.length === 0;
   return table
     .filter((row) => !(hidesAppSiteMaps && row.isappaware === true))
-    .filter((row) => conditions.every((c) => c.values.has(raw(row[c.attribute]))))
+    .filter((row) => filters.every((f) => holds(f, row)))
     .map((row) => Object.fromEntries(columns.map((name) => [name, row[name] ?? null])));
 }
 

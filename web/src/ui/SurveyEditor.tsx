@@ -2,7 +2,7 @@ import { useMemo, useState } from 'preact/hooks';
 import { VERBS, type HierarchySettings } from '../core/model';
 import { DIMENSIONS, type Catalog, type Dimension, type Filter, type Ref, type Survey } from '../core/survey';
 import type { SourceKind } from '../data/analysis';
-import { DIMENSION_LABELS, VERB_LABELS } from './labels';
+import { DIMENSION_LABELS, ACTION_LABELS } from './labels';
 
 interface Props {
   survey: Survey;
@@ -15,6 +15,7 @@ interface Props {
 
 const HINTS: Record<Dimension, string> = {
   entities: 'Choisir quelques entités : avec toutes, le graphe devient vite illisible.',
+  privileges: 'Droits sans table : export Excel, audit… Chacun de ceux choisis apparaît sous les entités du graphe.',
   users: "S'ajoutent aux membres des équipes incluses.",
   teams: 'Inclure une équipe revient à enquêter sur ses membres.',
   businessUnits: "Limite les utilisateurs à ces divisions. Les droits venus d'ailleurs restent affichés.",
@@ -73,7 +74,7 @@ export function SurveyEditor({ survey, catalog, hierarchy, onChange, onImport, o
                     })
                   }
                 />
-                {VERB_LABELS[verb]}
+                {ACTION_LABELS[verb]}
               </label>
             ))}
           </div>
@@ -159,6 +160,9 @@ function FilterPicker({ dimension, items, filter, onChange, onImport }: PickerPr
         (!needle || r.label.toLowerCase().includes(needle) || r.key.toLowerCase().includes(needle)),
     );
   }, [items, search, onlyChosen, choices]);
+  // Rien n'est retenu sans choix : exclure n'aurait aucun effet.
+  const additive = dimension === 'privileges';
+  const includeLabel = additive ? 'Choisir' : 'Inclure';
   const choose = (refs: Ref[], choice: Choice) => {
     const ids = new Set(refs.map((r) => r.id));
     const allow = filter.allow.filter((r) => !ids.has(r.id));
@@ -170,7 +174,9 @@ function FilterPicker({ dimension, items, filter, onChange, onImport }: PickerPr
   return (
     <div role="tabpanel" class="picker">
       <p class="muted">
-        Inclusions : {filter.allow.length || 'aucune, tout est retenu'}
+        {additive
+          ? `Choisis : ${filter.allow.length || "aucun, rien n'est ajouté"}`
+          : `Inclusions : ${filter.allow.length || 'aucune, tout est retenu'}`}
         {filter.deny.length > 0 && ` · Exclusions : ${filter.deny.length}`}. {HINTS[dimension]}
       </p>
       <div class="actions">
@@ -187,7 +193,7 @@ function FilterPicker({ dimension, items, filter, onChange, onImport }: PickerPr
         </label>
         {search && matches.length > 0 && (
           <button type="button" onClick={() => choose(matches, 'allow')}>
-            Inclure les {matches.length} trouvés
+            {includeLabel} les {matches.length} trouvés
           </button>
         )}
         {choices.size > 0 && (
@@ -215,19 +221,21 @@ function FilterPicker({ dimension, items, filter, onChange, onImport }: PickerPr
               <button
                 type="button"
                 aria-pressed={choice === 'allow'}
-                aria-label={`Inclure ${ref.label}`}
+                aria-label={`${includeLabel} ${ref.label}`}
                 onClick={() => choose([ref], choice === 'allow' ? null : 'allow')}
               >
-                Inclure
+                {includeLabel}
               </button>
-              <button
-                type="button"
-                aria-pressed={choice === 'deny'}
-                aria-label={`Exclure ${ref.label}`}
-                onClick={() => choose([ref], choice === 'deny' ? null : 'deny')}
-              >
-                Exclure
-              </button>
+              {!additive && (
+                <button
+                  type="button"
+                  aria-pressed={choice === 'deny'}
+                  aria-label={`Exclure ${ref.label}`}
+                  onClick={() => choose([ref], choice === 'deny' ? null : 'deny')}
+                >
+                  Exclure
+                </button>
+              )}
             </li>
           );
         })}

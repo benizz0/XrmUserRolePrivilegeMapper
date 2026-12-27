@@ -84,8 +84,8 @@ export interface SurveyStore {
 }
 
 export interface FileExchange {
-  /** Résout à false si l'utilisateur annule. */
-  exportJson(fileName: string, json: string): Promise<boolean>;
+  /** L'extension du nom donne le type de fichier. Résout à false si l'utilisateur annule. */
+  exportFile(fileName: string, content: string | Blob): Promise<boolean>;
   /** Résout à null si l'utilisateur annule. */
   importJson(): Promise<string | null>;
 }

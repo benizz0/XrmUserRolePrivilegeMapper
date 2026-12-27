@@ -45,6 +45,9 @@ Une interface, deux hôtes. `web/src/gateway/detectHost.ts` choisit l'hôte au d
   `webViewGateway.ts`, `demoHost.ts` et `AccessMapperControl.Answer`.
 - **Lecture seule.** L'outil n'écrit jamais dans Dataverse.
 - Les filtres d'une enquête changent l'affichage, jamais le calcul. Un chemin masqué par un filtre est signalé.
+- Entité et privilège divers sont deux `Securable` : le moteur ne connaît qu'une cible et une action (`Hold` pour un
+  privilège divers). Pas de second calcul à côté.
+- Une liste vide veut dire « tout » pour chaque dimension d'une enquête, sauf les privilèges divers : « aucun ».
 
 ### Compatibilité en ligne et on-premises
 
@@ -67,6 +70,11 @@ Points vérifiés dans la documentation Microsoft, faciles à casser par une sim
 - `systemuser.accessmode` : 2 (Lecture) ne garde que la lecture. 3 (support Microsoft) aussi : non documenté, mesuré avec
   `RetrieveUserPrivileges`. 1 (Administratif) perd les données métier, mais la liste des tables n'est pas publiée : le
   calcul ne change pas, l'interface prévient.
+- Privilège divers = privilège sans table. Le nom ne suffit pas à le reconnaître (`prvReadAuditSummary` commence comme une
+  lecture de table) : `data/directory.ts` prend `accessright = 0` ou un `privilegeobjecttypecodes.objecttypecode = 0`,
+  puis retire ceux que les métadonnées rattachent à une table.
+- En mode d'accès restreint, un privilège divers ne reste que si son `accessright` vaut 1 (lecture). Mesuré sur le mode 3,
+  supposé identique pour le mode 2. `prvPromoteToAdmin` fait exception : perdu malgré son `accessright`.
 - Réglages dans `organization.orgdborgsettings` : `ManagersMustBeInSameOrParentBusinessUnitAsReports`,
   `AuthorizationEnableHSMForDisabledUsers`, `EnableOwnershipAcrossBusinessUnits`.
 
@@ -86,6 +94,8 @@ Une nouvelle règle s'accompagne d'un test dans `web/tests/access.test.ts`.
 - L'interface tient dans un seul fichier HTML, sans ressource externe. Dans XrmToolBox, une CSP bloque tout le réseau.
 - `sitemap` : sans condition sur `isappaware`, Dataverse ne rend que le sitemap classique et tait ceux des apps. Il faut
   exactement `isappaware in (0, 1)` ; y ajouter « ou vide » annule l'effet. Lire par identifiant n'est pas concerné.
+- PlantUML refuse une épaisseur de trait décimale et lit le fichier dans l'encodage du poste : accents et signes spéciaux
+  sont codés `<U+XXXX>`. Un nom vient de Dataverse, donc chaque format de `core/graphText.ts` doit neutraliser le sien.
 - Les appels `IOrganizationService` sont faits hors du thread d'interface et un par un.
 - `Build-Solution.ps1` garde son BOM UTF-8 : Windows PowerShell 5.1 lit mal les accents sans lui.
 
@@ -97,6 +107,6 @@ Une nouvelle règle s'accompagne d'un test dans `web/tests/access.test.ts`.
 
 ## Confidentialité
 
-Ne jamais ajouter au dépôt : enquête exportée, réponse d'un environnement réel, URL d'organisation, nom ou login de
-personne réelle, chaîne de connexion, jeton. Tests et démonstration utilisent des données inventées et le domaine
+Ne jamais ajouter au dépôt : enquête ou graphe exporté, réponse d'un environnement réel, URL d'organisation, nom ou
+login de personne réelle, chaîne de connexion, jeton. Tests et démonstration utilisent des données inventées et le domaine
 `demo.example`.

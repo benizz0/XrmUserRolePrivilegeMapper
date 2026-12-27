@@ -2,11 +2,12 @@ import type { Directory, Guid, Verb } from './model';
 import { VERBS } from './model';
 
 export const SURVEY_SCHEMA = 'user-role-privilege-mapper/survey';
-export const SURVEY_VERSION = 1;
+/** 2 : ajout des privilèges sans table. Une enquête v1 se lit telle quelle, sans aucun choisi. */
+export const SURVEY_VERSION = 2;
 
 /**
  * `key` sert à retrouver l'élément dans un autre environnement, où les identifiants diffèrent :
- * login pour un utilisateur, nom pour une équipe, une division ou un rôle, nom logique pour une entité.
+ * login pour un utilisateur, nom pour une équipe, une division, un rôle ou un privilège, nom logique pour une entité.
  */
 export interface Ref {
   id: string;
@@ -14,13 +15,13 @@ export interface Ref {
   label: string;
 }
 
-/** Liste blanche vide = tout est admis. La liste noire l'emporte toujours. */
+/** Liste blanche vide = tout est admis, sauf pour `privileges` où rien ne l'est. La liste noire l'emporte toujours. */
 export interface Filter {
   allow: Ref[];
   deny: Ref[];
 }
 
-export const DIMENSIONS = ['entities', 'users', 'teams', 'businessUnits', 'roles'] as const;
+export const DIMENSIONS = ['entities', 'privileges', 'users', 'teams', 'businessUnits', 'roles'] as const;
 export type Dimension = (typeof DIMENSIONS)[number];
 
 export interface SurveyOptions {
@@ -58,6 +59,7 @@ export function newGuid(): Guid {
 function emptyFilters(): Record<Dimension, Filter> {
   return {
     entities: { allow: [], deny: [] },
+    privileges: { allow: [], deny: [] },
     users: { allow: [], deny: [] },
     teams: { allow: [], deny: [] },
     businessUnits: { allow: [], deny: [] },
@@ -165,6 +167,7 @@ export function buildCatalog(directory: Directory): Catalog {
       .filter((e) => e.privileges.length > 0)
       .map((e) => ({ id: e.logicalName, key: e.logicalName, label: e.displayName }))
       .sort(byLabel),
+    privileges: directory.privileges.map((p) => ({ id: p.id, key: p.name, label: p.label })).sort(byLabel),
     users: directory.users.map((u) => ({ id: u.id, key: u.login || u.name, label: u.name })).sort(byLabel),
     teams: directory.teams
       .map((t) => ({ id: t.id, key: t.name, label: `${t.name} (${units.get(t.businessUnitId) ?? '?'})` }))
