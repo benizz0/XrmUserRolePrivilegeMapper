@@ -4,8 +4,8 @@ import { VERBS } from './model';
 export const SURVEY_SCHEMA = 'user-role-privilege-mapper/survey';
 /**
  * 2 : ajout des privilèges sans table. Une enquête v1 se lit telle quelle, sans aucun choisi.
- * 3, pas encore publiée : un seul mode par onglet, et un ordre d'affichage. Avant, chacun avait deux listes, `allow` et
- * `deny` : voir `fromLists`.
+ * 3, pas encore publiée : un seul mode par onglet, un ordre d'affichage, et les emplacements du sitemap. Avant, chaque
+ * onglet avait deux listes, `allow` et `deny` : voir `fromLists`.
  */
 export const SURVEY_VERSION = 3;
 
@@ -30,6 +30,14 @@ export interface Filter {
   refs: Ref[];
 }
 
+/** Emplacement d'une entité dans la navigation d'une app. */
+export interface SiteMapPlace {
+  /** Nom logique : l'emplacement reste valable dans un autre environnement. */
+  entity: string;
+  area: string;
+  group: string;
+}
+
 export const DIMENSIONS = ['entities', 'privileges', 'users', 'teams', 'businessUnits', 'roles'] as const;
 export type Dimension = (typeof DIMENSIONS)[number];
 
@@ -49,8 +57,11 @@ export interface Survey {
   description: string;
   createdOn: string;
   modifiedOn: string;
-  /** Environnement où l'enquête a été créée, et app, sitemap ou solution d'où viennent les propositions. */
-  origin: { environment: string; url: string; source: string | null };
+  /**
+   * Environnement où l'enquête a été créée, et app, sitemap ou solution d'où viennent les propositions.
+   * `siteMap` suit l'ordre de la navigation, chaque entité à son premier emplacement.
+   */
+  origin: { environment: string; url: string; source: string | null; siteMap: SiteMapPlace[] };
   filters: Record<Dimension, Filter>;
   options: SurveyOptions;
 }
@@ -88,7 +99,7 @@ export function createSurvey(name: string, environment: string, url: string, sou
     description: '',
     createdOn: now,
     modifiedOn: now,
-    origin: { environment, url, source },
+    origin: { environment, url, source, siteMap: [] },
     filters: emptyFilters(),
     options: {
       verbs: ['Create', 'Read', 'Write', 'Delete'],
@@ -116,6 +127,21 @@ function parseRefs(value: unknown): Ref[] {
     refs.set(id, { id, key, label: text(item.label, key) });
   }
   return [...refs.values()];
+}
+
+function parsePlaces(value: unknown): SiteMapPlace[] {
+  if (!Array.isArray(value)) return [];
+  const places = value
+    .filter(isRecord)
+    .map((p) => ({ entity: text(p.entity).toLowerCase(), area: text(p.area), group: text(p.group) }));
+  return addPlaces([], places.filter((p) => p.entity));
+}
+
+/** Une entité garde son premier emplacement. */
+export function addPlaces(places: readonly SiteMapPlace[], more: readonly SiteMapPlace[]): SiteMapPlace[] {
+  const known = new Map<string, SiteMapPlace>();
+  for (const place of [...places, ...more]) if (!known.has(place.entity)) known.set(place.entity, place);
+  return [...known.values()];
 }
 
 export interface FilterItem {
@@ -184,7 +210,11 @@ export function readSurvey(json: string): ReadSurvey {
     description: text(raw.description),
     createdOn: text(raw.createdOn, base.createdOn),
     modifiedOn: text(raw.modifiedOn, base.modifiedOn),
-    origin: { ...base.origin, source: typeof origin.source === 'string' ? origin.source : null },
+    origin: {
+      ...base.origin,
+      source: typeof origin.source === 'string' ? origin.source : null,
+      siteMap: parsePlaces(origin.siteMap),
+    },
     filters: parsed,
     options: {
       verbs: verbs.length > 0 ? verbs : base.options.verbs,

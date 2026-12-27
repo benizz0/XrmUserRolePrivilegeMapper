@@ -1,7 +1,7 @@
 import type cytoscape from 'cytoscape';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { AccessEngine } from '../core/access';
-import { arrange } from '../core/arrangement';
+import { arrange, type EntityGrouping } from '../core/arrangement';
 import type { GraphStyle } from '../core/graphText';
 import { buildGraph, highlightAccess, highlightNode, scopedTargets, SurveyScope } from '../core/graph';
 import { layoutColumns } from '../core/layout';
@@ -47,6 +47,7 @@ export function GraphPage({ gateway, directory, survey, onEdit, onExport }: Prop
   const [verb, setVerb] = useState<Verb | null>(null);
   const [grouping, setGrouping] = useState<boolean | null>(null);
   const [byUnit, setByUnit] = useState(true);
+  const [entities, setEntities] = useState<EntityGrouping>('none');
   const [selected, setSelected] = useState<string | null>(null);
   const [question, setQuestion] = useState<Question | null>(null);
   const [target, setTarget] = useState<{ id: string } | null>(null);
@@ -76,7 +77,10 @@ export function GraphPage({ gateway, directory, survey, onEdit, onExport }: Prop
     return { grouped, graph: grouped ? buildGraph(engine, scope, targets, { groupIdenticalUsers: true }) : single };
   }, [engine, scope, targets, grouping]);
   const graph = graphs?.graph ?? null;
-  const arrangement = useMemo(() => arrange(directory, survey, { byUnit }), [directory, survey, byUnit]);
+  const arrangement = useMemo(
+    () => arrange(directory, survey, { byUnit, entities }),
+    [directory, survey, byUnit, entities],
+  );
   const layout = useMemo(() => graph && layoutColumns(graph, arrangement), [graph, arrangement]);
 
   const node = graph?.nodes.find((n) => n.id === selected) ?? null;
@@ -138,11 +142,13 @@ export function GraphPage({ gateway, directory, survey, onEdit, onExport }: Prop
 
   const shownVerb = question && question.action !== 'Hold' ? question.action : verb;
   const hierarchy = graph.edges.some((e) => e.kind === 'hierarchy');
+  const hasSiteMap = survey.origin.siteMap.length > 0;
   const title = [survey.name, directory.organization.name, new Date().toLocaleDateString('fr-FR')].filter(Boolean).join(' · ');
   const style: GraphStyle = {
     title,
     kindLabels: KIND_LABELS,
     kindColors: KIND_COLORS,
+    group: arrangement.group,
     edge: (edge) => {
       if (edge.kind !== 'privilege') return { label: '', color: '#8a8a8a', width: 1 };
       const depth = edgeDepth(edge, shownVerb);
@@ -193,6 +199,16 @@ export function GraphPage({ gateway, directory, survey, onEdit, onExport }: Prop
         <label>
           <input type="checkbox" checked={graphs!.grouped} onChange={(e) => setGrouping(e.currentTarget.checked)} />
           Regrouper les accès identiques
+        </label>
+        <label>
+          Entités{' '}
+          <select value={entities} onChange={(e) => setEntities(e.currentTarget.value as EntityGrouping)}>
+            <option value="none">Non groupées</option>
+            <option value="category">Groupées comme dans Dynamics</option>
+            <option value="siteMap" disabled={!hasSiteMap}>
+              {hasSiteMap ? 'Groupées selon le sitemap' : 'Selon le sitemap : enquête sans app ni sitemap'}
+            </option>
+          </select>
         </label>
         <ExportMenu
           onImage={() => onExport('png', () => graphImage(cy.current!, title, hierarchy))}

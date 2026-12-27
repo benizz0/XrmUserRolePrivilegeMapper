@@ -67,6 +67,35 @@ describe('Web API', () => {
     await expect(gateway.fetchAll(long)).rejects.toThrow('Refusé');
   });
 
+  it('entités : sans les tables d’association, avec leur nature', async () => {
+    const row = { EntitySetName: 'x', MetadataId: '{A}', ObjectTypeCode: 1, OwnershipType: 'UserOwned', DisplayName: null };
+    const http = vi.fn(async (_url: unknown) =>
+      json({
+        value: [
+          {
+            ...row,
+            LogicalName: 'demo_flux',
+            IsCustomEntity: true,
+            IsBPFEntity: true,
+            Privileges: [
+              { PrivilegeId: 'P', PrivilegeType: 'Read' },
+              { PrivilegeId: 'Q', PrivilegeType: 'None' },
+            ],
+          },
+          { ...row, LogicalName: 'account', IsCustomEntity: false, IsBPFEntity: null, Privileges: [] },
+          { ...row, LogicalName: 'accountleads', IsIntersect: true, Privileges: [] },
+        ],
+      }),
+    );
+    const entities = await new WebApiGateway(xrm, http as unknown as typeof fetch).getEntities();
+    expect(entities.map((e) => [e.logicalName, e.custom, e.processFlow])).toEqual([
+      ['demo_flux', true, true],
+      ['account', false, false],
+    ]);
+    expect(entities[0]!.privileges).toEqual([{ id: 'p', verb: 'Read' }]);
+    expect(String(http.mock.calls[0]![0])).toContain('IsBPFEntity');
+  });
+
   it('une page HTML donne une erreur lisible', async () => {
     const http = async () => new Response('<html>login</html>', { status: 401 });
     await expect(new WebApiGateway(xrm, http as unknown as typeof fetch).fetchAll(query)).rejects.toThrow('401');

@@ -20,6 +20,7 @@ const account: EntityInfo = {
   objectTypeCode: 1,
   organizationOwned: false,
   custom: false,
+  processFlow: false,
   privileges: [
     { id: 'read', verb: 'Read' },
     { id: 'write', verb: 'Write' },

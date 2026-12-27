@@ -49,6 +49,8 @@ Une interface, deux hôtes. `web/src/gateway/detectHost.ts` choisit l'hôte au d
 - Les filtres d'une enquête changent l'affichage, jamais le calcul. Un chemin masqué par un filtre est signalé.
 - Entité et privilège divers sont deux `Securable` : le moteur ne connaît qu'une cible et une action (`Hold` pour un
   privilège divers). Pas de second calcul à côté.
+- La disposition ne change que le dessin et les exports. Dans une colonne passent d'abord les groupes, puis l'ordre
+  manuel, puis la place qui limite les croisements.
 - Un onglet de filtre a un seul mode, `include` ou `exclude`. Sans choix, il veut dire « tout » dans les deux modes, sauf
   les privilèges divers : toujours en `include`, et « aucun » sans choix.
 
@@ -92,6 +94,7 @@ s'accompagne d'un test qui vérifie la même forme que son équivalent Web API.
 - Version : `Properties/AssemblyInfo.cs`, `solution/src/solution.xml`, `web/package.json`, `web/package-lock.json`. La
   changer avec `scripts\Set-Version.ps1`.
 - Nom du fichier de la ressource web : `solution/src/customizations.xml` et `solution/src/[Content_Types].xml`.
+- Nature d'une table (`custom`, `processFlow`) : même liste de propriétés dans `webApiGateway.ts` et `DataverseReader.cs`.
 - Format d'enquête : le changer impose d'augmenter `SURVEY_VERSION` et de savoir relire l'ancien (`core/survey.ts`), une
   fois par version publiée de l'outil. Tant que le numéro en cours n'est dans aucune version publiée, il accueille les
   changements suivants ; `core/survey.ts` dit lequel.
@@ -103,6 +106,9 @@ s'accompagne d'un test qui vérifie la même forme que son équivalent Web API.
 - L'interface tient dans un seul fichier HTML, sans ressource externe. Dans XrmToolBox, une CSP bloque tout le réseau.
 - `sitemap` : sans condition sur `isappaware`, Dataverse ne rend que le sitemap classique et tait ceux des apps. Il faut
   exactement `isappaware in (0, 1)` ; y ajouter « ou vide » annule l'effet. Lire par identifiant n'est pas concerné.
+- L'onglet d'une table dans l'éditeur de rôles n'est publié par aucune API : `core/entityCategories.ts` le tient à la main,
+  avec sa source. Une table inconnue va dans « Autres », jamais dans un groupe supposé. Les flux de processus livrés avec
+  Dynamics ont `IsCustomEntity` à faux : tester `IsBPFEntity` d'abord.
 - Ni Graphviz ni PlantUML ne gardent l'ordre d'écriture. Graphviz ne l'impose que par une chaîne `rank=same` hors des
   `cluster`, PlantUML que par des liens cachés sans `package`. Vérifié avec les deux moteurs ; à refaire si on y touche.
 - Déplacer une ligne passe par les événements de pointeur, pas par le glisser-déposer du navigateur : il dépend de

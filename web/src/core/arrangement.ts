@@ -1,8 +1,9 @@
+import { CATEGORIES, entityCategories } from './entityCategories';
 import type { GraphNode, NodeKind } from './graph';
-import type { Directory, Guid } from './model';
-import type { Dimension, Filter, Survey } from './survey';
+import type { Directory, EntityInfo, Guid } from './model';
+import type { Dimension, Filter, SiteMapPlace, Survey } from './survey';
 
-/** Ensemble encadré à l'intérieur d'une colonne : une division, par exemple. */
+/** Ensemble encadré à l'intérieur d'une colonne : une division, une catégorie d'entités. */
 export interface Group {
   id: string;
   label: string;
@@ -17,8 +18,12 @@ export interface Arrangement {
   group(node: GraphNode): Group | null;
 }
 
+/** `category` : comme l'éditeur de rôles de Dynamics. `siteMap` : comme la navigation de l'app. */
+export type EntityGrouping = 'none' | 'category' | 'siteMap';
+
 export interface ArrangementOptions {
   byUnit: boolean;
+  entities: EntityGrouping;
 }
 
 const DIMENSION_OF: Record<NodeKind, Dimension> = {
@@ -46,12 +51,41 @@ export function arrange(directory: Directory, survey: Survey, options: Arrangeme
   for (const [kind, dimension] of Object.entries(DIMENSION_OF) as [NodeKind, Dimension][]) {
     ranks.set(kind, ranksOf(survey.filters[dimension]));
   }
-  const units = unitGroups(directory, survey);
+  const units = options.byUnit ? unitGroups(directory, survey) : null;
+  const entities = entityGroups(directory.entities, survey, options.entities);
   return {
     // Un groupe d'utilisateurs aux accès identiques prend la place du premier d'entre eux.
     rank: (node) => Math.min(...node.members.map((id) => ranks.get(node.kind)!.get(id) ?? Infinity)),
-    group: (node) => (options.byUnit && node.businessUnitId ? units.get(node.businessUnitId) ?? null : null),
+    group: (node) =>
+      (node.kind === 'entity' ? entities?.(node.members[0]!) : units?.get(node.businessUnitId ?? '')) ?? null,
   };
+}
+
+function entityGroups(
+  entities: readonly EntityInfo[],
+  survey: Survey,
+  by: EntityGrouping,
+): ((logicalName: string) => Group | undefined) | null {
+  if (by === 'category') {
+    const labels = entityCategories(entities);
+    const groups = new Map(CATEGORIES.map((label, rank) => [label, { id: `category${rank}`, label, rank }]));
+    return (name) => groups.get(labels.get(name)!);
+  }
+  return by === 'siteMap' ? siteMapGroups(survey.origin.siteMap) : null;
+}
+
+function siteMapGroups(places: readonly SiteMapPlace[]): (logicalName: string) => Group {
+  const groups = new Map<string, Group>();
+  const byEntity = new Map<string, Group>();
+  const areas = [...new Set(places.map((p) => p.area))];
+  // Une zone reste d'un seul tenant, même quand l'enquête vient de plusieurs apps.
+  for (const { entity, area, group } of [...places].sort((a, b) => areas.indexOf(a.area) - areas.indexOf(b.area))) {
+    const label = area === group ? area : `${area} › ${group}`;
+    if (!groups.has(label)) groups.set(label, { id: `place${groups.size}`, label, rank: groups.size });
+    byEntity.set(entity, groups.get(label)!);
+  }
+  const elsewhere: Group = { id: 'elsewhere', label: 'Hors du sitemap', rank: groups.size };
+  return (name) => byEntity.get(name) ?? elsewhere;
 }
 
 function unitGroups(directory: Directory, survey: Survey): Map<Guid, Group> {

@@ -85,6 +85,8 @@ export interface EntityInfo extends Securable {
   objectTypeCode: number;
   organizationOwned: boolean;
   custom: boolean;
+  /** Table des instances d'un flux de processus d'entreprise. */
+  processFlow: boolean;
   privileges: EntityPrivilege[];
 }
 

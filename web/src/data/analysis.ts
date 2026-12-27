@@ -1,5 +1,6 @@
 import { parseForm, parseSiteMap, parseViewJoins } from '../core/customizationXml';
 import type { Directory, EntityInfo, Guid } from '../core/model';
+import { addPlaces, type SiteMapPlace } from '../core/survey';
 import { chunk, fetchXml, isEqual, isIn, where } from '../gateway/fetchXml';
 import { ComponentType, type ComponentRef, type DataverseGateway, type Row } from '../gateway/types';
 
@@ -44,6 +45,8 @@ export interface Analysis {
   entities: EntitySuggestion[];
   /** Rôles racines associés à l'app ou contenus dans la solution. */
   roleIds: Guid[];
+  /** Emplacements dans la navigation ; vide sans sitemap. */
+  siteMap: SiteMapPlace[];
   warnings: string[];
 }
 
@@ -136,6 +139,7 @@ class Analyzer {
   private readonly views = new Map<Guid, Row>();
   private readonly processes = new Map<Guid, Row>();
   private readonly warnings: string[] = [];
+  private siteMap: SiteMapPlace[] = [];
 
   constructor(
     private readonly gateway: DataverseGateway,
@@ -176,6 +180,7 @@ class Analyzer {
         (a, b) => Number(b.primary) - Number(a.primary) || a.entity.displayName.localeCompare(b.entity.displayName),
       ),
       roleIds: await this.loadRoleIds(ids(ComponentType.Role)),
+      siteMap: this.siteMap,
       warnings: this.warnings,
     };
   }
@@ -221,7 +226,12 @@ class Analyzer {
     for (const row of await this.byIds('sitemap', 'sitemapid', ['sitemapid', 'sitemapname', 'sitemapxml'], ids)) {
       const content = parseSiteMap(text(row, 'sitemapxml'));
       const name = text(row, 'sitemapname') || this.source.name;
-      for (const entity of content.entities) this.add(this.entityOf(entity), 'sitemap', name, true);
+      const places = content.places.flatMap((place) => {
+        const entity = this.entityOf(place.entity);
+        this.add(entity, 'sitemap', name, true);
+        return entity ? [{ ...place, entity: entity.logicalName }] : [];
+      });
+      this.siteMap = addPlaces(this.siteMap, places);
       for (const entity of content.required) this.add(this.entityOf(entity), 'sitemap', `${name} (condition d'affichage)`);
       dashboards.push(...content.dashboards);
     }

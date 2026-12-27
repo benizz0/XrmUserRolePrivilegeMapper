@@ -58,7 +58,7 @@ namespace UserRolePrivilegeMapper
             {
                 Properties = new MetadataPropertiesExpression(
                     "LogicalName", "DisplayName", "EntitySetName", "ObjectTypeCode", "OwnershipType",
-                    "IsCustomEntity", "IsIntersect", "Privileges"),
+                    "IsCustomEntity", "IsBPFEntity", "IsIntersect", "Privileges"),
             };
             return Retrieve(service, query)
                 .Where(e => e.IsIntersect != true)
@@ -72,6 +72,7 @@ namespace UserRolePrivilegeMapper
                     organizationOwned = ((e.OwnershipType ?? OwnershipTypes.None)
                         & (OwnershipTypes.UserOwned | OwnershipTypes.TeamOwned | OwnershipTypes.BusinessOwned)) == 0,
                     custom = e.IsCustomEntity == true,
+                    processFlow = e.IsBPFEntity == true,
                     privileges = (e.Privileges ?? new SecurityPrivilegeMetadata[0])
                         .Where(p => Verbs.Contains(p.PrivilegeType))
                         .Select(p => new { id = p.PrivilegeId, verb = p.PrivilegeType.ToString() })

@@ -90,6 +90,7 @@ interface EntityDefinition {
   ObjectTypeCode: number | null;
   OwnershipType: string;
   IsCustomEntity: boolean;
+  IsBPFEntity: boolean | null;
   IsIntersect: boolean;
   DisplayName: { UserLocalizedLabel: { Label: string } | null } | null;
   Privileges: { PrivilegeId: string; PrivilegeType: string }[];
@@ -148,6 +149,7 @@ export class WebApiGateway implements DataverseGateway {
           objectTypeCode: d.ObjectTypeCode ?? 0,
           organizationOwned: !/UserOwned|TeamOwned|BusinessOwned/.test(d.OwnershipType),
           custom: d.IsCustomEntity,
+          processFlow: d.IsBPFEntity === true,
           privileges: d.Privileges.filter((p) => (VERBS as readonly string[]).includes(p.PrivilegeType)).map((p) => ({
             id: normalizeGuid(p.PrivilegeId),
             verb: p.PrivilegeType as Verb,
@@ -196,7 +198,7 @@ export class WebApiGateway implements DataverseGateway {
   private loadDefinitions(): Promise<EntityDefinition[]> {
     this.definitions ??= this.get(
       'EntityDefinitions?$select=LogicalName,MetadataId,EntitySetName,ObjectTypeCode,OwnershipType,' +
-        'IsCustomEntity,IsIntersect,DisplayName,Privileges',
+        'IsCustomEntity,IsBPFEntity,IsIntersect,DisplayName,Privileges',
     ).then((body) => body.value as EntityDefinition[]);
     return this.definitions;
   }
