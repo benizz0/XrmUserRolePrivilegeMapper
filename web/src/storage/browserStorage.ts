@@ -17,13 +17,19 @@ export class BrowserSurveyStore implements SurveyStore {
     for (let i = 0; i < this.storage.length; i++) {
       const key = this.storage.key(i);
       if (!key?.startsWith(this.prefix)) continue;
-      const survey = JSON.parse(this.storage.getItem(key)!);
-      summaries.push({
-        id: survey.id,
-        name: survey.name,
-        environment: survey.origin.environment,
-        modifiedOn: survey.modifiedOn,
-      });
+      try {
+        const survey = JSON.parse(this.storage.getItem(key)!);
+        summaries.push({
+          // La clé fait foi : c'est elle que load et remove utilisent.
+          id: key.slice(this.prefix.length),
+          name: survey.name ?? '',
+          environment: survey.origin?.environment ?? '',
+          modifiedOn: survey.modifiedOn ?? '',
+        });
+      } catch (error) {
+        // Une entrée illisible ne doit pas cacher les autres, comme dans SurveyFolder.cs.
+        console.warn(`Enquête illisible, ignorée : ${key}`, error);
+      }
     }
     return Promise.resolve(summaries);
   }
