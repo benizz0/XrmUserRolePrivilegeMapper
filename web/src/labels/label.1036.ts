@@ -24,9 +24,11 @@ export default {
   locale: LOCALE,
   name: 'Français',
   language: {
-    label: 'Langue',
-    names: 'Noms en',
-    namesHint: "Langue des noms venus de l'environnement : tables et titres du sitemap",
+    title: 'Langues',
+    label: "Langue de l'interface",
+    hint: "Textes de l'outil et de ses exports. Votre choix est mémorisé.",
+    names: "Langue des noms venus de l'environnement",
+    namesHint: "Tables et titres du sitemap. Revient à votre langue Dynamics à chaque ouverture de l'outil.",
     notSaved: "La langue n'a pas pu être enregistrée. La précédente reviendra à la prochaine ouverture.",
   },
 
