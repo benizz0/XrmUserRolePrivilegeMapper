@@ -7,6 +7,7 @@ import config from '../../solution/solution.config.json';
 import lock from '../package-lock.json';
 import { version } from '../package.json';
 import detectHost from '../src/gateway/detectHost.ts?raw';
+import { LANGUAGES, type Language } from '../src/labels';
 
 // Ces valeurs sont écrites à plusieurs endroits, dans des langages différents : rien d'autre ne les relie.
 const all = (text: string, pattern: RegExp): string[] => [...text.matchAll(new RegExp(pattern, 'gm'))].map((m) => m[1]!);
@@ -30,7 +31,8 @@ it('une seule version partout', () => {
 
 describe('paquets de la solution', () => {
   type FileName = '[Content_Types].xml' | 'solution.xml' | 'customizations.xml';
-  const buildManifests = untypedBuild as (from: typeof config, target: string, managed: boolean) => Record<FileName, string>;
+  const buildManifests = (from: typeof config, target: string, managed: boolean, languages = LANGUAGES): Record<FileName, string> =>
+    untypedBuild(from, languages, target, managed);
   const parse = (xml: string) => new DOMParser().parseFromString(xml, 'text/xml');
 
   it('une cible par version de Dynamics visée', () => expect(Object.keys(config.targets)).toEqual(['8.2', '9.1', '9.2']));
@@ -63,8 +65,6 @@ describe('paquets de la solution', () => {
     const text = (tag: string) => publisher.getElementsByTagName(tag)[0]!.textContent;
     expect(text('UniqueName')).toBe('Benizz0');
     expect(text('CustomizationPrefix')).toBe(config.customizationPrefix);
-    // Les deux langues, comme le reste de la solution : un éditeur nommé en français seul n'a pas été essayé en anglais.
-    expect([...publisher.getElementsByTagName('LocalizedName')].map((n) => n.getAttribute('languagecode'))).toEqual(['1033', '1036']);
     const names = [
       ...all(files['solution.xml'], /schemaName="([^"]+)"/),
       ...all(files['customizations.xml'], /<(?:Area|Group|SubArea) Id="([^"]+)"/),
@@ -105,12 +105,45 @@ describe('paquets de la solution', () => {
     expect([...app!.getElementsByTagName('Role')].map((r) => r.getAttribute('id'))).toEqual(
       Object.values(config.appModule.roles).map((id) => `{${id}}`),
     );
-    for (const titles of root.getElementsByTagName('Titles')) {
-      expect([...titles.children].map((t) => t.getAttribute('LCID'))).toEqual(['1033', '1036']);
-    }
-    for (const names of [...app!.getElementsByTagName('LocalizedNames'), ...app!.getElementsByTagName('Descriptions')]) {
-      expect([...names.children].map((n) => n.getAttribute('languagecode'))).toEqual(['1033', '1036']);
-    }
+  });
+
+  // Une langue de plus que celles du dépôt : un texte ou un LCID resté en dur dans un modèle ne la suivrait pas.
+  const [model] = LANGUAGES;
+  const added: Language = {
+    lcid: 1031,
+    labels: {
+      ...model!.labels,
+      solution: { name: 'Name <1031> & "Co"', description: 'Beschreibung', group: 'Sicherheit' },
+      app: { ...model!.labels.app, title: 'Zugriffe' },
+    },
+  };
+  const languages = [...LANGUAGES, added].sort((a, b) => a.lcid - b.lcid);
+
+  it.each(['8.2', '9.1', '9.2'])('%s : chaque langue de web/src/labels est dans la solution', (target) => {
+    const files = buildManifests(config, target, true, [added, ...LANGUAGES]);
+    const solution = parse(files['solution.xml']).documentElement;
+    const customizations = parse(files['customizations.xml']).documentElement;
+    /** Les textes de chaque bloc `tag`, dans l'ordre du fichier. */
+    const read = (from: Element, tag: string, text: string, lcid: string) =>
+      [...from.getElementsByTagName(tag)].map((block) =>
+        [...block.children].map((c) => [Number(c.getAttribute(lcid)), c.getAttribute(text)]),
+      );
+    const localized = (from: Element, tag: string) => read(from, tag, 'description', 'languagecode');
+    const expected = (textOf: (labels: Language['labels']) => string) => languages.map((l) => [l.lcid, textOf(l.labels)]);
+    const names = expected((l) => l.solution.name);
+    const descriptions = expected((l) => l.solution.description);
+
+    expect(all(files['customizations.xml'], /<Language>(\d+)</).map(Number)).toEqual(languages.map((l) => l.lcid));
+    // Le second bloc est celui de l'éditeur, dont les descriptions sont vides.
+    expect(localized(solution, 'LocalizedNames')).toEqual([names, expected(() => 'Benizz0')]);
+    expect(localized(solution, 'Descriptions')).toEqual([descriptions, []]);
+
+    const hasApp = target !== '8.2';
+    expect(localized(customizations, 'LocalizedNames')).toEqual(hasApp ? [names, names] : []);
+    expect(localized(customizations, 'Descriptions')).toEqual(hasApp ? [descriptions] : []);
+    expect(read(customizations, 'Titles', 'Title', 'LCID')).toEqual(
+      hasApp ? [names, expected((l) => l.solution.group), expected((l) => l.app.title)] : [],
+    );
   });
 
   it("8.2 : ni application ni icône SVG, que cette version ne connaît pas", () => {

@@ -4,26 +4,22 @@
       <SiteMap>
         <Area Id="bnz_area" ShowGroups="true">
           <Titles>
-            <Title LCID="1033" Title="User Role Privilege Mapper" />
-            <Title LCID="1036" Title="Cartographie des accès" />
+            {{AREA_TITLES}}
           </Titles>
           <Group Id="bnz_group" IsProfile="false">
             <Titles>
-              <Title LCID="1033" Title="Security" />
-              <Title LCID="1036" Title="Sécurité" />
+              {{GROUP_TITLES}}
             </Titles>
             <SubArea Id="bnz_accessmap" Icon="$webresource:{{ICON}}" VectorIcon="$webresource:{{ICON}}" Url="$webresource:{{PAGE}}" AvailableOffline="false" PassParams="false">
               <Titles>
-                <Title LCID="1033" Title="Access map" />
-                <Title LCID="1036" Title="Cartographie des accès" />
+                {{PAGE_TITLES}}
               </Titles>
             </SubArea>
           </Group>
         </Area>
       </SiteMap>
       <LocalizedNames>
-        <LocalizedName description="User Role Privilege Mapper" languagecode="1033" />
-        <LocalizedName description="Cartographie des accès" languagecode="1036" />
+        {{NAMES}}
       </LocalizedNames>
     </AppModuleSiteMap>
   </AppModuleSiteMaps>
@@ -41,12 +37,10 @@
 {{ROLES}}
       </AppModuleRoleMaps>
       <LocalizedNames>
-        <LocalizedName description="User Role Privilege Mapper" languagecode="1033" />
-        <LocalizedName description="Cartographie des accès" languagecode="1036" />
+        {{NAMES}}
       </LocalizedNames>
       <Descriptions>
-        <Description description="Shows who can access which tables, and why." languagecode="1033" />
-        <Description description="Montre en graphe qui accède à quelles entités, et pourquoi." languagecode="1036" />
+        {{DESCRIPTIONS}}
       </Descriptions>
     </AppModule>
   </AppModules>

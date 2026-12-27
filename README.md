@@ -182,7 +182,8 @@ Tous les textes d'une langue sont dans un fichier, nommé par son LCID comme dan
 2. Y changer `LOCALE` et `name`, puis traduire les textes. Un texte absent fait échouer `npm --prefix web run typecheck`,
    et un `LOCALE` oublié, `npm --prefix web test`.
 
-Rien d'autre à changer : la langue apparaît dans la liste, et toutes ses variantes régionales la reçoivent.
+Rien d'autre à changer : la langue apparaît dans la liste, et toutes ses variantes régionales la reçoivent. La solution et
+l'application Dynamics la reçoivent aussi à la prochaine compilation.
 
 ### Organisation du dépôt
 

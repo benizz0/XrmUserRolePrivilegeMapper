@@ -5,10 +5,11 @@
 //
 // L'interface doit déjà être compilée : scripts/Build-Solution.ps1 s'en charge.
 // Principe repris de https://github.com/benizz0/XSLT-Patch-Dynamics-365 : ce qui change d'une cible à l'autre est dans
-// solution/solution.config.json, le reste dans solution/templates.
+// solution/solution.config.json, le reste dans solution/templates. Les textes affichés viennent de web/src/labels.
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createZip } from './lib/zip.mjs';
 
 const SCRIPT = fileURLToPath(import.meta.url);
@@ -21,12 +22,41 @@ function assert(condition, message) {
 const escapeXml = (text) =>
   String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
+/** Une liste donne une ligne par élément, avec le retrait de son jeton dans le modèle. */
 function fillTemplate(name, tokens) {
-  return fs.readFileSync(fromRoot('solution', 'templates', name), 'utf8').replace(/\{\{(\w+)\}\}/g, (_, key) => {
+  return fs.readFileSync(fromRoot('solution', 'templates', name), 'utf8').replace(/(^ *)?\{\{(\w+)\}\}/gm, (_, indent = '', key) => {
     assert(Object.hasOwn(tokens, key), `${name} : jeton {{${key}}} inconnu.`);
-    return tokens[key];
+    return [tokens[key]].flat().map((line) => indent + line).join('\n');
   });
 }
+
+/** Nom propre, écrit pour chaque langue : un éditeur nommé dans une partie des langues seulement n'a pas été essayé. */
+const PUBLISHER = 'Benizz0';
+
+/**
+ * Langues de l'interface. Node seul ne lit pas ces fichiers (`import.meta.glob`, imports sans extension) : Vite les charge.
+ * Il est installé dans web/, donc introuvable par un import écrit ici.
+ */
+async function loadLanguages() {
+  const web = fromRoot('web');
+  const vite = createRequire(path.join(web, 'package.json')).resolve('vite');
+  const { runnerImport } = await import(pathToFileURL(vite));
+  const options = { root: web, configFile: false, logLevel: 'error' };
+  const { module } = await runnerImport(path.join(web, 'src', 'labels', 'index.ts'), options);
+  return module.LANGUAGES;
+}
+
+const titlesXml = (languages, textOf) =>
+  languages.map(({ lcid, labels }) => `<Title LCID="${lcid}" Title="${escapeXml(textOf(labels))}" />`);
+
+const localizedXml = (tag, languages, textOf) =>
+  languages.map(({ lcid, labels }) => `<${tag} description="${escapeXml(textOf(labels))}" languagecode="${lcid}" />`);
+
+/** Nom et description : les mêmes pour la solution et pour l'application. */
+const identityXml = (languages) => ({
+  NAMES: localizedXml('LocalizedName', languages, (labels) => labels.solution.name),
+  DESCRIPTIONS: localizedXml('Description', languages, (labels) => labels.solution.description),
+});
 
 /** 8.2 refuse tout autre caractère à l'import (0x8004F117), tiret compris. 9.x est plus souple : 8.2 fixe la règle. */
 const WEB_RESOURCE_NAME = /^\w[\w.]*(\/[\w.]+)*$/;
@@ -85,13 +115,17 @@ const webResourceXml = (resource) => `    <WebResource>
       <FileName>/${packagePath(resource)}</FileName>
     </WebResource>`;
 
-const appModuleXml = ({ page, appModule, webResources }) =>
+const appModuleXml = ({ page, appModule, webResources }, languages) =>
   fillTemplate('AppModule.xml', {
     UNIQUE_NAME: appModule.uniqueName,
     INTRODUCED_VERSION: appModule.introducedVersion,
     PAGE: escapeXml(page),
     ICON: escapeXml(appModule.icon),
     ICON_ID: webResources.find(({ name }) => name === appModule.icon).id,
+    ...identityXml(languages),
+    AREA_TITLES: titlesXml(languages, (labels) => labels.solution.name),
+    GROUP_TITLES: titlesXml(languages, (labels) => labels.solution.group),
+    PAGE_TITLES: titlesXml(languages, (labels) => labels.app.title),
     ROLES: Object.values(appModule.roles)
       .map((id) => `        <Role id="{${id}}" />`)
       .join('\n'),
@@ -104,9 +138,11 @@ ${paths.map((p) => `  <Override PartName="/${p}" ContentType="application/octet-
 </Types>
 `;
 
-/** Les trois XML d'un paquet, par nom de fichier. */
-export function buildManifests(config, targetKey, managed) {
+/** Les trois XML d'un paquet, par nom de fichier. `available` : les langues, telles que `LANGUAGES` de web/src/labels. */
+export function buildManifests(config, available, targetKey, managed) {
   checkConfig(config);
+  // L'interface trie par nom de langue ; ici l'ordre ne dépend que des LCID.
+  const languages = [...available].sort((a, b) => a.lcid - b.lcid);
   const target = config.targets[targetKey];
   assert(target, `Cible ${targetKey} inconnue : ${Object.keys(config.targets).join(', ')}.`);
   const behavior = target.rootComponentBehavior ? ' behavior="0"' : '';
@@ -120,6 +156,9 @@ export function buildManifests(config, targetKey, managed) {
       ORGANIZATION_VERSION: target.organizationVersion,
       PACKAGE_VERSION: target.packageVersion,
       GENERATED_BY: target.generatedBy,
+      ...identityXml(languages),
+      PUBLISHER,
+      PUBLISHER_NAMES: localizedXml('LocalizedName', languages, () => PUBLISHER),
       VERSION: config.version,
       MANAGED: managed ? '1' : '0',
       CONFIGURATION_PAGE: escapeXml(config.page),
@@ -133,7 +172,8 @@ export function buildManifests(config, targetKey, managed) {
         ? ` OrganizationVersion="${target.organizationVersion}" OrganizationSchemaType="Full"`
         : '',
       WEB_RESOURCES: webResources.map(webResourceXml).join('\n'),
-      APP_MODULE: target.appModule ? appModuleXml(config) : '',
+      APP_MODULE: target.appModule ? appModuleXml(config, languages) : '',
+      LANGUAGES: languages.map(({ lcid }) => `<Language>${lcid}</Language>`),
     }),
   };
 }
@@ -150,14 +190,15 @@ function readTargets(args) {
   return targets;
 }
 
-function main() {
+async function main() {
   const config = JSON.parse(fs.readFileSync(fromRoot('solution', 'solution.config.json'), 'utf8'));
   const asked = readTargets(process.argv.slice(2));
+  const languages = await loadLanguages();
   const contents = new Map(config.webResources.map(({ name, source }) => [name, fs.readFileSync(fromRoot(source))]));
   // Tout est préparé avant d'écrire : une cible fausse ne laisse pas une partie des zips.
   const packages = (asked.length ? asked : Object.keys(config.targets)).flatMap((target) =>
     [false, true].map((managed) => {
-      const manifests = Object.entries(buildManifests(config, target, managed));
+      const manifests = Object.entries(buildManifests(config, languages, target, managed));
       const entries = [
         ...manifests.map(([name, xml]) => ({ name, data: Buffer.from(xml, 'utf8') })),
         ...webResourcesOf(config, config.targets[target]).map((r) => ({ name: packagePath(r), data: contents.get(r.name) })),
@@ -175,7 +216,7 @@ function main() {
 // Importé par les tests : ne rien produire. Le chemin réel, car Windows ignore la casse de celui qu'on tape.
 if (process.argv[1] && fs.realpathSync.native(process.argv[1]) === fs.realpathSync.native(SCRIPT)) {
   try {
-    main();
+    await main();
   } catch (error) {
     console.error(`Échec : ${error.message}`);
     process.exit(1);
