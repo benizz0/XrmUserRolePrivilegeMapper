@@ -74,7 +74,7 @@ export function SurveyList(props: Props) {
 function SurveyTable(props: Props & { foreign?: boolean }) {
   const { surveys, ready, foreign } = props;
   return (
-    <table class="list">
+    <table class="list surveys">
       <thead>
         <tr>
           <th scope="col">{labels.surveys.name}</th>

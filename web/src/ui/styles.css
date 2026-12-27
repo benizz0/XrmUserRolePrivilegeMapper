@@ -257,6 +257,19 @@ main {
   cursor: pointer;
 }
 
+/* Les deux listes d'enquêtes sont deux tableaux : sans largeurs communes, leurs colonnes se décalent. */
+table.surveys thead th:nth-child(1) {
+  width: 28%;
+}
+
+table.surveys thead th:nth-child(2) {
+  width: 18%;
+}
+
+table.surveys thead th:nth-child(3) {
+  width: 16%;
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;
