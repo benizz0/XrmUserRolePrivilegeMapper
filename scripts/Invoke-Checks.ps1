@@ -23,5 +23,5 @@ Invoke-Step "Tests de l'interface" { npm --prefix $web test }
 Invoke-Step 'Tests du plugin' {
     dotnet test (Join-Path $root 'UserRolePrivilegeMapper.Tests') -c Release --no-build --nologo
 }
-Invoke-Step 'Solution Dynamics' { & (Join-Path $PSScriptRoot 'Build-Solution.ps1') -SkipWebBuild }
+Invoke-Step 'Solutions Dynamics' { & (Join-Path $PSScriptRoot 'Build-Solution.ps1') -All -SkipWebBuild }
 Write-Host "`nTout est bon." -ForegroundColor Green
