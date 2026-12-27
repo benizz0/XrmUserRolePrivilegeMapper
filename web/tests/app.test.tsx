@@ -202,7 +202,7 @@ describe('enquête', () => {
     HTMLDialogElement.prototype.showModal ??= function () {
       this.open = true;
     };
-    const option = () => root.querySelector<HTMLOptionElement>('.toolbar option[value=siteMap]')!;
+    const option = () => root.querySelector<HTMLOptionElement>('.graph-options option[value=siteMap]')!;
     start();
     await click('Vide');
     await check('Compte');
@@ -884,6 +884,113 @@ describe('graphe', () => {
     await vi.waitFor(() => expect(drawn.layout).toEqual(compact));
   });
 
+  const panel = () => root.querySelector<HTMLElement>('.graph-options')!;
+  const slide = async (label: string, value: number) => {
+    const slider = await field(label);
+    slider.value = String(value);
+    slider.dispatchEvent(new InputEvent('input', { bubbles: true }));
+  };
+
+  it('la barre garde la recherche, le bouton du panneau et la légende ; le panneau, fermé au départ, a le reste', async () => {
+    await store(choose);
+    start();
+    await click('Enquête test');
+    await sees('utilisateurs retenus');
+    expect([...root.querySelector('.toolbar')!.children].map((e) => e.tagName)).toEqual(['INPUT', 'DATALIST', 'BUTTON', 'UL']);
+    const button = named('Options du graphe')!;
+    const state = () => [button.getAttribute('aria-expanded'), panel().hidden];
+    expect(state()).toEqual(['false', true]);
+    expect(button.getAttribute('aria-controls')).toBe(panel().id);
+    for (const text of ['Action', 'Par division', 'Regrouper les accès', 'Entités', 'Garder proches', 'Vue aérée', 'Exporter le graphe']) {
+      expect(panel().textContent).toContain(text);
+    }
+    await click('Options du graphe');
+    await vi.waitFor(() => expect(state()).toEqual(['true', false]));
+    await click('Options du graphe');
+    await vi.waitFor(() => expect(state()).toEqual(['false', true]));
+  });
+
+  it('les curseurs règlent la disposition, montrent leur valeur et se rétablissent', async () => {
+    await store(choose);
+    const fetchAll = vi.fn(host.gateway.fetchAll);
+    start({ fetchAll });
+    await click('Enquête test');
+    await click('PlantUML');
+    await vi.waitFor(() => expect(exported).toHaveLength(1));
+    const usual = drawn.layout!;
+    const reads = fetchAll.mock.calls.length;
+    const columns = (kind: string) =>
+      [...new Set([...drawn.layout!.positions].filter(([id]) => id.startsWith(`${kind}:`)).map(([, p]) => p.x))].sort((a, b) => a - b);
+    const values = async () => [(await field('Espace entre')).value, (await field('Éléments en hauteur')).value];
+    const [users, teams] = [columns('user'), columns('team')];
+    expect(await values()).toEqual(['130', '24']);
+
+    await slide('Espace entre', 200);
+    await vi.waitFor(() => expect(columns('team')[0]).toBe(teams[0]! + 70));
+    expect((await field('Espace entre')).closest('label')!.textContent).toBe('Espace entre les colonnes200');
+    await click('PlantUML');
+    await vi.waitFor(() => expect(exported).toHaveLength(2));
+    expect(exported[1]!.content).toBe(exported[0]!.content);
+
+    await slide('Éléments en hauteur', 5);
+    await vi.waitFor(() => expect(columns('user').length).toBeGreaterThan(users.length));
+    expect(await values()).toEqual(['200', '5']);
+
+    await click('Rétablir');
+    await vi.waitFor(() => expect(drawn.layout).toEqual(usual));
+    expect(await values()).toEqual(['130', '24']);
+    expect(fetchAll).toHaveBeenCalledTimes(reads);
+    expect(host.setUnsaved).toHaveBeenLastCalledWith(false);
+  });
+
+  it('les options restent après un passage par les filtres, pas dans l’enquête ouverte ensuite', async () => {
+    await store((s) => {
+      choose(s);
+      s.options.verbs = ['Create', 'Read'];
+    });
+    start();
+    await click('Enquête test');
+    await click('Options du graphe');
+    await slide('Espace entre', 200);
+    await check('Vue aérée');
+    await check('Créer');
+    await vi.waitFor(() => expect(panel().querySelector('summary')!.textContent).toBe('Action : Créer'));
+
+    await click('Filtres');
+    // Une action que l'enquête n'étudie plus ne peut pas rester choisie : le graphe n'aurait plus aucun trait.
+    await check('Créer');
+    await click('Graphe');
+    expect((await field('Espace entre')).value).toBe('200');
+    expect((await field('Vue aérée')).checked).toBe(true);
+    expect(panel().hidden).toBe(false);
+    expect(panel().querySelector('summary')!.textContent).toBe('Action : Toutes');
+
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    await click('Enquêtes');
+    await click('Enquête test');
+    expect((await field('Espace entre')).value).toBe('130');
+    expect((await field('Vue aérée')).checked).toBe(false);
+    expect(panel().hidden).toBe(true);
+  });
+
+  it('ouvrir les options réduit la place de la fiche, les fermer la lui rend', async () => {
+    const room = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(1000);
+    await store(choose);
+    start();
+    await click('Enquête test');
+    await sees('utilisateurs retenus');
+    await find('Exporter vers Excel · Privilèges divers');
+    const max = (expected: string) =>
+      vi.waitFor(() => expect(root.querySelector('[role=separator]')!.getAttribute('aria-valuemax')).toBe(expected));
+    await max('680');
+    room.mockReturnValue(740);
+    await click('Options du graphe');
+    await max('420');
+    room.mockReturnValue(1000);
+    await click('Options du graphe');
+    await max('680');
+  });
+
   it('le panneau se règle à la souris et au clavier, dans ses limites, et garde sa largeur', async () => {
     // jsdom ne met pas en page : 1000 px de large, dont 320 réservés au graphe.
     const room = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(1000);
@@ -960,8 +1067,9 @@ describe('graphe', () => {
     });
     start();
     await click('Enquête test');
+    await click('Options du graphe');
     const summary = await vi.waitFor(() => {
-      const found = [...root.querySelectorAll<HTMLElement>('.toolbar summary')].find((s) => s.textContent!.startsWith('Action'));
+      const found = [...root.querySelectorAll<HTMLElement>('.graph-options summary')].find((s) => s.textContent!.startsWith('Action'));
       if (!found) throw new Error('Menu des actions absent');
       return found;
     });
@@ -1204,7 +1312,7 @@ describe('langue des noms', () => {
     await pick(1033);
     await click('Enquête test');
     await sees('utilisateurs retenus');
-    const grouping = root.querySelector('.toolbar option[value=siteMap]')!.closest('select')!;
+    const grouping = root.querySelector('.graph-options option[value=siteMap]')!.closest('select')!;
     grouping.value = 'siteMap';
     grouping.dispatchEvent(new Event('change', { bubbles: true }));
     await vi.waitFor(async () => {

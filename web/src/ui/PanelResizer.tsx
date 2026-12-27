@@ -13,11 +13,13 @@ interface Props {
   /** Élément réglé, pour les lecteurs d'écran. */
   controls: string;
   width: number;
+  /** Un panneau ouvert à gauche du graphe prend de la place sans que la fenêtre change de taille. */
+  beside: boolean;
   onResize(width: number): void;
 }
 
 /** Séparateur à gauche du panneau de détail : se tire, ou se déplace avec les flèches, Début et Fin. */
-export function PanelResizer({ controls, width, onResize }: Props) {
+export function PanelResizer({ controls, width, beside, onResize }: Props) {
   const separator = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; width: number } | null>(null);
   const [max, setMax] = useState(width);
@@ -27,7 +29,7 @@ export function PanelResizer({ controls, width, onResize }: Props) {
     measure();
     window.addEventListener('resize', measure);
     return () => window.removeEventListener('resize', measure);
-  }, []);
+  }, [beside]);
 
   const shown = Math.min(width, max);
   const resize = (wanted: number) => {

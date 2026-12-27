@@ -21,6 +21,7 @@ import { loadDirectory } from '../data/directory';
 import type { Host, HostContext, SurveySummary } from '../gateway/types';
 import { activeLanguage, errorText, labels } from '../labels';
 import { showLanguage } from './labels';
+import { DEFAULT_OPTIONS } from './GraphOptions';
 import { GraphPage } from './GraphPage';
 import { ImportDialog, type Picked } from './ImportDialog';
 import { LanguageChoices } from './LanguageChoices';
@@ -49,6 +50,7 @@ export function App({ host }: { host: Host }) {
   const [dropped, setDropped] = useState<FilterItem[]>([]);
   /** La connexion a changé d'environnement pendant qu'une enquête modifiée était ouverte. */
   const [moved, setMoved] = useState(false);
+  const [graphOptions, setGraphOptions] = useState(DEFAULT_OPTIONS);
   const [importing, setImporting] = useState<SourceKind | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [attempt, setAttempt] = useState(0);
@@ -162,6 +164,11 @@ export function App({ host }: { host: Host }) {
   };
 
   useEffect(() => host.setUnsaved(dirty), [host, dirty]);
+
+  // On passe toujours par la liste, donc par aucune enquête ouverte, avant d'en ouvrir une autre.
+  useEffect(() => {
+    if (!survey) setGraphOptions(DEFAULT_OPTIONS);
+  }, [survey]);
 
   // Après un changement de connexion, les identifiants de l'enquête ouverte sont ceux de l'ancien environnement ; après une
   // actualisation, certains n'existent plus. Une langue ne change que sur le menu principal, sans enquête ouverte : ici,
@@ -451,6 +458,8 @@ export function App({ host }: { host: Host }) {
           <GraphPage
             access={graph.access}
             error={graph.error}
+            options={graphOptions}
+            onOptions={(change) => setGraphOptions((current) => ({ ...current, ...change }))}
             onRetry={graph.retry}
             onEdit={() => setPage('edit')}
             onExport={(extension, content) =>
