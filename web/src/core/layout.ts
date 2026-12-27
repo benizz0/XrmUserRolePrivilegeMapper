@@ -1,3 +1,4 @@
+import type { Arrangement, Group } from './arrangement';
 import type { AccessGraph, GraphNode, NodeKind } from './graph';
 
 export const NODE_WIDTH = 190;
@@ -13,8 +14,7 @@ const MAX_ROWS = 24;
 const SWEEPS = 6;
 
 /** Une colonne empile une ou plusieurs familles : les privilèges sans table passent sous les entités. */
-const COLUMNS: readonly (readonly NodeKind[])[] = [['user'], ['team'], ['role'], ['entity', 'privilege']];
-export const KIND_ORDER = COLUMNS.flat();
+export const COLUMNS: readonly (readonly NodeKind[])[] = [['user'], ['team'], ['role'], ['entity', 'privilege']];
 
 export interface Point {
   x: number;
@@ -22,13 +22,19 @@ export interface Point {
 }
 
 export interface Layout {
+  /** Dans l'ordre d'affichage : colonne par colonne, de haut en bas. Les exports le suivent. */
   positions: Map<string, Point>;
   /** Milieu horizontal et haut de chaque famille, pour les titres. */
   headers: { kind: NodeKind; x: number; y: number }[];
 }
 
-/** Colonnes utilisateurs, équipes, rôles, entités et privilèges, ordonnées pour limiter les croisements d'arêtes. */
-export function layoutColumns(graph: AccessGraph, groupByUnit: boolean): Layout {
+/**
+ * Colonnes utilisateurs, équipes, rôles, entités et privilèges. Dans une famille : d'abord l'ordre choisi à la main,
+ * puis celui qui limite les croisements d'arêtes.
+ */
+export function layoutColumns(graph: AccessGraph, arrangement: Arrangement): Layout {
+  const chosen = new Map(graph.nodes.map((n) => [n.id, arrangement.rank(n)]));
+  const byChoice = (a: GraphNode, b: GraphNode) => compare(chosen.get(a.id)!, chosen.get(b.id)!);
   const neighbours = new Map<string, string[]>(graph.nodes.map((n) => [n.id, []]));
   for (const edge of graph.edges) {
     if (edge.kind === 'hierarchy') continue;
@@ -40,7 +46,7 @@ export function layoutColumns(graph: AccessGraph, groupByUnit: boolean): Layout 
       .map((kind) =>
         graph.nodes
           .filter((n) => n.kind === kind)
-          .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true })),
+          .sort((a, b) => byChoice(a, b) || a.label.localeCompare(b.label, undefined, { numeric: true })),
       )
       .filter((section) => section.length > 0),
   );
@@ -59,7 +65,7 @@ export function layoutColumns(graph: AccessGraph, groupByUnit: boolean): Layout 
           return [node.id, linked.length ? mean : rank.get(node.id)!];
         }),
       );
-      for (const section of column) section.sort((a, b) => weight.get(a.id)! - weight.get(b.id)!);
+      for (const section of column) section.sort((a, b) => byChoice(a, b) || weight.get(a.id)! - weight.get(b.id)!);
       setRanks(column);
     }
   }
@@ -70,7 +76,7 @@ export function layoutColumns(graph: AccessGraph, groupByUnit: boolean): Layout 
   for (const column of columns) {
     if (column.length === 0) continue;
     const sections = column.map((nodes) => {
-      const blocks = groupByUnit ? groupUnits(nodes) : [nodes];
+      const blocks = splitGroups(nodes, arrangement);
       const width = Math.max(1, Math.ceil(nodes.length / MAX_ROWS));
       const rows = blocks.map((block) => Math.ceil(block.length / width));
       const height = rows.reduce((sum, r) => sum + r * ROW, 0) + (blocks.length - 1) * GROUP_GAP;
@@ -97,8 +103,18 @@ export function layoutColumns(graph: AccessGraph, groupByUnit: boolean): Layout 
   return { positions, headers };
 }
 
-function groupUnits(column: GraphNode[]): GraphNode[][] {
-  const groups = new Map<string | null, GraphNode[]>();
-  for (const node of column) groups.set(node.businessUnitId, [...(groups.get(node.businessUnitId) ?? []), node]);
-  return [...groups.values()];
+/** Infinity - Infinity ne donne pas 0. */
+const compare = (a: number, b: number): number => (a === b ? 0 : a - b);
+
+function splitGroups(column: GraphNode[], arrangement: Arrangement): GraphNode[][] {
+  const blocks = new Map<string | null, { group: Group | null; nodes: GraphNode[] }>();
+  for (const node of column) {
+    const group = arrangement.group(node);
+    const block = blocks.get(group?.id ?? null);
+    if (block) block.nodes.push(node);
+    else blocks.set(group?.id ?? null, { group, nodes: [node] });
+  }
+  return [...blocks.values()]
+    .sort((a, b) => compare(a.group?.rank ?? Infinity, b.group?.rank ?? Infinity))
+    .map((b) => b.nodes);
 }

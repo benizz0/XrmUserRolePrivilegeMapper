@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { AccessEngine } from '../src/core/access';
 import { parseForm, parseSiteMap, parseViewJoins } from '../src/core/customizationXml';
+import { arrange } from '../src/core/arrangement';
 import {
   buildGraph,
   highlightAccess,
@@ -40,9 +41,13 @@ async function graphOf(configure: (survey: Survey) => void, groupIdenticalUsers 
   const candidates = directory.users.filter((u) => scope.candidate(u)).map((u) => u.id);
   const engine = new AccessEngine(directory, await loadAssignments(gateway, directory, candidates, [...targets.entities, ...targets.privileges]));
   const graph = buildGraph(engine, scope, targets, { groupIdenticalUsers });
+  const layout = (byUnit = false) => layoutColumns(graph, arrange(directory, survey, { byUnit }));
+  /** Noms d'une famille, dans l'ordre d'affichage. */
+  const shown = (kind: string, byUnit = false) =>
+    [...layout(byUnit).positions.keys()].map((n) => graph.nodes.find((x) => x.id === n)!).filter((n) => n.kind === kind).map((n) => n.label);
   const labels = (kind: string) => graph.nodes.filter((n) => n.kind === kind).map((n) => n.label).sort();
   const id = (label: string) => graph.nodes.find((n) => n.label === label)!.id;
-  return { graph, engine, labels, id };
+  return { graph, engine, labels, id, layout, shown };
 }
 
 describe('graphe', () => {
@@ -58,7 +63,7 @@ describe('graphe', () => {
   it('une équipe incluse désigne ses membres, sauf ceux exclus', async () => {
     const { labels } = await graphOf((s) => {
       s.filters.teams.refs = [pick('teams', 'Projet Atlas')];
-      s.filters.users = { mode: 'exclude', refs: [pick('users', 'Hugo')] };
+      s.filters.users = { mode: 'exclude', order: 'auto', refs: [pick('users', 'Hugo')] };
     });
     expect(labels('user')).toEqual(['Marc Leroy']);
     expect(labels('team')).toEqual(['Projet Atlas']);
@@ -77,7 +82,7 @@ describe('graphe', () => {
 
   it('exclure une division écarte aussi ses enfants', async () => {
     const { labels } = await graphOf((s) => {
-      s.filters.businessUnits = { mode: 'exclude', refs: [pick('businessUnits', 'France')] };
+      s.filters.businessUnits = { mode: 'exclude', order: 'auto', refs: [pick('businessUnits', 'France')] };
     });
     expect(labels('user')).toContain('Tom Wauters');
     expect(labels('user')).not.toContain('Marc Leroy');
@@ -145,12 +150,73 @@ describe('graphe', () => {
 
   it('retire les rôles exclus de l’affichage, pas du calcul', async () => {
     const { labels, engine } = await graphOf((s) => {
-      s.filters.roles = { mode: 'exclude', refs: [pick('roles', 'Commercial')] };
+      s.filters.roles = { mode: 'exclude', order: 'auto', refs: [pick('roles', 'Commercial')] };
     });
     expect(labels('role')).not.toContain('Commercial');
     const hugo = directory.users.find((u) => u.name === 'Hugo Perrin')!;
     const account = directory.entities.find((e) => e.logicalName === 'account')!;
     expect(engine.explainUser(hugo, account, 'Read').granted).toBe(true);
+  });
+});
+
+describe('ordre choisi', () => {
+  const manual = (s: Survey, dimension: Dimension, ...labels: string[]) => {
+    s.filters[dimension] = { mode: 'include', order: 'manual', refs: labels.map((l) => pick(dimension, l)) };
+  };
+
+  it('le graphe suit les entités et les rôles dans l’ordre donné', async () => {
+    for (const names of [
+      ['Tarif', 'Compte', 'Devis'],
+      ['Devis', 'Tarif', 'Compte'],
+    ]) {
+      const { shown } = await graphOf((s) => {
+        manual(s, 'entities', ...names);
+        manual(s, 'roles', 'Lecture globale', 'Commercial', 'Administrateur');
+      });
+      expect(shown('entity')).toEqual(names);
+      expect(shown('role')).toEqual(['Lecture globale', 'Commercial', 'Administrateur système']);
+    }
+  });
+
+  it('en ordre automatique, celui du choix ne compte pas', async () => {
+    const order = async (...names: string[]) =>
+      (await graphOf((s) => void (s.filters.entities.refs = names.map((n) => pick('entities', n))))).shown('entity');
+    expect(await order('Tarif', 'Compte', 'Devis')).toEqual(await order('Devis', 'Tarif', 'Compte'));
+  });
+
+  it('les personnes venues d’une équipe suivent celles choisies, et le cadre de division passe avant l’ordre', async () => {
+    const { shown } = await graphOf((s) => {
+      manual(s, 'users', 'Tom', 'Nadia');
+      s.filters.teams.refs = [pick('teams', 'Projet Atlas')];
+    });
+    expect(shown('user').slice(0, 2)).toEqual(['Tom Wauters', 'Nadia Ferrand']);
+    expect(shown('user').slice(2).sort()).toEqual(['Hugo Perrin', 'Marc Leroy']);
+  });
+
+  it('un groupe de personnes identiques prend la place de la première', async () => {
+    const { shown } = await graphOf((s) => manual(s, 'users', 'Commercial Paris 3', 'Nadia', 'Commercial Paris 1'), true);
+    expect(shown('user')).toEqual(['2 utilisateurs, Paris', 'Nadia Ferrand']);
+  });
+
+  it('l’ordre des divisions range les cadres, et leurs enfants les suivent', async () => {
+    const units = async (...names: string[]) => {
+      const { graph, layout } = await graphOf((s) => manual(s, 'businessUnits', ...names));
+      const nodes = [...layout(true).positions.keys()].map((n) => graph.nodes.find((x) => x.id === n)!);
+      const seen = nodes.filter((n) => n.kind === 'user').map((n) => directory.businessUnits.find((b) => b.id === n.businessUnitId)!.name);
+      return [...new Set(seen)];
+    };
+    const [first, ...others] = await units('Belgique', 'France');
+    expect(first).toBe('Belgique');
+    expect(others.sort()).toEqual(['France', 'Lyon', 'Paris']);
+    expect((await units('France', 'Belgique')).pop()).toBe('Belgique');
+  });
+
+  it('se retrouve dans un autre environnement, où les identifiants diffèrent', () => {
+    const survey = createSurvey('x', '', '');
+    manual(survey, 'roles', 'Projet Atlas', 'Commercial');
+    const elsewhere = parseSurvey(serializeSurvey(survey).replaceAll(/"id": "0{7}4-/g, '"id": "00000099-'));
+    expect(elsewhere.filters.roles.refs[0]!.id).toMatch(/^00000099/);
+    expect(resolveSurvey(elsewhere, buildCatalog(directory)).survey.filters.roles).toEqual(survey.filters.roles);
   });
 });
 
@@ -178,8 +244,8 @@ describe('privilèges divers', () => {
   });
 
   it('les place sous les entités, dans la même colonne', async () => {
-    const { graph } = await graphOf(withPrivileges('Exporter vers Excel', 'Imprimer'));
-    const { positions, headers } = layoutColumns(graph, true);
+    const { graph, layout } = await graphOf(withPrivileges('Exporter vers Excel', 'Imprimer'));
+    const { positions, headers } = layout(true);
     const at = (kind: string) => graph.nodes.filter((n) => n.kind === kind).map((n) => positions.get(n.id)!);
     expect(Math.min(...at('privilege').map((p) => p.y))).toBeGreaterThan(Math.max(...at('entity').map((p) => p.y)));
     expect(at('privilege')[0]!.x).toBe(at('entity')[0]!.x);
@@ -229,6 +295,19 @@ describe('export texte', () => {
   };
   const write = (extension: string) => TEXT_FORMATS.find((f) => f.extension === extension)!.write(graph, style);
 
+  it('garde l’ordre reçu, que ni Graphviz ni PlantUML ne suivent sans contrainte', () => {
+    const people = ['c', 'a', 'b'].map((n) => node(`user:${n}`, 'user', n));
+    const ordered = { ...graph, nodes: [...people, ...graph.nodes.slice(1)], edges: [] };
+    const text = (extension: string) => TEXT_FORMATS.find((f) => f.extension === extension)!.write(ordered, style);
+    for (const { extension } of TEXT_FORMATS) {
+      const places = ['c', 'a', 'b'].map((n) => text(extension).search(new RegExp(`["\\[>]${n}["\\]<]`)));
+      expect(places, extension).toEqual([...places].sort((a, b) => a - b));
+      expect(Math.min(...places), extension).toBeGreaterThan(0);
+    }
+    expect(text('dot')).toContain('{ rank=same; edge [style=invis]; n1 -> n2 -> n3; }');
+    expect(text('puml')).toContain('title_user -[hidden]right- n1\nn1 -[hidden]right- n2\nn2 -[hidden]right- n3\n');
+  });
+
   it('PlantUML : balisage, directives et accents codés', () => {
     const text = write('puml');
     expect(text.startsWith('@startuml\n')).toBe(true);
@@ -236,7 +315,7 @@ describe('export texte', () => {
     expect(text).toContain('n2 -[#123456,thickness=2]-> n3 : Lire');
     expect(text).toContain('"R<U+00F4>le"');
     expect(text).toMatch(/^[\x00-\x7f]*$/);
-    expect(text).toContain('n1 .[#123456].> n1\n');
+    expect(text).toContain('n1 .[#123456]right.> n1\n');
   });
 
   it('Mermaid : guillemets, dièses et chevrons codés', () => {
@@ -375,7 +454,7 @@ describe('enquête', () => {
   it('se rattache à un autre environnement par clé, et signale ce qui manque', () => {
     const survey = createSurvey('x', '', '');
     survey.filters.roles.refs = [{ id: 'autre-id', key: 'COMMERCIAL', label: 'Commercial' }];
-    survey.filters.users = { mode: 'exclude', refs: [{ id: 'inconnu', key: 'inconnu', label: 'Inconnu' }] };
+    survey.filters.users = { mode: 'exclude', order: 'auto', refs: [{ id: 'inconnu', key: 'inconnu', label: 'Inconnu' }] };
     const { survey: resolved, missing } = resolveSurvey(survey, buildCatalog(directory));
     expect(resolved.filters.roles.refs).toEqual([pick('roles', 'Commercial')]);
     expect(missing).toEqual([{ dimension: 'users', ref: survey.filters.users.refs[0] }]);

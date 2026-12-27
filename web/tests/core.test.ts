@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
+import { moveItem, type Arrangement } from '../src/core/arrangement';
 import { SurveyScope, type AccessGraph, type GraphNode, type NodeKind } from '../src/core/graph';
 import { layoutColumns, NODE_HEIGHT, NODE_WIDTH } from '../src/core/layout';
 import { AccessMode, Depth, type Directory, type User } from '../src/core/model';
@@ -56,6 +57,11 @@ describe('disposition', () => {
     usersInScope: 0,
     usersWithoutAccess: [],
   });
+  const free: Arrangement = { rank: () => Infinity, group: () => null };
+  const byUnits: Arrangement = {
+    ...free,
+    group: (n) => (n.businessUnitId ? { id: n.businessUnitId, label: n.businessUnitId, rank: Infinity } : null),
+  };
   const many = (kind: NodeKind, count: number, unit: (n: number) => string | null = () => null) =>
     Array.from({ length: count }, (_, n) => node(kind, n, unit(n)));
 
@@ -67,7 +73,7 @@ describe('disposition', () => {
       ...many('entity', 60),
       ...many('privilege', 40),
     ];
-    const points = [...layoutColumns(graph(nodes), byUnit).positions.values()];
+    const points = [...layoutColumns(graph(nodes), byUnit ? byUnits : free).positions.values()];
     expect(points).toHaveLength(nodes.length);
     const overlaps = points.filter((a, i) =>
       points.some((b, j) => j > i && Math.abs(a.x - b.x) < NODE_WIDTH && Math.abs(a.y - b.y) < NODE_HEIGHT),
@@ -76,7 +82,7 @@ describe('disposition', () => {
   });
 
   it('saute une famille absente sans laisser de colonne vide', () => {
-    const { headers } = layoutColumns(graph([node('user', 1), node('role', 1)]), false);
+    const { headers } = layoutColumns(graph([node('user', 1), node('role', 1)]), free);
     const [users, roles] = headers;
     expect(headers.map((h) => h.kind)).toEqual(['user', 'role']);
     expect(roles!.x - users!.x).toBeLessThan(2 * NODE_WIDTH);
@@ -86,16 +92,22 @@ describe('disposition', () => {
     const edge = (source: string, target: string) => ({ id: source + target, source, target, kind: 'assigned' as const, verbs: {} });
     const { positions } = layoutColumns(
       graph([...many('user', 2), ...many('role', 2)], [edge('user:0', 'role:1'), edge('user:1', 'role:0')]),
-      false,
+      free,
     );
     const y = (id: string) => positions.get(id)!.y;
     expect(Math.sign(y('user:0') - y('user:1'))).toBe(Math.sign(y('role:1') - y('role:0')));
   });
 
   it("supporte un graphe vide", () => {
-    expect(layoutColumns(graph([]), true)).toEqual({ positions: new Map(), headers: [] });
+    expect(layoutColumns(graph([]), byUnits)).toEqual({ positions: new Map(), headers: [] });
   });
 });
+
+it.each([
+  [0, 2, 'bca'],
+  [2, 0, 'cab'],
+  [1, 1, 'abc'],
+])('déplacer de %i à %i donne %s', (from, to, result) => expect(moveItem([...'abc'], from, to).join('')).toBe(result));
 
 describe("largeur d'une arête", () => {
   const edge = (verbs: AccessGraph['edges'][number]['verbs']) => ({ id: '', source: '', target: '', kind: 'privilege' as const, verbs });
@@ -146,7 +158,7 @@ describe("portée d'une enquête", () => {
     ['exclude', ['b'], ['a', 'c']],
   ] as const)('mode %s, choisis %j : il reste %j', (mode, chosen, kept) => {
     const survey = createSurvey('t', '', '');
-    survey.filters.users = { mode, refs: chosen.map(ref) };
+    survey.filters.users = { mode, order: 'auto', refs: chosen.map(ref) };
     const scope = new SurveyScope(directory, survey);
     expect([user('a'), user('b'), user('c')].filter((u) => scope.user(u, [])).map((u) => u.id)).toEqual(kept);
   });
@@ -154,8 +166,8 @@ describe("portée d'une enquête", () => {
   it('chaque onglet a son mode : une équipe incluse ne ramène pas une personne exclue', () => {
     const team = (id: string) => ({ id, name: id, businessUnitId: 'siege', type: 0 });
     const survey = createSurvey('t', '', '');
-    survey.filters.teams = { mode: 'include', refs: [ref('t1')] };
-    survey.filters.users = { mode: 'exclude', refs: [ref('b')] };
+    survey.filters.teams = { mode: 'include', order: 'auto', refs: [ref('t1')] };
+    survey.filters.users = { mode: 'exclude', order: 'auto', refs: [ref('b')] };
     const kept = () => {
       const scope = new SurveyScope(directory, survey);
       const people = [user('a'), user('b'), user('c')];
@@ -182,9 +194,9 @@ describe('enquête', () => {
       teams: { allow: [], deny: [] },
     });
     expect(survey.version).toBe(SURVEY_VERSION);
-    expect(survey.filters.entities).toEqual({ mode: 'include', refs: [item('account')] });
-    expect(survey.filters.roles).toEqual({ mode: 'exclude', refs: [item('r')] });
-    expect(survey.filters.teams).toEqual({ mode: 'include', refs: [] });
+    expect(survey.filters.entities).toEqual({ mode: 'include', order: 'auto', refs: [item('account')] });
+    expect(survey.filters.roles).toEqual({ mode: 'exclude', order: 'auto', refs: [item('r')] });
+    expect(survey.filters.teams).toEqual({ mode: 'include', order: 'auto', refs: [] });
     expect(dropped).toEqual([]);
   });
 
@@ -193,16 +205,16 @@ describe('enquête', () => {
       businessUnits: { allow: [item('france')], deny: [item('lyon')] },
       users: { allow: [item('a')], deny: [item('a')] },
     });
-    expect(survey.filters.businessUnits).toEqual({ mode: 'include', refs: [item('france')] });
+    expect(survey.filters.businessUnits).toEqual({ mode: 'include', order: 'auto', refs: [item('france')] });
     // Inclure une liste devenue vide aurait tout montré, y compris la personne exclue.
-    expect(survey.filters.users).toEqual({ mode: 'exclude', refs: [item('a')] });
+    expect(survey.filters.users).toEqual({ mode: 'exclude', order: 'auto', refs: [item('a')] });
     expect(dropped.map((d) => `${d.dimension} ${d.ref.id}`)).toEqual(['users a', 'businessUnits lyon']);
   });
 
   it('les privilèges divers ne s’excluent pas, même demandé par le fichier', () => {
     const survey = createSurvey('t', '', '');
-    survey.filters.privileges = { mode: 'exclude', refs: [item('p')] };
-    expect(parseSurvey(serializeSurvey(survey)).filters.privileges).toEqual({ mode: 'include', refs: [] });
+    survey.filters.privileges = { mode: 'exclude', order: 'auto', refs: [item('p')] };
+    expect(parseSurvey(serializeSurvey(survey)).filters.privileges).toEqual({ mode: 'include', order: 'auto', refs: [] });
   });
 
   it('une version plus récente est refusée, pas lue de travers', () => {
