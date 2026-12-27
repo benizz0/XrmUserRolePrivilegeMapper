@@ -56,7 +56,9 @@ Une interface, deux hôtes. `web/src/gateway/detectHost.ts` choisit l'hôte au d
   lignes viennent d'une autre liste, `core/lineTables.ts`, que l'enquête ne change pas.
 - Une règle de droits non vérifiée s'affiche « ? », jamais comme un refus ni comme un accès.
 - **Aucun texte affiché hors de `web/src/labels`**, boîtes de dialogue de XrmToolBox comprises : la page envoie leurs
-  textes. Seule exception, le message d'échec de démarrage de WebView2, écrit en C# faute de page.
+  textes. La solution et l'application Dynamics aussi : `scripts/build.mjs` y écrit la section `solution` et `app.title`
+  de chaque langue. Deux exceptions : le message d'échec de démarrage de WebView2, écrit en C# faute de page, et les
+  libellés des ressources web dans `solution.config.json`, en anglais seulement.
 - La langue change sans recharger la page. Lire `labels` au moment d'afficher, jamais dans une constante de module. Un
   texte gardé avant d'être affiché se garde comme fonction : `LabelError` pour une erreur, `Directory.warnings`.
 - Deux langues indépendantes : celle de l'interface (`labels`) et celle des noms venus de l'environnement
@@ -71,7 +73,8 @@ Une interface, deux hôtes. `web/src/gateway/detectHost.ts` choisit l'hôte au d
 - 8.2 n'a pas `role.isinherited` (repli dans `loadRoles`), et son contexte n'a ni `userSettings` ni `organizationSettings` :
   passer par `getUserId`, `getUserLcid` et `getOrgUniqueName`. Pas encore essayé sur un environnement 8.2 réel.
 - Une solution par version visée. Ce qui change est dans `targets` de `solution/solution.config.json`, le reste dans
-  `solution/templates` ; `scripts/build.mjs` assemble. Contraintes apprises par
+  `solution/templates` ; `scripts/build.mjs` assemble. Il lit les langues avec `runnerImport` de Vite, une API
+  expérimentale : la vérifier en changeant de version de Vite. Contraintes apprises par
   [XSLT-Patch](https://github.com/benizz0/XSLT-Patch-Dynamics-365), sans essai d'import ici :
   - `generatedBy="CrmLive"` est refusé on-premises (`0x8004806B`) ; en ligne accepte `OnPremise` ;
   - le schéma de 8.2 refuse `OrganizationVersion` et `OrganizationSchemaType` dans `customizations.xml` (`0x8004801A`) ;
