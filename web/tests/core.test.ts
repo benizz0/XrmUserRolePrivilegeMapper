@@ -360,6 +360,17 @@ describe('enquête', () => {
     expect(parseSurvey(serializeSurvey(survey)).filters.privileges).toEqual({ mode: 'include', order: 'auto', refs: [] });
   });
 
+  it('garde le choix de masquer les équipes, éteint dans une enquête qui ne le connaît pas', () => {
+    const survey = createSurvey('t', '', '');
+    const { hideTeams, ...before } = survey.options;
+    expect(hideTeams).toBe(false);
+    for (const version of [2, SURVEY_VERSION]) {
+      expect(parseSurvey(JSON.stringify({ ...survey, version, options: before })).options.hideTeams).toBe(false);
+    }
+    survey.options.hideTeams = true;
+    expect(parseSurvey(serializeSurvey(survey)).options.hideTeams).toBe(true);
+  });
+
   it('reconnaît son environnement au GUID d’organisation, quelle que soit l’URL', () => {
     const org = '0b0b0b0b-0000-4000-8000-00000000000a';
     const url = 'https://demo.example/a';
