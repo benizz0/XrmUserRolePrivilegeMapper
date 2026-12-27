@@ -196,8 +196,14 @@ export default {
     clear: 'Tout effacer',
     addFrom: 'Ajouter depuis une app ou une solution',
     excluded: 'exclu',
-    moreResults: (count) =>
-      `${number(count)} ${plural(count, 'autre résultat', 'autres résultats')}. Précisez la recherche pour ${plural(count, 'le', 'les')} voir.`,
+  },
+
+  pager: {
+    list: (tab) => `Pages de la liste : ${tab}`,
+    previous: 'Page précédente',
+    next: 'Page suivante',
+    position: (page, pages, total) =>
+      `${pages > 1 ? `Page ${number(page)} sur ${number(pages)} · ` : ''}${number(total)} ${plural(total, 'résultat', 'résultats')}`,
   },
 
   order: {

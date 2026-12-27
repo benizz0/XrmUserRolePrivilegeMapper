@@ -208,8 +208,15 @@ export default {
     clear: 'Clear all',
     addFrom: 'Add from an app or a solution',
     excluded: 'excluded',
-    moreResults: (count: number) =>
-      `${number(count)} more ${plural(count, 'result', 'results')}. Refine the search to see ${plural(count, 'it', 'them')}.`,
+  },
+
+  pager: {
+    list: (tab: string) => `Pages of the list: ${tab}`,
+    previous: 'Previous page',
+    next: 'Next page',
+    /** Avec une seule page, le total suffit. */
+    position: (page: number, pages: number, total: number) =>
+      `${pages > 1 ? `Page ${number(page)} of ${number(pages)} · ` : ''}${number(total)} ${plural(total, 'result', 'results')}`,
   },
 
   order: {
