@@ -192,6 +192,10 @@ export default {
     },
     searchIn: (tab) => `Rechercher dans ${tab.toLowerCase()}`,
     onlyChosen: 'Choisis seulement',
+    hideHash: 'Masquer les utilisateurs dont le nom commence par « # »',
+    hiddenChosen: (count) => plural(count, '1 choisi est masqué', `${number(count)} choisis sont masqués`),
+    leftOutApplications: (count) =>
+      `${plural(count, "1 choisi est un utilisateur d'application, absent", `${number(count)} choisis sont des utilisateurs d'application, absents`)} du graphe tant que l'option « Utilisateurs d'application » n'est pas cochée.`,
     chooseFound: (count) => plural(count, 'Choisir le seul trouvé', `Choisir les ${number(count)} trouvés`),
     clear: 'Tout effacer',
     addFrom: 'Ajouter depuis une app ou une solution',

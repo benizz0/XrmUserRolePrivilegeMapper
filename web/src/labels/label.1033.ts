@@ -205,6 +205,11 @@ export default {
     } satisfies Record<Dimension, Record<FilterMode, string>>,
     searchIn: (tab: string) => `Search in ${tab.toLowerCase()}`,
     onlyChosen: 'Chosen only',
+    hideHash: 'Hide users whose name starts with “#”',
+    hiddenChosen: (count: number) => plural(count, '1 chosen user is hidden', `${number(count)} chosen users are hidden`),
+    /** Reprend le nom de l'option `applicationUsers`. */
+    leftOutApplications: (count: number) =>
+      `${plural(count, '1 chosen user is an application user', `${number(count)} chosen users are application users`)}: the graph leaves them out unless the “Application users” option is checked.`,
     chooseFound: (count: number) => plural(count, 'Choose the one found', `Choose the ${number(count)} found`),
     clear: 'Clear all',
     addFrom: 'Add from an app or a solution',
