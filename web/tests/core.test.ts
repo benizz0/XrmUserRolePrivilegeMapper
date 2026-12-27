@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { moveItem, type Arrangement } from '../src/core/arrangement';
 import { leftOutAsApplication, SurveyScope, type AccessGraph, type GraphNode, type NodeKind } from '../src/core/graph';
-import { layoutColumns, NODE_HEIGHT, NODE_WIDTH } from '../src/core/layout';
+import { DEFAULT_SPACING, layoutColumns, NODE_HEIGHT, NODE_WIDTH, SPACING_LIMITS } from '../src/core/layout';
 import { AccessMode, Depth, type Directory, type User } from '../src/core/model';
 import { privilegeLabel } from '../src/core/privilegeLabels';
 import {
@@ -86,6 +86,51 @@ describe('disposition', () => {
       points.some((b, j) => j > i && Math.abs(a.x - b.x) < NODE_WIDTH && Math.abs(a.y - b.y) < NODE_HEIGHT),
     );
     expect(overlaps).toEqual([]);
+  });
+
+  describe('réglages', () => {
+    const { columnGap, maxRows } = SPACING_LIMITS;
+    const xs = (layout: ReturnType<typeof layoutColumns>, kind: NodeKind) =>
+      [...new Set([...layout.positions].filter(([id]) => id.startsWith(`${kind}:`)).map(([, p]) => p.x))].sort((a, b) => a - b);
+
+    it('les valeurs par défaut sont dans les bornes et sur un cran des curseurs', () => {
+      for (const key of ['columnGap', 'maxRows'] as const) {
+        const { min, max, step } = SPACING_LIMITS[key];
+        expect(DEFAULT_SPACING[key]).toBeGreaterThan(min);
+        expect(DEFAULT_SPACING[key]).toBeLessThan(max);
+        expect((DEFAULT_SPACING[key] - min) % step).toBe(0);
+      }
+    });
+
+    it('par défaut, 130 entre deux colonnes et 24 éléments en hauteur', () => {
+      const layout = layoutColumns(graph([...many('user', 24), ...many('role', 25)]), free);
+      expect(xs(layout, 'user')).toEqual([0]);
+      expect(xs(layout, 'role')).toEqual([NODE_WIDTH + 130, 2 * NODE_WIDTH + 130 + 24]);
+    });
+
+    it.each(
+      [columnGap.min, columnGap.max].flatMap((gap) =>
+        [maxRows.min, maxRows.max].flatMap((rows) => [free, byUnits].map((arrangement) => [gap, rows, arrangement] as const)),
+      ),
+    )('aux bornes (%i, %i), les colonnes ne se chevauchent pas', (gap, rows, arrangement) => {
+      const nodes = [...many('user', 130, (n) => `d${n % 7}`), ...many('team', 12, (n) => `d${n % 3}`), ...many('role', 30), ...many('entity', 60)];
+      const layout = layoutColumns(graph(nodes), arrangement, false, { columnGap: gap, maxRows: rows });
+      const columns = (['user', 'team', 'role', 'entity'] as const).map((kind) => xs(layout, kind));
+      columns.slice(1).forEach((column, i) => expect(column[0]! - Math.max(...columns[i]!)).toBeGreaterThanOrEqual(NODE_WIDTH + gap));
+      const points = [...layout.positions.values()];
+      expect(new Set(points.map((p) => `${p.x} ${p.y}`)).size).toBe(nodes.length);
+    });
+
+    it("l'écart ne change que la place horizontale, le repli suit le nombre d'éléments en hauteur", () => {
+      const nodes = graph([...many('user', 30), ...many('role', 12)]);
+      const usual = layoutColumns(nodes, free);
+      const wide = layoutColumns(nodes, free, false, { ...DEFAULT_SPACING, columnGap: 300 });
+      const down = ({ positions }: typeof usual) => [...positions].map(([id, p]) => [id, p.y]);
+      expect(down(wide)).toEqual(down(usual));
+      expect(xs(wide, 'role')[0]! - xs(usual, 'role')[0]!).toBe(170);
+      expect(xs(layoutColumns(nodes, free, false, { ...DEFAULT_SPACING, maxRows: 10 }), 'user')).toHaveLength(3);
+      expect(xs(layoutColumns(nodes, free, false, { ...DEFAULT_SPACING, maxRows: 30 }), 'user')).toHaveLength(1);
+    });
   });
 
   it('saute une famille absente sans laisser de colonne vide', () => {

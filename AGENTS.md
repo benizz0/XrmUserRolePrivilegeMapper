@@ -52,6 +52,8 @@ Une interface, deux hôtes. `web/src/gateway/detectHost.ts` choisit l'hôte au d
   privilège divers). Pas de second calcul à côté.
 - La disposition ne change que le dessin et les exports. Dans une colonne passent d'abord les groupes, puis l'ordre
   manuel, puis les liens entre entités, puis la place qui limite les croisements.
+- Les options du graphe (`ui/GraphOptions.tsx`) sont tenues par `App.tsx` : passer aux filtres retire la page du graphe. Elles
+  reviennent à leurs valeurs par défaut quand l'enquête se ferme, et n'y sont jamais enregistrées.
 - Groupée selon le sitemap, une entité hors navigation prend le groupe de ses principales, de lien en lien, si elles n'en
   ont qu'un. Calculé depuis l'enquête, jamais depuis le graphe affiché : un filtre ou la case des entités liées ne déplace
   rien. Les catégories de Dynamics ne suivent pas les liens.

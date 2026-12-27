@@ -1,6 +1,6 @@
 import type cytoscape from 'cytoscape';
 import { useMemo, useRef, useState } from 'preact/hooks';
-import { arrange, type EntityGrouping } from '../core/arrangement';
+import { arrange } from '../core/arrangement';
 import { entityLinks } from '../core/entityLinks';
 import type { GraphStyle } from '../core/graphText';
 import {
@@ -14,13 +14,13 @@ import {
   type Targets,
 } from '../core/graph';
 import { layoutColumns } from '../core/layout';
-import { Depth, type Directory, type Verb } from '../core/model';
+import { Depth, type Directory } from '../core/model';
 import { errorText, formatDate, labels } from '../labels';
-import { ActionMenu } from './ActionMenu';
 import { DetailsPanel, type Question } from './DetailsPanel';
 import { ExportMenu } from './ExportMenu';
 import { GraphCanvas } from './GraphCanvas';
 import { graphImage } from './graphImage';
+import { GraphOptionsPanel, type GraphOptions } from './GraphOptions';
 import { DEPTH_COLORS, DEPTH_WIDTHS, DEPTHS, edgeDepth, edgeText, KIND_COLORS, MARKS, type Mark } from './labels';
 import { PANEL_WIDTH, PanelResizer, panelWidth } from './PanelResizer';
 import type { Access } from './useAccess';
@@ -30,6 +30,9 @@ interface Props {
   access: Access | null;
   /** Avec `access`, c'est une actualisation qui a échoué : la page qui contient celle-ci le dit. */
   error: unknown;
+  /** Tenues par l'application : cette page disparaît quand on passe aux filtres. */
+  options: GraphOptions;
+  onOptions(change: Partial<GraphOptions>): void;
   onRetry(): void;
   onEdit(): void;
   onExport(extension: string, content: () => string | Promise<Blob>): void;
@@ -74,18 +77,18 @@ export function GraphPage(props: Props) {
   );
 }
 
-/** Reste en place d'une actualisation à l'autre : options et élément choisi sont gardés. */
-function Graph({ access, onEdit, onExport }: Props & { access: Access }) {
+/** Reste en place d'une actualisation à l'autre : l'élément choisi est gardé. */
+function Graph({ access, options, onOptions, onEdit, onExport }: Props & { access: Access }) {
   const { directory, survey, scope, targets, engine } = access;
   const cy = useRef<cytoscape.Core | null>(null);
-  const [verbs, setVerbs] = useState<readonly Verb[]>([]);
-  const [grouping, setGrouping] = useState<boolean | null>(null);
+  const { grouping, byUnit, entities, linked, airy, spacing } = options;
+  // Les filtres ont pu retirer une action choisie plus tôt.
+  const verbs = useMemo(
+    () => options.verbs.filter((v) => survey.options.verbs.includes(v)),
+    [options.verbs, survey.options.verbs],
+  );
   /** Regroupement d'office, décidé au premier affichage : une actualisation ne le change pas. */
   const groupedAtFirst = useRef<boolean | null>(null);
-  const [byUnit, setByUnit] = useState(true);
-  const [entities, setEntities] = useState<EntityGrouping>('none');
-  const [linked, setLinked] = useState(true);
-  const [airy, setAiry] = useState(false);
   const [selected, setSelected] = useState<GraphNode | null>(null);
   const [asked, setAsked] = useState<Question | null>(null);
   const [target, setTarget] = useState<{ id: string } | null>(null);
@@ -106,7 +109,7 @@ function Graph({ access, onEdit, onExport }: Props & { access: Access }) {
     () => arrange(directory, survey, { byUnit, entities }),
     [directory, survey, byUnit, entities],
   );
-  const layout = useMemo(() => layoutColumns(graph, arrangement, airy), [graph, arrangement, airy]);
+  const layout = useMemo(() => layoutColumns(graph, arrangement, airy, spacing), [graph, arrangement, airy, spacing]);
 
   const node = (selected && findAgain(graph, selected)) ?? null;
   const question = useMemo(() => (asked && canAsk(graph, targets, asked) ? asked : null), [graph, targets, asked]);
@@ -188,57 +191,35 @@ function Graph({ access, onEdit, onExport }: Props & { access: Access }) {
     edges: graph.edges.filter((e) => e.kind !== 'privilege' || edgeDepth(e, shownVerbs) !== Depth.None),
   });
 
-  const options = graph.nodes.map((n) => ({ id: n.id, text: `${n.label} · ${labels.kinds[n.kind]}` }));
+  const findable = graph.nodes.map((n) => ({ id: n.id, text: `${n.label} · ${labels.kinds[n.kind]}` }));
   return (
     <div class="graph-page">
       <div class="toolbar">
+        <button
+          type="button"
+          title={labels.graph.options}
+          aria-label={labels.graph.options}
+          aria-expanded={options.open}
+          aria-controls="graph-options"
+          onClick={() => onOptions({ open: !options.open })}
+        >
+          ☰
+        </button>
         <input
           type="search"
           list="graph-nodes"
           placeholder={labels.graph.find}
           aria-label={labels.graph.find}
           onInput={(e) => {
-            const found = options.find((o) => o.text === e.currentTarget.value);
+            const found = findable.find((o) => o.text === e.currentTarget.value);
             if (found) open(found.id);
           }}
         />
         <datalist id="graph-nodes">
-          {options.map((o) => (
+          {findable.map((o) => (
             <option key={o.id} value={o.text} />
           ))}
         </datalist>
-        <ActionMenu verbs={survey.options.verbs} chosen={verbs} onChange={setVerbs} />
-        <label>
-          <input type="checkbox" checked={byUnit} onChange={(e) => setByUnit(e.currentTarget.checked)} />
-          {labels.graph.byUnit}
-        </label>
-        <label>
-          <input type="checkbox" checked={grouped} onChange={(e) => setGrouping(e.currentTarget.checked)} />
-          {labels.graph.groupIdentical}
-        </label>
-        <label>
-          {labels.graph.entities}{' '}
-          <select value={entities} onChange={(e) => setEntities(e.currentTarget.value as EntityGrouping)}>
-            <option value="none">{labels.graph.notGrouped}</option>
-            <option value="category">{labels.graph.likeDynamics}</option>
-            <option value="siteMap" disabled={!hasSiteMap}>
-              {hasSiteMap ? labels.graph.bySiteMap : labels.graph.noSiteMap}
-            </option>
-          </select>
-        </label>
-        <label>
-          <input type="checkbox" checked={linked} onChange={(e) => setLinked(e.currentTarget.checked)} />
-          {labels.graph.keepClose}
-        </label>
-        <label>
-          <input type="checkbox" checked={airy} onChange={(e) => setAiry(e.currentTarget.checked)} />
-          {labels.graph.airy}
-        </label>
-        <ExportMenu
-          onImage={() => onExport('png', () => graphImage(cy.current!, title, marks))}
-          onText={(format) => onExport(format.extension, () => format.write(shownGraph(), style))}
-        />
-        <span class="spacer" />
         <ul class="legend" aria-label={labels.graph.legend}>
           {DEPTHS.map((d, i) => (
             <li key={d}>
@@ -255,36 +236,51 @@ function Graph({ access, onEdit, onExport }: Props & { access: Access }) {
         </ul>
       </div>
       {lost}
-      <div class="graph-body" style={{ '--panel-width': panelWidth(width) }}>
-        <GraphCanvas
-          cy={cy}
-          graph={graph}
-          directory={directory}
-          arrangement={arrangement}
-          layout={layout}
-          verbs={shownVerbs}
-          highlight={highlight}
-          target={target}
-          panelWidth={width}
-          onSelect={select}
-        />
-        {node && (
-          <>
-            <PanelResizer controls="details" width={width} onResize={setWidth} />
-            <DetailsPanel
-              id="details"
-              engine={engine}
-              scope={scope}
-              graph={graph}
-              targets={targets}
-              node={node}
-              question={question}
-              onAsk={setAsked}
-              onOpen={open}
-              onClose={() => select(null)}
-            />
-          </>
-        )}
+      <div class="graph-body">
+        <GraphOptionsPanel
+          id="graph-options"
+          options={{ ...options, verbs }}
+          onChange={onOptions}
+          verbs={survey.options.verbs}
+          grouped={grouped}
+          hasSiteMap={hasSiteMap}
+        >
+          <ExportMenu
+            onImage={() => onExport('png', () => graphImage(cy.current!, title, marks))}
+            onText={(format) => onExport(format.extension, () => format.write(shownGraph(), style))}
+          />
+        </GraphOptionsPanel>
+        <div class="graph-main" style={{ '--panel-width': panelWidth(width) }}>
+          <GraphCanvas
+            cy={cy}
+            graph={graph}
+            directory={directory}
+            arrangement={arrangement}
+            layout={layout}
+            verbs={shownVerbs}
+            highlight={highlight}
+            target={target}
+            panelWidth={width}
+            onSelect={select}
+          />
+          {node && (
+            <>
+              <PanelResizer controls="details" width={width} beside={options.open} onResize={setWidth} />
+              <DetailsPanel
+                id="details"
+                engine={engine}
+                scope={scope}
+                graph={graph}
+                targets={targets}
+                node={node}
+                question={question}
+                onAsk={setAsked}
+                onOpen={open}
+                onClose={() => select(null)}
+              />
+            </>
+          )}
+        </div>
       </div>
       <p class="status">
         {labels.graph.usersKept(graph.usersInScope)}
