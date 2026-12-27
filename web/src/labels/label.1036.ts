@@ -198,6 +198,18 @@ export default {
     excluded: 'exclu',
   },
 
+  views: {
+    label: 'Vue',
+    none: 'Aucune vue',
+    kinds: {
+      system: 'Vues système',
+      personal: 'Vues personnelles',
+    },
+    running: 'Lecture de la vue…',
+    found: (count) => `${number(count)} dans la vue`,
+    failed: (reason) => `Vue illisible : ${reason}`,
+  },
+
   pager: {
     list: (tab) => `Pages de la liste : ${tab}`,
     previous: 'Page précédente',
@@ -417,6 +429,10 @@ export default {
     languages: (reason) => `Langues de l'environnement illisibles, pas d'autre langue pour les noms : ${reason}`,
     positions: (reason) => `Postes illisibles, hiérarchie par poste ignorée : ${reason}`,
     privileges: (reason) => `Privilèges divers illisibles : ${reason}`,
+    views: {
+      system: (reason) => `Vues système illisibles : ${reason}`,
+      personal: (reason) => `Vues personnelles illisibles : ${reason}`,
+    },
     inheritance:
       "Cette version n'indique pas l'héritage des rôles d'équipe : le niveau Utilisateur reçu par une équipe est limité aux enregistrements de l'équipe.",
   },
@@ -426,6 +442,7 @@ export default {
     notConnected: 'Aucune connexion Dataverse.',
     version: (version) => `Version ${version} non prise en charge : il faut Dynamics 365 9.0 ou plus.`,
     noEntityInFetch: 'FetchXML sans entité.',
+    view: "La requête de cette vue n'est pas utilisable.",
     noTable: (table) => `La table « ${table} » n'existe pas dans cet environnement.`,
     http: (status) => `Réponse HTTP ${status} inattendue.`,
     notJson: "Ce fichier n'est pas un JSON valide.",
