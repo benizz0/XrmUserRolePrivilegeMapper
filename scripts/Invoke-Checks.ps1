@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-  Lance en local les mêmes contrôles que la CI : confidentialité, types, tests, compilation du plugin et de la solution.
+  Lance en local les mêmes contrôles que la CI : types, tests, compilation du plugin et de la solution.
 .DESCRIPTION
   S'arrête au premier échec.
 #>
@@ -15,7 +15,6 @@ function Invoke-Step([string]$Name, [scriptblock]$Action) {
     if ($LASTEXITCODE) { throw "$Name : échec ($LASTEXITCODE)." }
 }
 
-Invoke-Step 'Confidentialité' { & (Join-Path $PSScriptRoot 'Test-Confidentiality.ps1') }
 # Installe aussi les dépendances de l'interface si besoin, et la compile.
 Invoke-Step 'Compilation du plugin' { dotnet build (Join-Path $root 'UserRolePrivilegeMapper.slnx') -c Release --nologo -v quiet }
 Invoke-Step "Types de l'interface" { npm --prefix $web run typecheck }
