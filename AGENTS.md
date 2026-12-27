@@ -48,7 +48,8 @@ Une interface, deux hôtes. `web/src/gateway/detectHost.ts` choisit l'hôte au d
 - Les filtres d'une enquête changent l'affichage, jamais le calcul. Un chemin masqué par un filtre est signalé.
 - Entité et privilège divers sont deux `Securable` : le moteur ne connaît qu'une cible et une action (`Hold` pour un
   privilège divers). Pas de second calcul à côté.
-- Une liste vide veut dire « tout » pour chaque dimension d'une enquête, sauf les privilèges divers : « aucun ».
+- Un onglet de filtre a un seul mode, `include` ou `exclude`. Sans choix, il veut dire « tout » dans les deux modes, sauf
+  les privilèges divers : toujours en `include`, et « aucun » sans choix.
 
 ### Compatibilité en ligne et on-premises
 

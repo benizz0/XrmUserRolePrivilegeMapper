@@ -48,11 +48,13 @@ export interface GraphOptions {
 
 export const nodeId = (kind: NodeKind, id: string): string => `${kind}:${id}`;
 
-function admits(filter: Filter): (id: string) => boolean {
-  const allow = new Set(filter.allow.map((r) => r.id));
-  const deny = new Set(filter.deny.map((r) => r.id));
-  return (id) => !deny.has(id) && (allow.size === 0 || allow.has(id));
+function admits({ mode, refs }: Filter): (id: string) => boolean {
+  const chosen = new Set(refs.map((r) => r.id));
+  return mode === 'exclude' ? (id) => !chosen.has(id) : (id) => chosen.size === 0 || chosen.has(id);
 }
+
+/** Seuls les éléments choisis sont retenus. */
+const restricts = ({ mode, refs }: Filter): boolean => mode === 'include' && refs.length > 0;
 
 /** Prédicats d'une enquête. Ils décident de ce qui est montré, jamais de ce qui est calculé. */
 export class SurveyScope {
@@ -60,6 +62,7 @@ export class SurveyScope {
   readonly role: (rootId: Guid) => boolean;
   readonly entity: (logicalName: string) => boolean;
   readonly privilege: (id: Guid) => boolean;
+  private readonly named: (id: Guid) => boolean;
   private readonly units: Set<Guid>;
 
   constructor(
@@ -69,9 +72,10 @@ export class SurveyScope {
     this.team = admits(survey.filters.teams);
     this.role = admits(survey.filters.roles);
     this.entity = admits(survey.filters.entities);
+    this.named = admits(survey.filters.users);
     // Seule dimension où une liste vide ne montre rien : ces privilèges sont un ajout, choisi un à un.
     const { privileges } = survey.filters;
-    this.privilege = privileges.allow.length > 0 ? admits(privileges) : () => false;
+    this.privilege = restricts(privileges) ? admits(privileges) : () => false;
     this.units = businessUnitsInScope(directory, survey);
   }
 
@@ -81,25 +85,21 @@ export class SurveyScope {
     if (!this.units.has(user.businessUnitId)) return false;
     if (user.disabled && !options.includeDisabledUsers) return false;
     if (user.application && !options.includeApplicationUsers) return false;
-    if (filters.users.deny.some((r) => r.id === user.id)) return false;
-    return filters.users.allow.length === 0 || filters.teams.allow.length > 0 || this.named(user);
+    // Une personne non choisie peut encore venir d'une équipe choisie.
+    return this.named(user.id) || (restricts(filters.users) && restricts(filters.teams));
   }
 
-  /** Liste blanche d'utilisateurs et liste blanche d'équipes s'additionnent : une équipe désigne ses membres. */
+  /** Utilisateurs inclus et équipes incluses s'additionnent : une équipe désigne ses membres. */
   user(user: User, teams: Team[]): boolean {
     if (!this.candidate(user)) return false;
     const { users, teams: groups } = this.survey.filters;
-    if (users.allow.length === 0 && groups.allow.length === 0) return true;
-    return this.named(user) || (groups.allow.length > 0 && teams.some((t) => this.team(t.id)));
-  }
-
-  private named(user: User): boolean {
-    return this.survey.filters.users.allow.some((r) => r.id === user.id);
+    if (!restricts(groups)) return this.named(user.id);
+    return (restricts(users) && this.named(user.id)) || teams.some((t) => this.team(t.id));
   }
 }
 
 function businessUnitsInScope(directory: Directory, survey: Survey): Set<Guid> {
-  const { allow, deny } = survey.filters.businessUnits;
+  const filter = survey.filters.businessUnits;
   const children = new Map<Guid, Guid[]>();
   for (const unit of directory.businessUnits) {
     if (unit.parentId) children.set(unit.parentId, [...(children.get(unit.parentId) ?? []), unit.id]);
@@ -114,10 +114,9 @@ function businessUnitsInScope(directory: Directory, survey: Survey): Set<Guid> {
     }
     return result;
   };
-  const denied = expand(deny.map((r) => r.id));
-  const allowed =
-    allow.length > 0 ? expand(allow.map((r) => r.id)) : new Set(directory.businessUnits.map((b) => b.id));
-  return new Set([...allowed].filter((id) => !denied.has(id)));
+  const chosen = expand(filter.refs.map((r) => r.id));
+  if (restricts(filter)) return chosen;
+  return new Set(directory.businessUnits.map((b) => b.id).filter((id) => !chosen.has(id)));
 }
 
 /** Ce que l'enquête étudie. */

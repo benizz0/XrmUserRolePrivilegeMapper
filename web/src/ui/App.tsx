@@ -5,9 +5,10 @@ import {
   createSurvey,
   newGuid,
   parseSurvey,
+  readSurvey,
   resolveSurvey,
   serializeSurvey,
-  type ResolvedSurvey,
+  type FilterItem,
   type Survey,
 } from '../core/survey';
 import type { SourceKind } from '../data/analysis';
@@ -21,6 +22,10 @@ import { SurveyList } from './SurveyList';
 
 type Page = 'surveys' | 'edit' | 'graph';
 
+const listItems = (items: FilterItem[]): string =>
+  items.slice(0, 8).map((i) => `${i.ref.label} (${DIMENSION_LABELS[i.dimension].toLowerCase()})`).join(', ') +
+  (items.length > 8 ? '…' : '');
+
 const fileName = (survey: Survey, extension: string): string =>
   `${survey.name.replace(/[^\p{L}\p{N} _-]+/gu, '').trim() || 'enquete'}.${extension}`;
 
@@ -31,7 +36,8 @@ export function App({ host }: { host: Host }) {
   const [page, setPage] = useState<Page>('surveys');
   const [survey, setSurvey] = useState<Survey | null>(null);
   const [dirty, setDirty] = useState(false);
-  const [missing, setMissing] = useState<ResolvedSurvey['missing']>([]);
+  const [missing, setMissing] = useState<FilterItem[]>([]);
+  const [dropped, setDropped] = useState<FilterItem[]>([]);
   const [importing, setImporting] = useState<SourceKind | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -81,10 +87,11 @@ export function App({ host }: { host: Host }) {
     setMissing(resolved.missing);
   }, [catalog]);
 
-  const show = (next: Survey, target: Page, changed: boolean) => {
+  const show = (next: Survey, target: Page, changed: boolean, lost: FilterItem[] = []) => {
     const resolved = catalog ? resolveSurvey(next, catalog) : { survey: next, missing: [] };
     setSurvey(resolved.survey);
     setMissing(resolved.missing);
+    setDropped(lost);
     setDirty(changed);
     setPage(target);
   };
@@ -93,7 +100,10 @@ export function App({ host }: { host: Host }) {
     createSurvey(source ?? 'Nouvelle enquête', context?.environment ?? '', context?.url ?? '', source);
 
   const open = (id: string, target: Page) =>
-    run(async () => show(parseSurvey(await host.surveys.load(id)), target, false));
+    run(async () => {
+      const read = readSurvey(await host.surveys.load(id));
+      show(read.survey, target, false, read.dropped);
+    });
 
   const save = () =>
     run(async () => {
@@ -114,12 +124,13 @@ export function App({ host }: { host: Host }) {
     run(async () => {
       const json = await host.files.importJson();
       if (json === null) return;
-      let imported = parseSurvey(json);
+      const read = readSurvey(json);
+      let imported = read.survey;
       // Une enquête déjà présente n'est jamais écrasée par un import.
       if (surveys.some((s) => s.id === imported.id)) {
         imported = { ...imported, id: newGuid(), name: `${imported.name} (importée)` };
       }
-      show(imported, 'edit', true);
+      show(imported, 'edit', true, read.dropped);
     });
 
   const remove = (summary: SurveySummary) =>
@@ -130,13 +141,16 @@ export function App({ host }: { host: Host }) {
       await refreshList();
     });
 
+  /** Enquête que l'import complète ; ailleurs que dans les filtres, il en crée une. */
+  const completed = page === 'edit' ? survey : null;
+
   const applyImport = (picked: Picked) => {
-    const base = page === 'edit' && survey ? survey : blank(picked.source.name);
+    const base = completed ?? blank(picked.source.name);
     const merge = (dimension: 'entities' | 'roles', ids: string[]) => {
-      const { allow, deny } = base.filters[dimension];
-      const known = new Set(allow.map((r) => r.id));
+      const filter = base.filters[dimension];
+      const known = new Set(filter.refs.map((r) => r.id));
       const added = catalog![dimension].filter((r) => ids.includes(r.id) && !known.has(r.id));
-      return { allow: [...allow, ...added], deny: deny.filter((r) => !ids.includes(r.id)) };
+      return { ...filter, refs: [...filter.refs, ...added] };
     };
     show(
       {
@@ -223,10 +237,20 @@ export function App({ host }: { host: Host }) {
           <p>
             {missing.length === 1 ? 'Un élément de cette enquête est introuvable' : `${missing.length} éléments de cette enquête sont introuvables`}{' '}
             dans {context?.environment} et {missing.length === 1 ? 'a été retiré' : 'ont été retirés'} :{' '}
-            {missing.slice(0, 8).map((m) => `${m.ref.label} (${DIMENSION_LABELS[m.dimension].toLowerCase()})`).join(', ')}
-            {missing.length > 8 && '…'}
+            {listItems(missing)}
           </p>
           <button type="button" class="quiet" onClick={() => setMissing([])}>
+            Fermer
+          </button>
+        </div>
+      )}
+      {survey && dropped.length > 0 && (
+        <div class="notice" role="status">
+          <p>
+            Cette enquête mélangeait inclusions et exclusions dans un même onglet, qui n'a plus qu'un mode. Exclusions à
+            vérifier avant d'enregistrer : {listItems(dropped)}
+          </p>
+          <button type="button" class="quiet" onClick={() => setDropped([])}>
             Fermer
           </button>
         </div>
@@ -285,6 +309,7 @@ export function App({ host }: { host: Host }) {
           gateway={host.gateway}
           directory={directory}
           roles={catalog.roles}
+          filters={completed?.filters ?? null}
           initialKind={importing}
           onApply={applyImport}
           onClose={() => setImporting(null)}

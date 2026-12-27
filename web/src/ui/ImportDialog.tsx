@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { Directory } from '../core/model';
-import type { Ref } from '../core/survey';
+import type { Ref, Survey } from '../core/survey';
 import {
   analyze,
   EVIDENCE_LABELS,
@@ -24,6 +24,8 @@ interface Props {
   gateway: DataverseGateway;
   directory: Directory;
   roles: Ref[];
+  /** Filtres de l'enquête à compléter ; null : l'import en crée une. */
+  filters: Survey['filters'] | null;
   initialKind: SourceKind;
   onApply(picked: Picked): void;
   onClose(): void;
@@ -39,7 +41,7 @@ const KINDS: { kind: SourceKind; label: string }[] = [
 const VISIBLE_EVIDENCE: readonly EvidenceKind[] = ['subgrid', 'quickView', 'viewJoin'];
 const preselected = (s: EntitySuggestion) => s.primary || s.evidence.some((e) => VISIBLE_EVIDENCE.includes(e.kind));
 
-export function ImportDialog({ gateway, directory, roles, initialKind, onApply, onClose }: Props) {
+export function ImportDialog({ gateway, directory, roles, filters, initialKind, onApply, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [kind, setKind] = useState(initialKind);
   const [sources, setSources] = useState<Source[] | null>(null);
@@ -100,6 +102,8 @@ export function ImportDialog({ gateway, directory, roles, initialKind, onApply, 
     if (!next.delete(id)) next.add(id);
     return next;
   };
+
+  const excludes = (dimension: 'entities' | 'roles') => filters?.[dimension].mode === 'exclude';
 
   const group = (title: string, items: EntitySuggestion[]) => {
     if (items.length === 0) return null;
@@ -194,13 +198,24 @@ export function ImportDialog({ gateway, directory, roles, initialKind, onApply, 
               </p>
             ))}
             {analysis.entities.length === 0 && <p>Aucune entité trouvée.</p>}
+            {analysis.entities.length > 0 && excludes('entities') && (
+              <p class="notice">
+                L'onglet Entités de cette enquête est en mode « Exclure » : les entités cochées seront écartées du graphe.
+              </p>
+            )}
             {group(analysis.source.kind === 'solution' ? 'Dans la solution' : "Dans l'app", analysis.entities.filter((s) => s.primary))}
             {group('Atteintes par dépendance', analysis.entities.filter((s) => !s.primary))}
             {analysis.roleIds.length > 0 && (
               <section>
                 <h3>Rôles</h3>
-                {analysis.source.kind === 'app' && (
-                  <p class="muted">Cocher un rôle limite le graphe à ce rôle et masque les accès venus des autres.</p>
+                {excludes('roles') ? (
+                  <p class="notice">
+                    L'onglet Rôles de cette enquête est en mode « Exclure » : les rôles cochés seront écartés du graphe.
+                  </p>
+                ) : (
+                  analysis.source.kind === 'app' && (
+                    <p class="muted">Cocher un rôle limite le graphe à ce rôle et masque les accès venus des autres.</p>
+                  )
                 )}
                 <ul class="suggestions">
                   {roles

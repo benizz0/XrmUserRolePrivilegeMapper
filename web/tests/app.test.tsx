@@ -50,6 +50,14 @@ async function click(name: string) {
   });
   button.click();
 }
+/** Case ou bouton radio, par son libellé complet ou son début. */
+const field = (label: string) =>
+  vi.waitFor(() => {
+    const found = [...root.querySelectorAll('label')].find((l) => l.textContent!.trim().startsWith(label))?.control;
+    if (!found) throw new Error(`Champ « ${label} » absent : ${root.textContent}`);
+    return found as HTMLInputElement;
+  });
+const check = async (label: string) => (await field(label)).click();
 const sees = (text: string) => vi.waitFor(() => expect(root.textContent).toContain(text));
 const start = (gateway: Partial<DataverseGateway> = {}) => {
   host.gateway = { ...host.gateway, ...gateway };
@@ -66,12 +74,12 @@ describe('enquête', () => {
   it('se crée, se filtre, s’enregistre et se retrouve dans la liste', async () => {
     start();
     await click('Vide');
-    await click('Inclure Compte');
-    await sees('Inclusions : 1');
+    await check('Compte');
+    await sees("Retenus : 1, et rien d'autre.");
     await click('Privilèges divers');
-    await sees("aucun, rien n'est ajouté");
-    expect(named('Exclure')).toBeUndefined();
-    await click('Choisir Exporter vers Excel');
+    await sees("rien n'est ajouté");
+    expect(root.querySelector('input[type=radio]')).toBeNull();
+    await check('Exporter vers Excel');
     await vi.waitFor(() => expect(host.setUnsaved).toHaveBeenLastCalledWith(true));
     await click('Enregistrer');
     await sees('Enregistrée');
@@ -79,11 +87,51 @@ describe('enquête', () => {
 
     const [summary] = await host.surveys.list();
     const saved = parseSurvey(await host.surveys.load(summary!.id));
-    expect(saved.filters.entities.allow.map((r) => r.key)).toEqual(['account']);
-    expect(saved.filters.privileges.allow.map((r) => r.key)).toEqual(['prvExportToExcel']);
+    expect(saved.filters.entities.refs.map((r) => r.key)).toEqual(['account']);
+    expect(saved.filters.privileges.refs.map((r) => r.key)).toEqual(['prvExportToExcel']);
     await click('Enquêtes');
     await sees('Nouvelle enquête');
     expect(root.querySelectorAll('table.list tbody tr')).toHaveLength(1);
+  });
+
+  it('changer le mode d’un onglet garde les choix, et ne touche pas aux autres onglets', async () => {
+    start();
+    await click('Vide');
+    await check('Compte');
+    await check('Exclure les choisis');
+    await sees('Tout est retenu, sauf 1.');
+    expect((await field('Compte')).checked).toBe(true);
+    await click('Rôles');
+    await sees('Rien de choisi : tout est retenu.');
+    expect((await field('Inclure seulement')).checked).toBe(true);
+    expect(named('Entités')!.textContent).toBe('Entitéssauf 1');
+  });
+
+  it('une ancienne enquête qui mélangeait les deux listes le dit à l’ouverture', async () => {
+    const survey = createSurvey('Mélangée', 'Démo', '');
+    const ref = (label: string) => ({ id: label, key: label, label });
+    const filters = { businessUnits: { allow: [ref('France')], deny: [ref('Lyon')] } };
+    await host.surveys.save(survey.id, JSON.stringify({ ...survey, version: 2, filters }));
+    start();
+    await click('Modifier');
+    await sees('Exclusions à vérifier avant d\'enregistrer : Lyon (divisions)');
+    await click('Divisions');
+    await sees("Retenus : 1, et rien d'autre.");
+  });
+
+  it('l’ajout depuis une app suit le mode de l’onglet', async () => {
+    HTMLDialogElement.prototype.showModal ??= function () {
+      this.open = true;
+    };
+    start();
+    await click('Vide');
+    await check('Exclure les choisis');
+    await click('Ajouter depuis une app');
+    await click('Espace Ventes');
+    await sees('les entités cochées seront écartées');
+    await click("Ajouter à l'enquête");
+    await sees('Tout est retenu, sauf');
+    expect((await field('Compte')).checked).toBe(true);
   });
 
   it('importer deux fois la même ne remplace pas la première', async () => {
@@ -107,7 +155,7 @@ describe('enquête', () => {
 
   it('venue d’ailleurs : signale ce que cet environnement n’a pas', async () => {
     await store((s) => {
-      s.filters.entities.allow = [
+      s.filters.entities.refs = [
         { id: 'account', key: 'account', label: 'Compte' },
         { id: 'autre_table', key: 'autre_table', label: 'Table disparue' },
       ];
@@ -141,8 +189,8 @@ describe('enquête', () => {
 
 describe('graphe', () => {
   const choose = (s: Survey) => {
-    s.filters.entities.allow = [{ id: 'account', key: 'account', label: 'Compte' }];
-    s.filters.privileges.allow = [{ id: '?', key: 'prvExportToExcel', label: 'Exporter vers Excel' }];
+    s.filters.entities.refs = [{ id: 'account', key: 'account', label: 'Compte' }];
+    s.filters.privileges.refs = [{ id: '?', key: 'prvExportToExcel', label: 'Exporter vers Excel' }];
   };
   const find = async (text: string) => {
     const input = await vi.waitFor(() => root.querySelector<HTMLInputElement>('.toolbar input[type=search]')!);
@@ -176,8 +224,8 @@ describe('graphe', () => {
   it('sans personne dans la portée, propose de revoir les filtres', async () => {
     await store((s) => {
       choose(s);
-      s.filters.users.allow = [{ id: 'x', key: 'x', label: 'x' }];
-      s.filters.businessUnits.allow = [];
+      s.filters.users.refs = [{ id: 'x', key: 'x', label: 'x' }];
+      s.filters.businessUnits.refs = [];
     });
     const gateway = createDemoGateway();
     start({
