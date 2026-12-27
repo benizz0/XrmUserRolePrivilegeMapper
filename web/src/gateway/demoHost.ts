@@ -299,7 +299,7 @@ const TABLES: Record<string, Row[]> = {
       isappaware: true,
       sitemapxml:
         '<SiteMap><Area Id="v"><Titles><Title LCID="1033" Title="Sales"/><Title LCID="1036" Title="Ventes"/></Titles>' +
-        '<Group Id="c"><Titles><Title LCID="1036" Title="Clients"/></Titles><SubArea Id="a" Entity="account"/></Group>' +
+        '<Group Id="c"><Titles><Title LCID="1033" Title="Customers"/><Title LCID="1036" Title="Clients"/></Titles><SubArea Id="a" Entity="account"/></Group>' +
         '<Group Id="g"><Titles><Title LCID="1036" Title="Affaires"/></Titles><SubArea Id="o" Entity="opportunity"/>' +
         '<SubArea Id="r" Url="/main.aspx?pagetype=entitylist&amp;etn=demo_visite"/></Group></Area></SiteMap>',
     },

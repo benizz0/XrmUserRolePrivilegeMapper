@@ -3,6 +3,7 @@ import { AccessEngine } from '../src/core/access';
 import { parseForm, parseSiteMap, parseViewJoins } from '../src/core/customizationXml';
 import { arrange, type ArrangementOptions } from '../src/core/arrangement';
 import { CATEGORIES, entityCategories } from '../src/core/entityCategories';
+import { inLanguage } from '../src/core/environmentLanguage';
 import { addLink, entityLinks, removeLink, type EntityLink } from '../src/core/entityLinks';
 import {
   buildGraph,
@@ -22,7 +23,7 @@ import { buildCatalog, createSurvey, parseSurvey, resolveSurvey, serializeSurvey
 import { analyze, listSources } from '../src/data/analysis';
 import { loadAssignments, loadDirectory, readOrgSetting } from '../src/data/directory';
 import { createDemoGateway, runFetch } from '../src/gateway/demoHost';
-import { labels, setLanguage } from '../src/labels';
+import { labels } from '../src/labels';
 import { edgeText } from '../src/ui/labels';
 
 const gateway = createDemoGateway();
@@ -248,6 +249,7 @@ describe('ordre choisi', () => {
 });
 
 describe('groupes d’entités', () => {
+  const title = (french: string) => ({ names: { 1036: french }, id: '' });
   const table = (logicalName: string, privilege: string, extra: Partial<EntityInfo> = {}) => ({
     ...directory.entities[0]!,
     logicalName,
@@ -302,9 +304,9 @@ describe('groupes d’entités', () => {
     const { frames } = await graphOf((s) => {
       s.filters.entities.refs = ['Compte', 'Contact', 'Devis', 'Opportunité', 'Visite'].map((n) => pick('entities', n));
       s.origin.siteMap = [
-        { entity: 'quote', area: 'Ventes', group: 'Affaires' },
-        { entity: 'account', area: 'Service', group: 'Service' },
-        { entity: 'opportunity', area: 'Ventes', group: 'Suivi' },
+        { entity: 'quote', area: title('Ventes'), group: title('Affaires') },
+        { entity: 'account', area: title('Service'), group: title('Service') },
+        { entity: 'opportunity', area: title('Ventes'), group: title('Suivi') },
       ];
     });
     expect(Object.entries(frames('entity', { entities: 'siteMap' })).map(([k, v]) => [k, v.sort()])).toEqual([
@@ -313,6 +315,23 @@ describe('groupes d’entités', () => {
       ['Service', ['Compte']],
       ['Hors du sitemap', ['Contact', 'Visite commerciale']],
     ]);
+  });
+
+  it('titres du sitemap : langue choisie, sinon celle de base, sinon une autre, sinon l’identifiant', () => {
+    const survey = createSurvey('t', '', '');
+    survey.origin.siteMap = [
+      { entity: 'account', area: { names: { 1033: 'Sales', 1036: 'Ventes' }, id: 'a' }, group: title('Clients') },
+      { entity: 'quote', area: { names: { 1031: 'Vertrieb' }, id: 'b' }, group: { names: {}, id: 'g' } },
+      { entity: 'task', area: { names: {}, id: '' }, group: { names: {}, id: '' } },
+    ];
+    const shown = (lcid: number | null) => {
+      const { group } = arrange(inLanguage(directory, lcid), survey, { byUnit: false, entities: 'siteMap' });
+      return survey.origin.siteMap.map(
+        ({ entity }) => group({ id: entity, kind: 'entity', label: '', members: [entity], businessUnitId: null })!.label,
+      );
+    };
+    expect(shown(null)).toEqual(['Ventes › Clients', 'Vertrieb › g', 'Sans titre']);
+    expect(shown(1033)).toEqual(['Sales › Clients', 'Vertrieb › g', 'Sans titre']);
   });
 
   it('les groupes d’entités ne touchent ni aux divisions ni aux privilèges divers', async () => {
@@ -578,10 +597,12 @@ describe('analyse', () => {
     expect(found.product!.kinds).toContain('dependency');
     expect(found.task).toBeUndefined();
     expect(result.roleIds).toHaveLength(2);
+    const sales = { names: { 1033: 'Sales', 1036: 'Ventes' }, id: 'v' };
+    const deals = { names: { 1036: 'Affaires' }, id: 'g' };
     expect(result.siteMap).toEqual([
-      { entity: 'account', area: 'Ventes', group: 'Clients' },
-      { entity: 'opportunity', area: 'Ventes', group: 'Affaires' },
-      { entity: 'demo_visite', area: 'Ventes', group: 'Affaires' },
+      { entity: 'account', area: sales, group: { names: { 1033: 'Customers', 1036: 'Clients' }, id: 'c' } },
+      { entity: 'opportunity', area: sales, group: deals },
+      { entity: 'demo_visite', area: sales, group: deals },
     ]);
   });
 
@@ -615,6 +636,7 @@ describe('analyse', () => {
 describe('XML de personnalisation', () => {
   it('sitemap : attribut, URL etn, URL etc, tableau de bord, privilège', () => {
     const id = '11111111-2222-3333-4444-555555555555';
+    const untitled = { names: {}, id: '' };
     expect(
       parseSiteMap(
         `<SiteMap><Area><Group><SubArea Entity="Account"/><SubArea Url="/main.aspx?etn=lead&amp;pagetype=entitylist"/>` +
@@ -622,25 +644,24 @@ describe('XML de personnalisation', () => {
           `<SubArea Url="https://exemple.fr"><Privilege Entity="quote" Privilege="Read"/></SubArea></Group></Area></SiteMap>`,
       ),
     ).toEqual({
-      places: ['account', 'lead', '2'].map((entity) => ({ entity, area: 'Sans titre', group: 'Sans titre' })),
+      places: ['account', 'lead', '2'].map((entity) => ({ entity, area: untitled, group: untitled })),
       required: ['quote'],
       dashboards: [id],
     });
   });
 
-  it('sitemap : titres dans la langue de l’interface, sinon le premier, sinon l’identifiant ; premier emplacement seulement', () => {
+  it('sitemap : titres dans toutes leurs langues, et l’identifiant ; premier emplacement seulement', () => {
     const titles = (...list: [number, string][]) =>
       `<Titles>${list.map(([lcid, title]) => `<Title LCID="${lcid}" Title="${title}"/>`).join('')}</Titles>`;
     const xml =
       `<SiteMap><Area Id="s">${titles([1033, 'Sales'], [1036, 'Ventes'])}<Group Id="g1">${titles([1033, 'Work'])}` +
       '<SubArea Entity="lead"/></Group><Group Id="g2"><SubArea Entity="account"/></Group></Area>' +
       '<Area Id="x"><Group Id="g3"><SubArea Entity="lead"/></Group></Area></SiteMap>';
+    const area = { names: { 1033: 'Sales', 1036: 'Ventes' }, id: 's' };
     expect(parseSiteMap(xml).places).toEqual([
-      { entity: 'lead', area: 'Ventes', group: 'Work' },
-      { entity: 'account', area: 'Ventes', group: 'g2' },
+      { entity: 'lead', area, group: { names: { 1033: 'Work' }, id: 'g1' } },
+      { entity: 'account', area, group: { names: {}, id: 'g2' } },
     ]);
-    setLanguage(1033);
-    expect(parseSiteMap(xml).places[0]).toEqual({ entity: 'lead', area: 'Sales', group: 'Work' });
   });
 
   it('XML vide ou illisible : aucun résultat, aucune erreur', () => {
@@ -663,7 +684,9 @@ describe('enquête', () => {
     const survey = createSurvey('Ventes', 'Démo', 'https://demo.example', 'App Espace Ventes');
     survey.filters.entities.refs = [pick('entities', 'Compte')];
     survey.options.verbs = ['Read', 'Share'];
-    survey.origin.siteMap = [{ entity: 'account', area: 'Ventes', group: 'Clients' }];
+    survey.origin.siteMap = [
+      { entity: 'account', area: { names: { 1033: 'Sales', 1036: 'Ventes' }, id: 'v' }, group: { names: {}, id: 'c' } },
+    ];
     survey.links = { added: [{ main: 'account', linked: 'absente_ici' }], removed: [{ main: 'quote', linked: 'quotedetail' }] };
     expect(parseSurvey(serializeSurvey(survey))).toEqual(survey);
   });
@@ -683,10 +706,12 @@ describe('enquête', () => {
 
   it('nettoie un fichier abîmé, identifiant compris', () => {
     const survey = parseSurvey(
-      '{"schema":"user-role-privilege-mapper/survey","version":1,"id":"../../x","filters":{"users":{"allow":[{"id":"A"},{"id":"a"},null,3]}},"options":{"verbs":["Hack"]},"origin":{"siteMap":[null,{"area":"x"},{"entity":"Lead"},{"entity":"lead","area":"y"}]},"links":{"added":[null,{"main":"a"},{"main":"a","linked":"a"},{"main":"A","linked":"b"},{"main":"a","linked":"b"}],"removed":3}}',
+      '{"schema":"user-role-privilege-mapper/survey","version":1,"id":"../../x","filters":{"users":{"allow":[{"id":"A"},{"id":"a"},null,3]}},"options":{"verbs":["Hack"]},"origin":{"siteMap":[null,{"area":{},"group":{}},{"entity":"lead","area":"x","group":"y"},{"entity":"Lead","area":{"names":{"1036":"Ventes","x":"y","1033":3}},"group":{"names":[],"id":4}},{"entity":"lead","area":{},"group":{}}]},"links":{"added":[null,{"main":"a"},{"main":"a","linked":"a"},{"main":"A","linked":"b"},{"main":"a","linked":"b"}],"removed":3}}',
     );
     expect(survey.links).toEqual({ added: [{ main: 'a', linked: 'b' }], removed: [] });
-    expect(survey.origin.siteMap).toEqual([{ entity: 'lead', area: '', group: '' }]);
+    expect(survey.origin.siteMap).toEqual([
+      { entity: 'lead', area: { names: { 1036: 'Ventes' }, id: '' }, group: { names: {}, id: '' } },
+    ]);
     expect(survey.id).toMatch(/^[0-9a-f-]{36}$/);
     expect(survey.filters.users.refs).toEqual([{ id: 'a', key: 'a', label: 'a' }]);
     expect(survey.options.verbs.length).toBeGreaterThan(0);
