@@ -1,0 +1,140 @@
+import { describe, expect, it, vi } from 'vitest';
+import { globalContextScriptUrl } from '../src/gateway/detectHost';
+import { fetchXml, isIn, mapLimit, where } from '../src/gateway/fetchXml';
+import { endpointVersion, normalizeRow, readPagingCookie, WebApiGateway } from '../src/gateway/webApiGateway';
+import { WebViewBridge } from '../src/gateway/webViewGateway';
+import { BrowserSurveyStore } from '../src/storage/browserStorage';
+import { createSurvey, serializeSurvey } from '../src/core/survey';
+
+describe('endpoint Web API', () => {
+  it.each([
+    ['9.2.24102.196', 'v9.2'],
+    ['9.1.0.4', 'v9.1'],
+    ['9.0.2.3034', 'v9.0'],
+    ['10.0', 'v9.2'],
+    [undefined, 'v9.1'],
+  ])('%s : %s', (version, endpoint) => expect(endpointVersion(version)).toBe(endpoint));
+  it('refuse les versions antérieures', () => expect(() => endpointVersion('8.2.1')).toThrow('9.0'));
+});
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+const definitions = {
+  value: [
+    { LogicalName: 'team', EntitySetName: 'teams', MetadataId: 'M', OwnershipType: 'BusinessOwned', Privileges: [] },
+  ],
+};
+const xrm = { getClientUrl: () => 'https://crm.local/org/', getVersion: () => '9.1.0.0' };
+const query = fetchXml('team', { attributes: ['teamid'], order: 'teamid' });
+
+describe('Web API', () => {
+  it('suit la pagination et décode le cookie', async () => {
+    const urls: string[] = [];
+    const cookie = encodeURIComponent(encodeURIComponent('<cookie page="1"><teamid last="{A}"/></cookie>'));
+    const http = vi.fn(async (url: unknown) => {
+      urls.push(String(url));
+      if (String(url).includes('EntityDefinitions')) return json(definitions);
+      return urls.length === 2
+        ? json({
+            '@Microsoft.Dynamics.CRM.morerecords': true,
+            '@Microsoft.Dynamics.CRM.fetchxmlpagingcookie': `<cookie pagenumber="2" pagingcookie="${cookie}" istracking="False" />`,
+            value: [{ teamid: 'x' }],
+          })
+        : json({ value: [{ teamid: 'y' }] });
+    });
+    const rows = await new WebApiGateway(xrm, http as unknown as typeof fetch).fetchAll(query);
+    expect(rows).toEqual([{ teamid: 'x' }, { teamid: 'y' }]);
+    expect(urls[0]).toContain('https://crm.local/org/api/data/v9.1/');
+    const second = decodeURIComponent(urls[2]!);
+    expect(second).toContain('page="2"');
+    expect(second).toContain('paging-cookie="&lt;cookie page=&quot;1&quot;&gt;');
+  });
+
+  it('passe par $batch quand l’URL est trop longue, et lit l’erreur interne', async () => {
+    const ids = Array.from({ length: 100 }, (_, i) => `id-${i}-aaaaaaaaaaaaaaaaaaaaaaaaaaaa`);
+    const long = fetchXml('team', { attributes: ['teamid'], body: where(isIn('teamid', ids)), order: 'teamid' });
+    const reply = (status: number, body: unknown) =>
+      new Response(`--b\r\nContent-Type: application/http\r\n\r\nHTTP/1.1 ${status} X\r\n\r\n${JSON.stringify(body)}\r\n--b--`);
+    let status = 200;
+    const http = vi.fn(async (url: unknown, _init?: RequestInit) => {
+      if (String(url).includes('EntityDefinitions')) return json(definitions);
+      return status === 200 ? reply(200, { value: [{ teamid: 'z' }] }) : reply(403, { error: { message: 'Refusé' } });
+    });
+    const gateway = new WebApiGateway(xrm, http as unknown as typeof fetch);
+    expect(await gateway.fetchAll(long)).toEqual([{ teamid: 'z' }]);
+    expect(http.mock.calls[1]![0]).toBe('https://crm.local/org/api/data/v9.1/$batch');
+    expect(http.mock.calls[1]![1]!.method).toBe('POST');
+    status = 403;
+    await expect(gateway.fetchAll(long)).rejects.toThrow('Refusé');
+  });
+
+  it('une page HTML donne une erreur lisible', async () => {
+    const http = async () => new Response('<html>login</html>', { status: 401 });
+    await expect(new WebApiGateway(xrm, http as unknown as typeof fetch).fetchAll(query)).rejects.toThrow('401');
+  });
+
+  it('normalise recherches, alias, propriétés gérées et GUID', () => {
+    expect(
+      normalizeRow({
+        '@odata.etag': 'x',
+        _businessunitid_value: 'AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE',
+        '_businessunitid_value@OData.Community.Display.V1.FormattedValue': 'Siège',
+        r_x002e_name: 'n',
+        iscustomizable: { Value: true, CanBeChanged: false },
+      }),
+    ).toEqual({ businessunitid: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', 'r.name': 'n', iscustomizable: true });
+    expect(readPagingCookie(undefined)).toBeNull();
+  });
+});
+
+describe('pont WebView2', () => {
+  it('assemble les pages, relaie erreurs et évènements', async () => {
+    const sent: { id: number; method: string }[] = [];
+    let emit: (event: { data: unknown }) => void = () => undefined;
+    const bridge = new WebViewBridge({
+      postMessage: (m) => sent.push(m as { id: number; method: string }),
+      addEventListener: (_type, listener) => (emit = listener),
+    });
+    const rows = bridge.call('fetchAll');
+    const failure = bridge.call('getContext');
+    const listener = vi.fn();
+    bridge.on('connectionChanged', listener);
+    emit({ data: { id: sent[1]!.id, kind: 'error', message: 'non connecté' } });
+    emit({ data: { id: sent[0]!.id, kind: 'rows', rows: [{ a: 1 }] } });
+    emit({ data: { id: sent[0]!.id, kind: 'rows', rows: [{ a: 2 }] } });
+    emit({ data: { id: sent[0]!.id, kind: 'result', value: null } });
+    emit({ data: { kind: 'event', name: 'connectionChanged' } });
+    expect(await rows).toEqual([{ a: 1 }, { a: 2 }]);
+    await expect(failure).rejects.toThrow('non connecté');
+    expect(listener).toHaveBeenCalledOnce();
+  });
+});
+
+it('sépare les enquêtes par organisation', async () => {
+  const survey = createSurvey('Ventes', 'A', '');
+  const a = new BrowserSurveyStore('https://crm/orgA');
+  await a.save(survey.id, serializeSurvey(survey));
+  expect(await a.list()).toHaveLength(1);
+  expect(await new BrowserSurveyStore('https://crm/orgB').list()).toHaveLength(0);
+  await a.remove(survey.id);
+  expect(await a.list()).toHaveLength(0);
+});
+
+it('trouve ClientGlobalContext en gardant organisation et jeton de version', () => {
+  expect(globalContextScriptUrl('/org/%7B637%7D/WebResources/urpm_/accessmapper/index.html')).toBe(
+    '/org/%7B637%7D/WebResources/ClientGlobalContext.js.aspx',
+  );
+  expect(globalContextScriptUrl('/index.html')).toBeNull();
+});
+
+it('limite les appels simultanés en gardant l’ordre', async () => {
+  let running = 0;
+  let peak = 0;
+  const result = await mapLimit([3, 1, 2], 2, async (n) => {
+    peak = Math.max(peak, ++running);
+    await new Promise((r) => setTimeout(r, n));
+    running--;
+    return n * 10;
+  });
+  expect(result).toEqual([30, 10, 20]);
+  expect(peak).toBe(2);
+});

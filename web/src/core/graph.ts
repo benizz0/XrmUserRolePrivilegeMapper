@@ -1,0 +1,297 @@
+import type { AccessEngine } from './access';
+import { Depth, type Directory, type EntityInfo, type Guid, type Team, type User, type Verb } from './model';
+import type { Filter, Survey } from './survey';
+
+export type NodeKind = 'user' | 'team' | 'role' | 'entity';
+
+export interface GraphNode {
+  id: string;
+  kind: NodeKind;
+  label: string;
+  /** Identifiants représentés : plusieurs pour un groupe d'utilisateurs aux accès identiques. */
+  members: string[];
+  businessUnitId: Guid | null;
+}
+
+export interface GraphEdge {
+  id: string;
+  source: string;
+  target: string;
+  kind: 'member' | 'assigned' | 'privilege' | 'hierarchy';
+  /** kind = privilege : profondeur par action. */
+  verbs: Partial<Record<Verb, Depth>>;
+}
+
+export interface AccessGraph {
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+  usersInScope: number;
+  /** Utilisateurs de l'enquête qui n'ont aucun droit affiché sur ses entités. */
+  usersWithoutAccess: User[];
+}
+
+export interface GraphOptions {
+  groupIdenticalUsers: boolean;
+}
+
+const nodeId = (kind: NodeKind, id: string): string => `${kind}:${id}`;
+
+function admits(filter: Filter): (id: string) => boolean {
+  const allow = new Set(filter.allow.map((r) => r.id));
+  const deny = new Set(filter.deny.map((r) => r.id));
+  return (id) => !deny.has(id) && (allow.size === 0 || allow.has(id));
+}
+
+/** Prédicats d'une enquête. Ils décident de ce qui est montré, jamais de ce qui est calculé. */
+export class SurveyScope {
+  readonly team: (id: Guid) => boolean;
+  readonly role: (rootId: Guid) => boolean;
+  readonly entity: (logicalName: string) => boolean;
+  private readonly units: Set<Guid>;
+
+  constructor(
+    directory: Directory,
+    readonly survey: Survey,
+  ) {
+    this.team = admits(survey.filters.teams);
+    this.role = admits(survey.filters.roles);
+    this.entity = admits(survey.filters.entities);
+    this.units = businessUnitsInScope(directory, survey);
+  }
+
+  /** Utilisateurs possibles avant de connaître les appartenances aux équipes. */
+  candidate(user: User): boolean {
+    const { filters, options } = this.survey;
+    if (!this.units.has(user.businessUnitId)) return false;
+    if (user.disabled && !options.includeDisabledUsers) return false;
+    if (user.application && !options.includeApplicationUsers) return false;
+    if (filters.users.deny.some((r) => r.id === user.id)) return false;
+    return filters.users.allow.length === 0 || filters.teams.allow.length > 0 || this.named(user);
+  }
+
+  /** Liste blanche d'utilisateurs et liste blanche d'équipes s'additionnent : une équipe désigne ses membres. */
+  user(user: User, teams: Team[]): boolean {
+    if (!this.candidate(user)) return false;
+    const { users, teams: groups } = this.survey.filters;
+    if (users.allow.length === 0 && groups.allow.length === 0) return true;
+    return this.named(user) || (groups.allow.length > 0 && teams.some((t) => this.team(t.id)));
+  }
+
+  private named(user: User): boolean {
+    return this.survey.filters.users.allow.some((r) => r.id === user.id);
+  }
+}
+
+function businessUnitsInScope(directory: Directory, survey: Survey): Set<Guid> {
+  const { allow, deny } = survey.filters.businessUnits;
+  const children = new Map<Guid, Guid[]>();
+  for (const unit of directory.businessUnits) {
+    if (unit.parentId) children.set(unit.parentId, [...(children.get(unit.parentId) ?? []), unit.id]);
+  }
+  const expand = (ids: Guid[]): Set<Guid> => {
+    const result = new Set<Guid>();
+    const queue = [...ids];
+    for (let id = queue.pop(); id; id = queue.pop()) {
+      if (result.has(id)) continue;
+      result.add(id);
+      if (survey.options.includeChildBusinessUnits) queue.push(...(children.get(id) ?? []));
+    }
+    return result;
+  };
+  const denied = expand(deny.map((r) => r.id));
+  const allowed =
+    allow.length > 0 ? expand(allow.map((r) => r.id)) : new Set(directory.businessUnits.map((b) => b.id));
+  return new Set([...allowed].filter((id) => !denied.has(id)));
+}
+
+export function scopedEntities(directory: Directory, scope: SurveyScope): EntityInfo[] {
+  return directory.entities.filter((e) => e.privileges.length > 0 && scope.entity(e.logicalName));
+}
+
+export function buildGraph(
+  engine: AccessEngine,
+  scope: SurveyScope,
+  entities: EntityInfo[],
+  options: GraphOptions,
+): AccessGraph {
+  const { verbs, hierarchy } = scope.survey.options;
+  const nodes = new Map<string, GraphNode>();
+  const edges = new Map<string, GraphEdge>();
+  const addEdge = (kind: GraphEdge['kind'], source: string, target: string, depths: GraphEdge['verbs'] = {}) => {
+    const id = `${source}>${target}`;
+    if (!edges.has(id)) edges.set(id, { id, source, target, kind, verbs: depths });
+  };
+
+  // Un nœud par rôle racine : ses copies par division partagent les mêmes privilèges.
+  const roleNodes = new Set<Guid>();
+  for (const role of engine.directory.roles) {
+    if (roleNodes.has(role.rootId) || !scope.role(role.rootId)) continue;
+    for (const entity of entities) {
+      const depths: GraphEdge['verbs'] = {};
+      for (const verb of verbs) {
+        const depth = engine.roleDepth(role, entity, verb);
+        if (depth !== Depth.None) depths[verb] = depth;
+      }
+      if (Object.keys(depths).length === 0) continue;
+      roleNodes.add(role.rootId);
+      addEdge('privilege', nodeId('role', role.rootId), nodeId('entity', entity.logicalName), depths);
+    }
+  }
+
+  const teamRoles = new Map<Guid, Guid[]>();
+  const openRoles = (roles: { rootId: Guid }[]) => [
+    ...new Set(roles.map((r) => r.rootId).filter((id) => roleNodes.has(id))),
+  ];
+  const teamsOf = (user: User) =>
+    engine.teamsWithRoles(user.id).filter((team) => {
+      if (!scope.team(team.id)) return false;
+      if (!teamRoles.has(team.id)) teamRoles.set(team.id, openRoles(engine.teamRoles(team.id)));
+      return teamRoles.get(team.id)!.length > 0;
+    });
+
+  const inScope = engine.directory.users.filter((u) => scope.user(u, engine.teamsWithRoles(u.id)));
+  const inScopeIds = new Set(inScope.map((u) => u.id));
+  const usersWithoutAccess: User[] = [];
+  const profiles = new Map<string, { users: User[]; teams: Guid[]; roles: Guid[] }>();
+  const reportsOf = (user: User) =>
+    hierarchy ? engine.reports(user).filter((r) => inScopeIds.has(r.report.id)).map((r) => r.report.id) : [];
+  const managersOf = new Map<Guid, Guid[]>();
+  for (const user of inScope) {
+    for (const report of reportsOf(user)) managersOf.set(report, [...(managersOf.get(report) ?? []), user.id]);
+  }
+  for (const user of inScope) {
+    const teams = teamsOf(user).map((t) => t.id).sort();
+    const roles = openRoles(engine.directRoles(user.id)).sort();
+    if (teams.length + roles.length === 0) {
+      usersWithoutAccess.push(user);
+      continue;
+    }
+    // La division compte : à rôle égal, elle change la portée. Les liens hiérarchiques aussi.
+    const signature = options.groupIdenticalUsers
+      ? JSON.stringify([
+          user.businessUnitId,
+          teams,
+          roles,
+          roleUnits(engine, user),
+          reportsOf(user).sort(),
+          (managersOf.get(user.id) ?? []).sort(),
+        ])
+      : user.id;
+    const profile = profiles.get(signature);
+    if (profile) profile.users.push(user);
+    else profiles.set(signature, { users: [user], teams, roles });
+  }
+
+  const unitName = (id: Guid) => engine.directory.businessUnits.find((b) => b.id === id)?.name ?? 'division inconnue';
+  const userNodes = new Map<Guid, string>();
+  for (const { users, teams, roles } of profiles.values()) {
+    const first = users[0]!;
+    const id = nodeId('user', first.id);
+    for (const user of users) userNodes.set(user.id, id);
+    nodes.set(id, {
+      id,
+      kind: 'user',
+      label: users.length === 1 ? first.name : `${users.length} utilisateurs, ${unitName(first.businessUnitId)}`,
+      members: users.map((u) => u.id),
+      businessUnitId: first.businessUnitId,
+    });
+    for (const role of roles) addEdge('assigned', id, nodeId('role', role));
+    for (const team of teams) {
+      addEdge('member', id, nodeId('team', team));
+      for (const role of teamRoles.get(team)!) addEdge('assigned', nodeId('team', team), nodeId('role', role));
+    }
+  }
+  for (const user of inScope) {
+    const source = userNodes.get(user.id);
+    if (!source) continue;
+    for (const report of reportsOf(user)) {
+      const target = userNodes.get(report);
+      if (target && target !== source) addEdge('hierarchy', source, target);
+    }
+  }
+
+  // Rôles et entités que personne n'atteint dans cette enquête : rien à expliquer, ils sont retirés.
+  const reached = new Set<string>();
+  for (const edge of edges.values()) if (edge.kind === 'assigned') reached.add(edge.target);
+  for (const edge of [...edges.values()]) {
+    if (edge.kind === 'privilege' && !reached.has(edge.source)) edges.delete(edge.id);
+  }
+  const used = new Set([...edges.values()].flatMap((e) => [e.source, e.target]));
+  const rootNames = new Map<Guid, string>();
+  for (const role of engine.directory.roles) {
+    if (role.id === role.rootId || !rootNames.has(role.rootId)) rootNames.set(role.rootId, role.name);
+  }
+  const addNode = (kind: NodeKind, id: string, label: string, businessUnitId: Guid | null) => {
+    const key = nodeId(kind, id);
+    if (used.has(key)) nodes.set(key, { id: key, kind, label, members: [id], businessUnitId });
+  };
+  for (const team of engine.directory.teams) addNode('team', team.id, team.name, team.businessUnitId);
+  for (const [id, name] of rootNames) addNode('role', id, name, null);
+  for (const entity of entities) addNode('entity', entity.logicalName, entity.displayName, null);
+
+  return { nodes: [...nodes.values()], edges: [...edges.values()], usersInScope: inScope.length, usersWithoutAccess };
+}
+
+/** Divisions des copies de rôle attribuées directement (différentes de celle de l'utilisateur en mode matriciel). */
+function roleUnits(engine: AccessEngine, user: User): string[] {
+  return engine.directRoles(user.id).map((r) => `${r.rootId}@${r.businessUnitId}`).sort();
+}
+
+export interface Highlight {
+  nodes: Set<string>;
+  edges: Set<string>;
+}
+
+const FLOW: readonly GraphEdge['kind'][] = ['member', 'assigned', 'privilege'];
+
+/** Tout ce qui mène à un nœud et tout ce qu'il ouvre. */
+export function highlightNode(graph: AccessGraph, id: string): Highlight {
+  const result: Highlight = { nodes: new Set([id]), edges: new Set() };
+  for (const [from, to] of [
+    ['source', 'target'],
+    ['target', 'source'],
+  ] as const) {
+    const queue = [id];
+    const seen = new Set(queue);
+    for (let current = queue.pop(); current; current = queue.pop()) {
+      for (const edge of graph.edges) {
+        if (edge[from] !== current || !FLOW.includes(edge.kind)) continue;
+        result.edges.add(edge.id);
+        result.nodes.add(edge[to]);
+        if (!seen.has(edge[to])) queue.push(edge[to]);
+        seen.add(edge[to]);
+      }
+    }
+  }
+  // La hiérarchie ouvre les enregistrements du subordonné, pas ses rôles : le lien est montré, sans être suivi.
+  for (const edge of graph.edges) {
+    if (edge.kind !== 'hierarchy' || (edge.source !== id && edge.target !== id)) continue;
+    result.edges.add(edge.id);
+    result.nodes.add(edge.source).add(edge.target);
+  }
+  return result;
+}
+
+/** Seulement les chemins qui donnent `verb` sur `entityId` à `principalId`. */
+export function highlightAccess(graph: AccessGraph, principalId: string, entityId: string, verb: Verb): Highlight {
+  const result: Highlight = { nodes: new Set([principalId, entityId]), edges: new Set() };
+  const grants = new Map(
+    graph.edges.filter((e) => e.kind === 'privilege' && e.target === entityId && e.verbs[verb]).map((e) => [e.source, e]),
+  );
+  const visit = (holder: string): boolean => {
+    let found = false;
+    for (const edge of graph.edges) {
+      if (edge.source !== holder) continue;
+      const grant = edge.kind === 'assigned' ? grants.get(edge.target) : undefined;
+      if (grant) result.edges.add(grant.id);
+      if (grant || (edge.kind === 'member' && visit(edge.target))) {
+        result.edges.add(edge.id);
+        result.nodes.add(edge.target);
+        found = true;
+      }
+    }
+    return found;
+  };
+  visit(principalId);
+  return result;
+}

@@ -1,0 +1,97 @@
+# Consignes pour les agents de code
+
+Outil qui montre qui accède à quelles entités Dataverse, et pourquoi. Voir [README.md](README.md) pour l'usage.
+
+## Commandes
+
+Depuis la racine :
+
+```powershell
+npm --prefix web ci                 # dépendances de l'interface
+npm --prefix web run dev            # interface sur un environnement fictif
+npm --prefix web run typecheck
+npm --prefix web test
+dotnet build UserRolePrivilegeMapper.slnx -c Release
+powershell -ExecutionPolicy Bypass -File solution\Build-Solution.ps1
+```
+
+`-p:SkipWebBuild=true` compile le C# sans refaire l'interface ; `web/dist/index.html` doit alors exister.
+
+Avant de rendre un changement : types, tests, compilation du plugin. Si l'interface change, la regarder aussi avec
+`npm run dev`.
+
+## Architecture
+
+Une interface, deux hôtes. `web/src/gateway/detectHost.ts` choisit l'hôte au démarrage :
+
+| Hôte | Accès aux données | Enquêtes |
+|---|---|---|
+| Dynamics (ressource web) | `webApiGateway.ts` : Web API et objet `Xrm` | `localStorage` |
+| XrmToolBox | `webViewGateway.ts` : messages WebView2 vers `AccessMapperControl.cs`, puis `IOrganizationService` | fichiers JSON |
+| Développement | `demoHost.ts` : données fictives, absent du bundle de production | `localStorage` |
+
+- `web/src/core/` : règles de sécurité, enquêtes, graphe. Aucun appel réseau, aucune dépendance à l'hôte.
+- `web/src/data/` : requêtes et analyse d'une app, d'un sitemap ou d'une solution.
+- `web/src/ui/` : composants Preact et graphe Cytoscape.
+- `UserRolePrivilegeMapper/` : relais C#.
+
+### Règles à respecter
+
+- **Aucune règle métier en C#.** Tout calcul est dans `web/src/core`, sinon les deux hôtes divergent.
+- **Dans XrmToolBox, Dataverse passe uniquement par `IOrganizationService`.** Pas d'appel HTTP, pas de jeton récupéré.
+- **Les deux passerelles rendent exactement la même chose** : nom logique vers valeur brute, GUID en minuscules, lookup
+  réduit à son identifiant. Le contrat est `web/src/gateway/types.ts`.
+- Nouvelle méthode de passerelle : la déclarer dans `types.ts`, puis l'écrire dans `webApiGateway.ts`,
+  `webViewGateway.ts`, `demoHost.ts` et `AccessMapperControl.Answer`.
+- **Lecture seule.** L'outil n'écrit jamais dans Dataverse.
+- Les filtres d'une enquête changent l'affichage, jamais le calcul. Un chemin masqué par un filtre est signalé.
+
+### Compatibilité en ligne et on-premises
+
+- Version minimale 9.0. L'endpoint Web API (`v9.0`, `v9.1`, `v9.2`) vient de la version lue par `Xrm`.
+- Requêtes en FetchXML : c'est le seul langage commun à la Web API et à `IOrganizationService`. Toujours un tri, sans quoi
+  la pagination peut répéter ou sauter des lignes.
+- On-premises peut être en HTTP : pas d'API réservée aux contextes sécurisés (`crypto.randomUUID`, etc.) sans repli.
+- Une URL trop longue passe par `$batch`.
+
+## Modèle de sécurité Dataverse
+
+Points vérifiés dans la documentation Microsoft, faciles à casser par une simplification :
+
+- `RetrieveUserPrivileges` ne rend que la portée « utilisateur » pour les privilèges reçus d'une équipe. L'accès est donc
+  recalculé depuis `systemuserroles`, `teamroles`, `teammembership` et `roleprivileges`.
+- `privilegedepthmask` : 1 utilisateur, 2 division, 4 division et enfants, 8 organisation.
+- `role.isinherited` : 0 = privilèges d'équipe seulement, 1 = le membre les reçoit aussi directement.
+- Hiérarchie : subordonné direct = lire, écrire, ajouter, ajouter à ; indirect = lire. Il faut d'abord avoir soi-même le
+  privilège. En mode manager, la division compte ; en mode poste, non.
+- Réglages dans `organization.orgdborgsettings` : `ManagersMustBeInSameOrParentBusinessUnitAsReports`,
+  `AuthorizationEnableHSMForDisabledUsers`, `EnableOwnershipAcrossBusinessUnits`.
+
+Une nouvelle règle s'accompagne d'un test dans `web/tests/access.test.ts`.
+
+## Valeurs présentes à plusieurs endroits
+
+- Hôte virtuel `urpm.xrmtoolbox.local` : `WebViewHost.cs` et `detectHost.ts`.
+- Version : `Properties/AssemblyInfo.cs`, `solution/src/solution.xml`, `web/package.json`.
+- Nom du fichier de la ressource web : `solution/src/customizations.xml` et `solution/src/[Content_Types].xml`.
+- Format d'enquête : le changer impose d'augmenter `SURVEY_VERSION` et de savoir relire l'ancien (`core/survey.ts`).
+
+## Pièges
+
+- `net48`, comme XrmToolBox. Les versions NuGet épinglées dans le csproj suivent celles de `XrmToolBox.exe` : une version
+  plus récente que l'hôte empêche le plugin de se charger.
+- L'interface tient dans un seul fichier HTML, sans ressource externe. Dans XrmToolBox, une CSP bloque tout le réseau.
+- Les appels `IOrganizationService` sont faits hors du thread d'interface et un par un.
+- `Build-Solution.ps1` garde son BOM UTF-8 : Windows PowerShell 5.1 lit mal les accents sans lui.
+
+## Conventions
+
+- Interface, commentaires et documentation en français ; identifiants de code en anglais.
+- Un commentaire explique une raison ou une contrainte, pas ce que fait la ligne.
+- Couleurs du graphe : `web/src/ui/labels.ts`. Une couleur n'est jamais la seule information.
+
+## Confidentialité
+
+Ne jamais ajouter au dépôt : enquête exportée, réponse d'un environnement réel, URL d'organisation, nom ou login de
+personne réelle, chaîne de connexion, jeton. Tests et démonstration utilisent des données inventées et le domaine
+`demo.example`.

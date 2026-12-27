@@ -1,0 +1,68 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- net48 : cible de XrmToolBox lui-même. Un plugin en 4.8.1 exclurait les postes restés en 4.8. -->
+    <TargetFramework>net48</TargetFramework>
+    <OutputType>Library</OutputType>
+    <UseWindowsForms>true</UseWindowsForms>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>UserRolePrivilegeMapper</RootNamespace>
+    <AssemblyName>UserRolePrivilegeMapper</AssemblyName>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <WebRoot>$(MSBuildThisFileDirectory)..\web\</WebRoot>
+    <WebBundle>$(WebRoot)dist\index.html</WebBundle>
+    <!-- Visual Studio analyse le projet en arrière-plan : npm ne doit pas partir à ce moment-là. -->
+    <BuildWebUi Condition="'$(SkipWebBuild)' != 'true' And '$(DesignTimeBuild)' != 'true'">true</BuildWebUi>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="XrmToolBoxPackage" Version="1.2026.9.78" />
+    <Reference Include="System.ComponentModel.Composition" />
+  </ItemGroup>
+
+  <!-- XrmToolBoxPackage déclare des versions plus anciennes que celles dont XrmToolBox.exe a besoin.
+       Celles-ci viennent du gabarit officiel. À revoir à chaque montée de version du paquet. -->
+  <ItemGroup>
+    <PackageReference Include="MscrmTools.Xrm.Connection" Version="1.2025.9.64" />
+    <PackageReference Include="Microsoft.CrmSdk.Workflow" Version="9.0.2.59" />
+    <PackageReference Include="Microsoft.Extensions.Caching.Abstractions" Version="9.0.7" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="9.0.7" />
+    <PackageReference Include="Microsoft.Web.Xdt" Version="3.2.0" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+    <PackageReference Include="System.Buffers" Version="4.6.1" />
+    <PackageReference Include="System.Memory" Version="4.6.3" />
+    <PackageReference Include="System.Numerics.Vectors" Version="4.6.1" />
+    <PackageReference Include="System.Runtime.CompilerServices.Unsafe" Version="6.1.2" />
+    <PackageReference Include="System.Text.Json" Version="9.0.7" />
+    <PackageReference Include="System.Threading.Channels" Version="9.0.7" />
+    <PackageReference Include="System.Threading.Tasks.Extensions" Version="4.6.3" />
+  </ItemGroup>
+
+  <!-- L'interface (web/) est compilée en un seul fichier HTML, embarqué dans la DLL. -->
+  <ItemGroup>
+    <WebSource Include="$(WebRoot)src\**\*;$(WebRoot)index.html;$(WebRoot)package.json;$(WebRoot)package-lock.json;$(WebRoot)vite.config.ts;$(WebRoot)tsconfig.json" />
+  </ItemGroup>
+
+  <Target Name="RestoreWeb" Inputs="$(WebRoot)package-lock.json" Outputs="$(WebRoot)node_modules\.package-lock.json" Condition="'$(BuildWebUi)' == 'true'">
+    <Exec Command="npm ci --no-audit --no-fund" WorkingDirectory="$(WebRoot)" />
+  </Target>
+
+  <Target Name="BuildWeb" DependsOnTargets="RestoreWeb" Inputs="@(WebSource)" Outputs="$(WebBundle)" Condition="'$(BuildWebUi)' == 'true'">
+    <Exec Command="npm run build" WorkingDirectory="$(WebRoot)" />
+  </Target>
+
+  <Target Name="EmbedWeb" BeforeTargets="AssignTargetPaths" DependsOnTargets="BuildWeb" Condition="'$(DesignTimeBuild)' != 'true'">
+    <Error Condition="!Exists('$(WebBundle)')" Text="Interface absente : lancer « npm run build » dans le dossier web." />
+    <ItemGroup>
+      <EmbeddedResource Include="$(WebBundle)" LogicalName="UserRolePrivilegeMapper.index.html" />
+    </ItemGroup>
+  </Target>
+
+  <!-- En Debug, bin\Debug contient XrmToolBox.exe : la DLL est copiée dans son dossier Plugins pour F5. -->
+  <Target Name="CopyToPlugins" AfterTargets="Build" Condition="'$(Configuration)' == 'Debug'">
+    <Delete Files="$(OutDir)Plugins\manifest.json" />
+    <Copy SourceFiles="$(TargetPath);$(TargetDir)$(TargetName).pdb" DestinationFolder="$(OutDir)Plugins" />
+  </Target>
+
+</Project>

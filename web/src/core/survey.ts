@@ -1,0 +1,203 @@
+import type { Directory, Guid, Verb } from './model';
+import { VERBS } from './model';
+
+export const SURVEY_SCHEMA = 'user-role-privilege-mapper/survey';
+export const SURVEY_VERSION = 1;
+
+/**
+ * `key` sert à retrouver l'élément dans un autre environnement, où les identifiants diffèrent :
+ * login pour un utilisateur, nom pour une équipe, une division ou un rôle, nom logique pour une entité.
+ */
+export interface Ref {
+  id: string;
+  key: string;
+  label: string;
+}
+
+/** Liste blanche vide = tout est admis. La liste noire l'emporte toujours. */
+export interface Filter {
+  allow: Ref[];
+  deny: Ref[];
+}
+
+export const DIMENSIONS = ['entities', 'users', 'teams', 'businessUnits', 'roles'] as const;
+export type Dimension = (typeof DIMENSIONS)[number];
+
+export interface SurveyOptions {
+  verbs: Verb[];
+  includeChildBusinessUnits: boolean;
+  includeDisabledUsers: boolean;
+  includeApplicationUsers: boolean;
+  hierarchy: boolean;
+}
+
+export interface Survey {
+  schema: typeof SURVEY_SCHEMA;
+  version: number;
+  id: Guid;
+  name: string;
+  description: string;
+  createdOn: string;
+  modifiedOn: string;
+  /** Environnement où l'enquête a été créée, et app, sitemap ou solution d'où viennent les propositions. */
+  origin: { environment: string; url: string; source: string | null };
+  filters: Record<Dimension, Filter>;
+  options: SurveyOptions;
+}
+
+export function newGuid(): Guid {
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  // randomUUID n'existe pas hors HTTPS, cas courant on-premises.
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6]! & 0x0f) | 0x40;
+  bytes[8] = (bytes[8]! & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+function emptyFilters(): Record<Dimension, Filter> {
+  return {
+    entities: { allow: [], deny: [] },
+    users: { allow: [], deny: [] },
+    teams: { allow: [], deny: [] },
+    businessUnits: { allow: [], deny: [] },
+    roles: { allow: [], deny: [] },
+  };
+}
+
+export function createSurvey(name: string, environment: string, url: string, source: string | null = null): Survey {
+  const now = new Date().toISOString();
+  return {
+    schema: SURVEY_SCHEMA,
+    version: SURVEY_VERSION,
+    id: newGuid(),
+    name,
+    description: '',
+    createdOn: now,
+    modifiedOn: now,
+    origin: { environment, url, source },
+    filters: emptyFilters(),
+    options: {
+      verbs: ['Create', 'Read', 'Write', 'Delete'],
+      includeChildBusinessUnits: true,
+      includeDisabledUsers: false,
+      includeApplicationUsers: false,
+      hierarchy: true,
+    },
+  };
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const text = (v: unknown, fallback = ''): string => (typeof v === 'string' ? v : fallback);
+const flag = (v: unknown, fallback: boolean): boolean => (typeof v === 'boolean' ? v : fallback);
+const GUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+function parseRefs(value: unknown): Ref[] {
+  if (!Array.isArray(value)) return [];
+  const refs = new Map<string, Ref>();
+  for (const item of value) {
+    if (!isRecord(item) || typeof item.id !== 'string' || !item.id) continue;
+    const id = item.id.toLowerCase();
+    const key = text(item.key, id);
+    refs.set(id, { id, key, label: text(item.label, key) });
+  }
+  return [...refs.values()];
+}
+
+/** Lit une enquête venant d'un fichier : rien n'est supposé valide. */
+export function parseSurvey(json: string): Survey {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(json);
+  } catch {
+    throw new Error("Ce fichier n'est pas un JSON valide.");
+  }
+  if (!isRecord(raw) || raw.schema !== SURVEY_SCHEMA) throw new Error("Ce fichier n'est pas une enquête d'accès.");
+  if (typeof raw.version !== 'number' || raw.version > SURVEY_VERSION) {
+    throw new Error("Cette enquête vient d'une version plus récente de l'outil.");
+  }
+  const origin = isRecord(raw.origin) ? raw.origin : {};
+  const filters = isRecord(raw.filters) ? raw.filters : {};
+  const options = isRecord(raw.options) ? raw.options : {};
+  const base = createSurvey(text(raw.name, 'Enquête importée'), text(origin.environment), text(origin.url));
+  const verbs = Array.isArray(options.verbs) ? VERBS.filter((v) => (options.verbs as unknown[]).includes(v)) : [];
+  const parsed = emptyFilters();
+  for (const dimension of DIMENSIONS) {
+    const filter = filters[dimension];
+    if (isRecord(filter)) parsed[dimension] = { allow: parseRefs(filter.allow), deny: parseRefs(filter.deny) };
+  }
+  return {
+    ...base,
+    id: typeof raw.id === 'string' && GUID.test(raw.id) ? raw.id.toLowerCase() : base.id,
+    description: text(raw.description),
+    createdOn: text(raw.createdOn, base.createdOn),
+    modifiedOn: text(raw.modifiedOn, base.modifiedOn),
+    origin: { ...base.origin, source: typeof origin.source === 'string' ? origin.source : null },
+    filters: parsed,
+    options: {
+      verbs: verbs.length > 0 ? verbs : base.options.verbs,
+      includeChildBusinessUnits: flag(options.includeChildBusinessUnits, base.options.includeChildBusinessUnits),
+      includeDisabledUsers: flag(options.includeDisabledUsers, base.options.includeDisabledUsers),
+      includeApplicationUsers: flag(options.includeApplicationUsers, base.options.includeApplicationUsers),
+      hierarchy: flag(options.hierarchy, base.options.hierarchy),
+    },
+  };
+}
+
+export function serializeSurvey(survey: Survey): string {
+  return JSON.stringify(survey, null, 2);
+}
+
+export type Catalog = Record<Dimension, Ref[]>;
+
+/** Éléments sélectionnables de l'environnement connecté. */
+export function buildCatalog(directory: Directory): Catalog {
+  const byLabel = (a: Ref, b: Ref) => a.label.localeCompare(b.label);
+  const units = new Map(directory.businessUnits.map((b) => [b.id, b.name]));
+  const roots = new Map<Guid, Ref>();
+  for (const role of directory.roles) {
+    if (role.id === role.rootId || !roots.has(role.rootId)) {
+      roots.set(role.rootId, { id: role.rootId, key: role.name, label: role.name });
+    }
+  }
+  return {
+    entities: directory.entities
+      .filter((e) => e.privileges.length > 0)
+      .map((e) => ({ id: e.logicalName, key: e.logicalName, label: e.displayName }))
+      .sort(byLabel),
+    users: directory.users.map((u) => ({ id: u.id, key: u.login || u.name, label: u.name })).sort(byLabel),
+    teams: directory.teams
+      .map((t) => ({ id: t.id, key: t.name, label: `${t.name} (${units.get(t.businessUnitId) ?? '?'})` }))
+      .sort(byLabel),
+    businessUnits: directory.businessUnits.map((b) => ({ id: b.id, key: b.name, label: b.name })).sort(byLabel),
+    roles: [...roots.values()].sort(byLabel),
+  };
+}
+
+export interface ResolvedSurvey {
+  survey: Survey;
+  /** Éléments introuvables dans l'environnement connecté. */
+  missing: { dimension: Dimension; list: keyof Filter; ref: Ref }[];
+}
+
+/** Rattache une enquête à l'environnement connecté : par identifiant, sinon par clé si elle est unique. */
+export function resolveSurvey(survey: Survey, catalog: Catalog): ResolvedSurvey {
+  const missing: ResolvedSurvey['missing'] = [];
+  const filters = emptyFilters();
+  for (const dimension of DIMENSIONS) {
+    const byId = new Map(catalog[dimension].map((r) => [r.id, r]));
+    const byKey = new Map<string, Ref | null>();
+    for (const ref of catalog[dimension]) {
+      const key = ref.key.toLowerCase();
+      byKey.set(key, byKey.has(key) ? null : ref);
+    }
+    for (const list of ['allow', 'deny'] as const) {
+      for (const ref of survey.filters[dimension][list]) {
+        const found = byId.get(ref.id) ?? byKey.get(ref.key.toLowerCase());
+        if (found) filters[dimension][list].push(found);
+        else missing.push({ dimension, list, ref });
+      }
+    }
+  }
+  return { survey: { ...survey, filters }, missing };
+}

@@ -1,0 +1,21 @@
+# Visual Studio et .NET
+.vs/
+bin/
+obj/
+packages/
+*.user
+*.suo
+
+# Interface web
+node_modules/
+dist/
+
+# Réglages propres à un poste
+.claude/settings.local.json
+.env
+.env.*
+*.log
+
+# Enquêtes : elles contiennent noms, logins et URL d'un environnement réel
+[Ss]urveys/
+[Ee]nquetes/

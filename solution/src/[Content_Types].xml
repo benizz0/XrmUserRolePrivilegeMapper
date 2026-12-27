@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="xml" ContentType="application/octet-stream" />
+  <Override PartName="/WebResources/urpm_accessmapperindexhtml7F825EC0-D5D7-4B03-97A7-B0BEC1D82502" ContentType="application/octet-stream" />
+</Types>
