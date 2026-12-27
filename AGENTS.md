@@ -62,6 +62,10 @@ Une interface, deux hôtes. `web/src/gateway/detectHost.ts` choisit l'hôte au d
   textes. La solution et l'application Dynamics aussi : `scripts/build.mjs` y écrit la section `solution` et `app.title`
   de chaque langue. Deux exceptions : le message d'échec de démarrage de WebView2, écrit en C# faute de page, et les
   libellés des ressources web dans `solution.config.json`, en anglais seulement.
+- Actualiser relit seulement ce que l'écran utilise (`refresh` dans `App.tsx`). L'affichage reste en place jusqu'à la nouvelle
+  lecture : le graphe ne dessine que `Access` (`useAccess.ts`), jamais l'annuaire du moment, qui peut être plus récent.
+- Une actualisation moins complète que ce qui est affiché est un échec (`tolerate` dans `loadDirectory`) : une partie illisible
+  passe pour vide, et l'enquête ouverte y perdrait ses choix.
 - La langue change sans recharger la page. Lire `labels` au moment d'afficher, jamais dans une constante de module. Un
   texte gardé avant d'être affiché se garde comme fonction : `LabelError` pour une erreur, `Directory.warnings`.
 - Deux langues indépendantes : celle de l'interface (`labels`) et celle des noms venus de l'environnement

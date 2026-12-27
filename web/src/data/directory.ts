@@ -9,6 +9,7 @@ import {
   type EntityInfo,
   type Guid,
   type HierarchySettings,
+  type OptionalPart,
   type Pair,
   type Role,
   type Securable,
@@ -27,8 +28,27 @@ export function readOrgSetting(xml: string, name: string, fallback: boolean): bo
   return match ? match[1]!.toLowerCase() === 'true' : fallback;
 }
 
-export async function loadDirectory(gateway: DataverseGateway): Promise<Directory> {
-  const warnings: Directory['warnings'] = [];
+/** Nouvelle lecture d'un annuaire déjà affiché. */
+export interface Reread {
+  /** Tel que lu, avant tout choix de langue des noms. */
+  known: Directory;
+  /** false : tables et langues restent celles de `known`. Leurs métadonnées sont lourdes, et changent peu. */
+  tables: boolean;
+}
+
+/** Fait échouer la lecture, ou note ce qui manque. */
+type Tolerate = (part: OptionalPart, error: unknown, text: () => string) => void;
+
+export async function loadDirectory(gateway: DataverseGateway, reread?: Reread): Promise<Directory> {
+  const start = new Date();
+  const kept = reread && !reread.tables ? reread.known : null;
+  const warnings: Directory['warnings'] = kept ? kept.warnings.filter((w) => w.part === 'languages') : [];
+  // Une partie illisible passe pour vide, et une enquête ouverte y perdrait ses choix. Une lecture moins complète que celle
+  // affichée est donc un échec.
+  const tolerate: Tolerate = (part, error, text) => {
+    if (reread && !reread.known.warnings.some((w) => w.part === part)) throw error;
+    warnings.push({ part, text });
+  };
   const [organizations, units, users, teams, roles, positions, entities, unbound, preferences] = await Promise.all([
     gateway.fetchAll(
       fetchXml('organization', {
@@ -66,22 +86,24 @@ export async function loadDirectory(gateway: DataverseGateway): Promise<Director
     gateway.fetchAll(
       fetchXml('team', { attributes: ['teamid', 'name', 'businessunitid', 'teamtype'], order: 'teamid' }),
     ),
-    loadRoles(gateway, warnings),
+    loadRoles(gateway, tolerate),
     gateway
       .fetchAll(fetchXml('position', { attributes: ['positionid', 'name', 'parentpositionid'], order: 'positionid' }))
       .catch((error: unknown) => {
-        warnings.push(() => labels.warnings.positions(errorText(error)));
+        tolerate('positions', error, () => labels.warnings.positions(errorText(error)));
         return [] as Row[];
       }),
-    gateway.getEntities(),
+    kept ? kept.entities : gateway.getEntities().then(withLineTables),
     gateway.fetchAll(UNBOUND_PRIVILEGES).catch((error: unknown) => {
-      warnings.push(() => labels.warnings.privileges(errorText(error)));
+      tolerate('privileges', error, () => labels.warnings.privileges(errorText(error)));
       return [] as Row[];
     }),
-    Promise.all([gateway.getLanguages(), gateway.fetchAll(OWN_LANGUAGE)]).catch((error: unknown) => {
-      warnings.push(() => labels.warnings.languages(errorText(error)));
-      return null;
-    }),
+    kept
+      ? null
+      : Promise.all([gateway.getLanguages(), gateway.fetchAll(OWN_LANGUAGE)]).catch((error: unknown) => {
+          tolerate('languages', error, () => labels.warnings.languages(errorText(error)));
+          return null;
+        }),
   ]);
   const organization = organizations[0] ?? {};
   const settings = text(organization, 'orgdborgsettings');
@@ -120,10 +142,11 @@ export async function loadDirectory(gateway: DataverseGateway): Promise<Director
       name: text(r, 'name'),
       parentId: guid(r, 'parentpositionid'),
     })),
-    languages: readLanguages(organization, preferences),
-    entities: withLineTables(entities),
+    languages: kept ? kept.languages : readLanguages(organization, preferences),
+    entities,
     privileges: readTaskPrivileges(unbound, entities),
     warnings,
+    readAt: { tables: kept ? kept.readAt.tables : start, access: start },
   };
 }
 
@@ -192,17 +215,17 @@ function readHierarchy(organization: Row, settings: string): HierarchySettings {
   };
 }
 
-async function loadRoles(gateway: DataverseGateway, warnings: Directory['warnings']): Promise<Role[]> {
+async function loadRoles(gateway: DataverseGateway, tolerate: Tolerate): Promise<Role[]> {
   const attributes = ['roleid', 'name', 'businessunitid', 'parentrootroleid'];
   let inheritanceKnown = true;
   let rows: Row[];
   try {
     rows = await gateway.fetchAll(fetchXml('role', { attributes: [...attributes, 'isinherited'], order: 'roleid' }));
-  } catch {
+  } catch (error) {
     // Colonne absente de certaines versions on-premises ; une autre cause échouera aussi sur la seconde requête.
+    tolerate('inheritance', error, () => labels.warnings.inheritance);
     inheritanceKnown = false;
     rows = await gateway.fetchAll(fetchXml('role', { attributes, order: 'roleid' }));
-    warnings.push(() => labels.warnings.inheritance);
   }
   return rows.map((r) => ({
     id: text(r, 'roleid'),

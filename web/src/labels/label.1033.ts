@@ -138,6 +138,19 @@ export default {
       `This survey mixed inclusions and exclusions in the same tab, which now has a single mode. Exclusions to check before saving: ${items}`,
   },
 
+  refresh: {
+    action: 'Refresh',
+    reading: 'Reading…',
+    readAt: (moment: string) => `Last read: ${moment}`,
+    failed: (reason: string) => `Refresh failed, the previous display is kept: ${reason}`,
+    /** Ce que le bouton relit, selon l'écran. */
+    hints: {
+      surveys: 'Reads the list of saved surveys again.',
+      edit: 'Reads the items offered in the tabs and the views again.',
+      graph: 'Reads roles, teams, users and privileges again. Tables are read again from the filters.',
+    },
+  },
+
   surveys: {
     intro:
       'A survey chooses the entities, users, teams, business units and roles to map. Starting from an app also suggests the entities of its subgrids, views and dependencies.',
@@ -238,6 +251,7 @@ export default {
     running: 'Reading the view…',
     found: (count: number) => `${number(count)} in the view`,
     failed: (reason: string) => `This view could not be read: ${reason}`,
+    gone: (name: string) => `The view “${name}” is no longer available. The whole list is shown.`,
   },
 
   pager: {
@@ -345,6 +359,8 @@ export default {
         'The only user kept has no right to show on the chosen entities and privileges.',
         `None of the ${number(count)} users kept has a right to show on the chosen entities and privileges.`,
       ),
+    gone: (name: string) => `“${name}” no longer exists in the environment.`,
+    noLongerShown: (name: string) => `“${name}” still exists, but has no access left to show in this graph.`,
     editFilters: 'Edit the filters',
     large: (nodes: number, entities: number) =>
       `This graph has ${number(nodes)} items, including ${number(entities)} ${plural(entities, 'entity', 'entities')}. It will be slow to draw and hard to read.`,

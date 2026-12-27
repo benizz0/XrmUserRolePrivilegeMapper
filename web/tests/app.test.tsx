@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Layout } from '../src/core/layout';
 import { createSurvey, parseSurvey, serializeSurvey, type Survey } from '../src/core/survey';
 import { createDemoGateway } from '../src/gateway/demoHost';
-import type { DataverseGateway, Host } from '../src/gateway/types';
+import type { DataverseGateway, Host, Row } from '../src/gateway/types';
 import { LANGUAGES } from '../src/labels';
 import { BrowserLanguage, BrowserSurveyStore } from '../src/storage/browserStorage';
 import { App } from '../src/ui/App';
@@ -1297,5 +1297,320 @@ describe('connexion', () => {
     await click('Réessayer');
     await vi.waitFor(() => expect(named('Vide')!.disabled).toBe(false));
     expect(root.textContent).not.toContain('Service indisponible');
+  });
+});
+
+describe('actualiser', () => {
+  /** Environnement qui change entre deux lectures : `change` reçoit la table demandée et ses lignes. */
+  type Change = (table: string, rows: Row[], xml: string) => Row[] | Promise<Row[]>;
+  let slow = false;
+  const changing = () => {
+    const { fetchAll } = host.gateway;
+    slow = false;
+    const state = { change: ((_table, rows) => rows) as Change, asked: [] as string[] };
+    const gateway: Partial<DataverseGateway> = {
+      fetchAll: async (xml) => {
+        const table = /<entity name="(\w+)"/.exec(xml)![1]!;
+        state.asked.push(table);
+        // Assez lent pour que `refresh` voie la lecture en cours, même si une seule table échoue.
+        if (slow) await new Promise((r) => setTimeout(r, 80));
+        return state.change(table, await fetchAll(xml), xml);
+      },
+      getEntities: vi.fn(host.gateway.getEntities),
+    };
+    return { state, gateway };
+  };
+  const without =
+    (table: string, column: string, value: string): Change =>
+    (asked, rows) =>
+      asked === table ? rows.filter((r) => r[column] !== value) : rows;
+  const failing =
+    (table: string): Change =>
+    (asked, rows) =>
+      asked === table ? Promise.reject(new Error('Service indisponible')) : rows;
+  const button = () => buttons().find((b) => b.textContent === 'Actualiser')!;
+  const reading = () => button().getAttribute('aria-disabled') === 'true';
+  /** Clique, puis attend la fin de la lecture. */
+  const refresh = async () => {
+    await vi.waitFor(() => expect(reading()).toBe(false));
+    slow = true;
+    button().click();
+    await vi.waitFor(() => expect(reading()).toBe(true));
+    await vi.waitFor(() => expect(reading()).toBe(false));
+    slow = false;
+  };
+  const find = async (text: string) => {
+    const input = await vi.waitFor(() => root.querySelector<HTMLInputElement>('.toolbar input[type=search]')!);
+    input.value = text;
+    input.dispatchEvent(new InputEvent('input', { bubbles: true }));
+  };
+  const KEPT = "Actualisation impossible, l'affichage précédent est conservé : Service indisponible";
+  const onAccount = (s: Survey) => {
+    s.filters.entities.refs = [{ id: 'account', key: 'account', label: 'Compte' }];
+  };
+  const openGraph = async (gateway: Partial<DataverseGateway>, configure = onAccount) => {
+    await store(configure);
+    start(gateway);
+    await click('Enquête test');
+    await sees('utilisateurs retenus');
+  };
+
+  it('la liste des enquêtes se relit seule, et reste affichée si la lecture échoue', async () => {
+    const { state, gateway } = changing();
+    await store();
+    start(gateway);
+    await vi.waitFor(() => expect(named('Vide')!.disabled).toBe(false));
+    await sees('Dernière lecture : ');
+    await store((s) => (s.name = 'Venue d’un autre onglet'));
+    state.asked.length = 0;
+    button().click();
+    await sees('Venue d’un autre onglet');
+    expect(state.asked).toEqual([]);
+
+    const list = vi.spyOn(host.surveys, 'list').mockRejectedValueOnce(new Error('Service indisponible'));
+    button().click();
+    await sees(KEPT);
+    expect(root.querySelectorAll('table.list tbody tr')).toHaveLength(2);
+    await click('Réessayer');
+    await vi.waitFor(() => expect(root.textContent).not.toContain(KEPT));
+    expect(list).toHaveBeenCalledTimes(2);
+  });
+
+  it('les filtres relisent leurs éléments, sans perdre la saisie, l’onglet ni l’enquête non enregistrée', async () => {
+    const { state, gateway } = changing();
+    start(gateway);
+    await click('Vide');
+    await check('Compte');
+    await click('Rôles');
+    await check('Commercial');
+    const search = root.querySelector<HTMLInputElement>('.picker input[type=search]')!;
+    search.value = 'comm';
+    search.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    state.change = (table, rows) =>
+      table === 'role' ? rows.map((r) => (r.name === 'Commercial' ? { ...r, name: 'Commercial terrain' } : r)) : rows;
+    await refresh();
+    await sees('Commercial terrain');
+    expect(gateway.getEntities).toHaveBeenCalledTimes(2);
+    expect((await field('Commercial terrain')).checked).toBe(true);
+    expect(root.querySelector<HTMLInputElement>('.picker input[type=search]')!.value).toBe('comm');
+    expect(named('Entités')!.textContent).toBe('Entités1');
+    expect(named('Enregistrer')!.disabled).toBe(false);
+  });
+
+  it('un élément choisi qui a disparu est retiré et signalé, une fois pour toutes', async () => {
+    const { state, gateway } = changing();
+    start(gateway);
+    await click('Vide');
+    await click('Équipes');
+    await check('Direction (Siège)');
+    await check('Projet Atlas (Siège)');
+    state.change = without('team', 'name', 'Direction');
+    await refresh();
+    await sees('introuvable dans Démo et a été retiré : Direction (Siège) (équipes)');
+    await refresh();
+    await sees('Direction (Siège) (équipes)');
+    await sees("Retenus : 1, et rien d'autre.");
+  });
+
+  it('un échec, même partiel, garde les filtres et les choix, et se réessaie', async () => {
+    const { state, gateway } = changing();
+    start(gateway);
+    await click('Vide');
+    await click('Privilèges divers');
+    await check('Exporter vers Excel');
+    // À la première lecture, des privilèges illisibles ne sont qu'un avertissement.
+    state.change = failing('privilege');
+    await refresh();
+    await sees(KEPT);
+    expect((await field('Exporter vers Excel')).checked).toBe(true);
+    state.change = (_table, rows) => rows;
+    await click('Réessayer');
+    await vi.waitFor(() => expect(root.textContent).not.toContain(KEPT));
+    expect((await field('Exporter vers Excel')).checked).toBe(true);
+  });
+
+  it('la vue choisie est relue ; en échec son résultat reste, disparue elle le dit', async () => {
+    const { state, gateway } = changing();
+    start(gateway);
+    await click('Vide');
+    await click('Utilisateurs');
+    const list = (await field('Vue')) as unknown as HTMLSelectElement;
+    await vi.waitFor(() => expect(list.disabled).toBe(false));
+    list.value = [...list.options].find((o) => o.textContent === 'Équipe de Sofia Benali')!.value;
+    list.dispatchEvent(new Event('change', { bubbles: true }));
+    await sees('9 dans la vue');
+
+    const run = (xml: string) => xml.includes('"parentsystemuserid" operator');
+    state.change = (_table, rows, xml) => (run(xml) ? rows.slice(0, 4) : rows);
+    await refresh();
+    await sees('4 dans la vue');
+
+    state.change = (_table, rows, xml) => (run(xml) ? Promise.reject(new Error('Service indisponible')) : rows);
+    await refresh();
+    await sees(KEPT);
+    expect(root.querySelectorAll('.choices li')).toHaveLength(4);
+
+    // Vues illisibles : celles déjà proposées restent.
+    state.change = failing('userquery');
+    await refresh();
+    await sees('Vues personnelles illisibles : Service indisponible');
+    await sees('9 dans la vue');
+
+    state.change = (table, rows) => (table === 'userquery' ? [] : rows);
+    await refresh();
+    await sees('La vue « Équipe de Sofia Benali » n\'est plus proposée.');
+    await sees('35 résultats');
+  });
+
+  it('le graphe relit les droits, pas les tables, et garde l’élément choisi, la case et les options', async () => {
+    const { state, gateway } = changing();
+    await openGraph(gateway);
+    await check('Vue aérée');
+    await find('Claire Dumas · Utilisateurs');
+    await click('Compte, Lire');
+    await sees('Équipe Direction, rôle Lecture globale');
+    const layout = drawn.layout;
+    const teams = await host.gateway.fetchAll(
+      '<fetch><entity name="team"><attribute name="teamid"/><attribute name="name"/></entity></fetch>',
+    );
+    const direction = teams.find((t) => t.name === 'Direction')!.teamid;
+    state.change = (table, rows) => (table === 'teamroles' ? rows.filter((r) => r.teamid !== direction) : rows);
+    state.asked.length = 0;
+    await refresh();
+    await vi.waitFor(() => expect(root.querySelector('.why')!.textContent).not.toContain('Équipe Direction'));
+    expect(root.querySelector('.details h2')!.textContent).toBe('Claire Dumas');
+    await sees('Attribution directe, rôle Responsable des ventes');
+    expect((await field('Vue aérée')).checked).toBe(true);
+    expect(drawn.layout).not.toBe(layout);
+    expect(gateway.getEntities).toHaveBeenCalledTimes(1);
+    // Une seule lecture des droits, et un seul annuaire.
+    expect(state.asked.filter((t) => t === 'systemuserroles')).toHaveLength(1);
+    expect(state.asked.filter((t) => t === 'systemuser')).toHaveLength(1);
+    expect(host.setUnsaved).toHaveBeenLastCalledWith(false);
+  });
+
+  it('pendant la lecture, le graphe et la fiche restent ; un second clic ne relit rien', async () => {
+    const { state, gateway } = changing();
+    await openGraph(gateway);
+    await find('Claire Dumas · Utilisateurs');
+    await sees('Accès aux entités');
+    let release: () => void = () => undefined;
+    state.change = (table, rows) =>
+      table === 'roleprivileges' ? new Promise((resolve) => (release = () => resolve(rows))) : rows;
+    state.asked.length = 0;
+    button().click();
+    await vi.waitFor(() => expect(state.asked).toContain('roleprivileges'));
+    await sees('Lecture en cours…');
+    button().click();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(state.asked.filter((t) => t === 'systemuser')).toHaveLength(1);
+    expect(root.querySelector('.details h2')!.textContent).toBe('Claire Dumas');
+    expect(root.textContent).not.toContain('Lecture des rôles et des privilèges…');
+    release();
+    await sees('Dernière lecture : ');
+  });
+
+  it.each(['role', 'roleprivileges'])('un échec sur %s garde le graphe et son heure', async (table) => {
+    // Deux lectures peuvent tomber dans la même seconde : l'heure s'affiche ici en millisecondes.
+    vi.spyOn(Date.prototype, 'toLocaleTimeString').mockImplementation(function (this: Date) {
+      return String(this.getTime());
+    });
+    const { state, gateway } = changing();
+    await openGraph(gateway);
+    await find('Claire Dumas · Utilisateurs');
+    await sees('Accès aux entités');
+    const layout = drawn.layout;
+    const time = () => root.querySelector('.topbar [role=status]')!.textContent;
+    const before = time();
+    expect(before).toMatch(/^Dernière lecture : \d+$/);
+    state.change = failing(table);
+    await refresh();
+    await sees(KEPT);
+    expect(time()).toBe(before);
+    expect(drawn.layout).toBe(layout);
+    expect(root.querySelector('.details h2')!.textContent).toBe('Claire Dumas');
+    state.change = (_table, rows) => rows;
+    await click('Réessayer');
+    await vi.waitFor(() => expect(root.textContent).not.toContain(KEPT));
+    await vi.waitFor(() => expect(reading()).toBe(false));
+    const moment = (text: string | null) => Number(/\d+/.exec(text!)![0]);
+    expect(moment(time())).toBeGreaterThan(moment(before));
+  });
+
+  it('dit si l’élément choisi n’existe plus, ou s’il n’a seulement plus d’accès', async () => {
+    const { state, gateway } = changing();
+    await openGraph(gateway);
+    await find('Claire Dumas · Utilisateurs');
+    await sees('Accès aux entités');
+    state.change = without('systemuser', 'fullname', 'Claire Dumas');
+    await refresh();
+    await sees("« Claire Dumas » n'existe plus dans l'environnement.");
+    expect(root.querySelector('.details')).toBeNull();
+    await click('Fermer');
+    await vi.waitFor(() => expect(root.textContent).not.toContain("n'existe plus"));
+
+    await find('Inès Garnier · Utilisateurs');
+    await sees('Accès aux entités');
+    state.change = (table, rows) => (table === 'systemuserroles' ? [] : rows);
+    await refresh();
+    await sees("« Inès Garnier » existe toujours, mais n'a plus d'accès à montrer");
+  });
+
+  it('une personne choisie qui rejoint un groupe reste choisie', async () => {
+    const { state, gateway } = changing();
+    const people = await host.gateway.fetchAll(
+      '<fetch><entity name="systemuser"><attribute name="systemuserid"/><attribute name="fullname"/></entity></fetch>',
+    );
+    const roles = await host.gateway.fetchAll(
+      '<fetch><entity name="systemuserroles"><attribute name="systemuserid"/><attribute name="roleid"/></entity></fetch>',
+    );
+    const idOf = (name: string) => people.find((u) => u.fullname === name)!.systemuserid!;
+    // Un rôle en propre, celui de Sofia Benali, la distingue de ses collègues.
+    const { roleid } = roles.find((r) => r.systemuserid === idOf('Sofia Benali'))!;
+    state.change = (table, rows) =>
+      table === 'systemuserroles' ? [...rows, { systemuserid: idOf('Commercial Paris 3'), roleid: roleid! }] : rows;
+    await openGraph(gateway);
+    await find('Commercial Paris 3 · Utilisateurs');
+    await sees('Accès aux entités');
+    state.change = (_table, rows) => rows;
+    await refresh();
+    await vi.waitFor(() => expect(root.querySelector('.details h2')!.textContent).toBe('9 utilisateurs, Paris'));
+    expect(root.querySelector('.details')!.textContent).toContain('Commercial Paris 3');
+  });
+
+  it('un graphe devenu vide garde le bouton, et revient avec ses options', async () => {
+    const { state, gateway } = changing();
+    await openGraph(gateway);
+    await check('Vue aérée');
+    state.change = (table, rows) => (table === 'roleprivileges' ? [] : rows);
+    await refresh();
+    await sees('n\'a de droit affichable');
+    state.change = (_table, rows) => rows;
+    await refresh();
+    expect((await field('Vue aérée')).checked).toBe(true);
+  });
+
+  it('au changement de connexion, la réponse d’une actualisation en cours est ignorée', async () => {
+    const { state, gateway } = changing();
+    let notify: () => void = () => undefined;
+    let release: () => void = () => undefined;
+    start({ ...gateway, onConnectionChanged: (listener) => ((notify = listener), () => undefined) });
+    await click('Vide');
+    await click('Équipes');
+    await sees('Direction (Siège)');
+    const held: Change = (table, rows) =>
+      table === 'team' ? new Promise((resolve) => (release = () => resolve([{ ...rows[0]!, name: 'Ancienne' }]))) : rows;
+    state.change = held;
+    button().click();
+    await vi.waitFor(() => expect(state.asked.filter((t) => t === 'team')).toHaveLength(2));
+    state.change = (_table, rows) => rows;
+    notify();
+    await vi.waitFor(() => expect(state.asked.filter((t) => t === 'team')).toHaveLength(3));
+    release();
+    await click('Équipes');
+    await sees('Direction (Siège)');
+    await new Promise((r) => setTimeout(r, 20));
+    expect(root.textContent).not.toContain('Ancienne');
+    expect(reading()).toBe(false);
   });
 });

@@ -124,6 +124,18 @@ export default {
       `Cette enquête mélangeait inclusions et exclusions dans un même onglet, qui n'a plus qu'un mode. Exclusions à vérifier avant d'enregistrer : ${items}`,
   },
 
+  refresh: {
+    action: 'Actualiser',
+    reading: 'Lecture en cours…',
+    readAt: (moment) => `Dernière lecture : ${moment}`,
+    failed: (reason) => `Actualisation impossible, l'affichage précédent est conservé : ${reason}`,
+    hints: {
+      surveys: 'Relit la liste des enquêtes enregistrées.',
+      edit: 'Relit les éléments proposés dans les onglets et les vues.',
+      graph: 'Relit rôles, équipes, utilisateurs et privilèges. Les tables se relisent depuis les filtres.',
+    },
+  },
+
   surveys: {
     intro:
       "Une enquête choisit les entités, utilisateurs, équipes, divisions et rôles à cartographier. Partir d'une app propose aussi les entités de ses sous-grilles, vues et dépendances.",
@@ -222,6 +234,7 @@ export default {
     running: 'Lecture de la vue…',
     found: (count) => `${number(count)} dans la vue`,
     failed: (reason) => `Vue illisible : ${reason}`,
+    gone: (name) => `La vue « ${name} » n'est plus proposée. La liste entière est affichée.`,
   },
 
   pager: {
@@ -329,6 +342,8 @@ export default {
         "Le seul utilisateur retenu n'a pas de droit affichable sur les entités et privilèges choisis.",
         `Aucun des ${number(count)} utilisateurs retenus n'a de droit affichable sur les entités et privilèges choisis.`,
       ),
+    gone: (name) => `« ${name} » n'existe plus dans l'environnement.`,
+    noLongerShown: (name) => `« ${name} » existe toujours, mais n'a plus d'accès à montrer dans ce graphe.`,
     editFilters: 'Modifier les filtres',
     large: (nodes, entities) =>
       `Ce graphe compte ${number(nodes)} éléments, dont ${number(entities)} ${plural(entities, 'entité', 'entités')}. Il sera long à dessiner et difficile à lire.`,

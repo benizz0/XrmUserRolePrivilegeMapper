@@ -85,6 +85,7 @@ const directory = (extra: Partial<Directory>, organization: Partial<Directory['o
   entities: [account, product],
   privileges: [],
   warnings: [],
+  readAt: { tables: new Date(0), access: new Date(0) },
   ...extra,
 });
 const assignments = (

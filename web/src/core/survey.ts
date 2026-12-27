@@ -329,9 +329,15 @@ export interface ResolvedSurvey {
   missing: FilterItem[];
 }
 
-/** Rattache une enquête à l'environnement connecté : par identifiant, sinon par clé si elle est unique. */
+const sameRef = (a: Ref, b: Ref | undefined): boolean => a.id === b?.id && a.key === b.key && a.label === b.label;
+
+/**
+ * Rattache une enquête à l'environnement connecté : par identifiant, sinon par clé si elle est unique. Si rien ne change, rend
+ * la même enquête : le graphe affiché n'est pas relu pour rien.
+ */
 export function resolveSurvey(survey: Survey, catalog: Catalog): ResolvedSurvey {
   const missing: ResolvedSurvey['missing'] = [];
+  let changed = false;
   const filters = emptyFilters();
   for (const dimension of DIMENSIONS) {
     const byId = new Map(catalog[dimension].map((r) => [r.id, r]));
@@ -348,6 +354,7 @@ export function resolveSurvey(survey: Survey, catalog: Catalog): ResolvedSurvey 
       else missing.push({ dimension, ref });
     }
     filters[dimension] = { ...rest, refs: present };
+    changed ||= present.length !== refs.length || !present.every((ref, i) => sameRef(ref, refs[i]));
   }
-  return { survey: { ...survey, filters }, missing };
+  return { survey: changed ? { ...survey, filters } : survey, missing };
 }

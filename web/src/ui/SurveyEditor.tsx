@@ -26,6 +26,8 @@ interface Props {
   catalog: Catalog;
   users: User[];
   hierarchy: HierarchySettings;
+  /** Lecture de l'environnement : une nouvelle relit aussi les vues. */
+  readAt: Date;
   onChange(survey: Survey): void;
   onImport(kind: SourceKind): void;
   onShowGraph(): void;
@@ -66,7 +68,8 @@ const PAGE_ROWS = 50;
  */
 const hasHash = (ref: Ref): boolean => ref.label.startsWith('#');
 
-export function SurveyEditor({ gateway, survey, catalog, users, hierarchy, onChange, onImport, onShowGraph }: Props) {
+export function SurveyEditor(props: Props) {
+  const { gateway, survey, catalog, users, hierarchy, readAt, onChange, onImport, onShowGraph } = props;
   const [tab, setTab] = useState<Tab>('entities');
   const { options, links } = survey;
   const leftOut = useMemo(
@@ -171,6 +174,7 @@ export function SurveyEditor({ gateway, survey, catalog, users, hierarchy, onCha
             items={catalog[tab]}
             filter={survey.filters[tab]}
             leftOut={leftOut}
+            readAt={readAt}
             onChange={(filter) => onChange({ ...survey, filters: { ...survey.filters, [tab]: filter } })}
             onImport={onImport}
           />
@@ -187,11 +191,12 @@ interface PickerProps {
   filter: Filter;
   /** Utilisateurs que le graphe écarte, même choisis. */
   leftOut: ReadonlySet<Guid>;
+  readAt: Date;
   onChange(filter: Filter): void;
   onImport(kind: SourceKind): void;
 }
 
-function FilterPicker({ gateway, dimension, items, filter, leftOut, onChange, onImport }: PickerProps) {
+function FilterPicker({ gateway, dimension, items, filter, leftOut, readAt, onChange, onImport }: PickerProps) {
   const [search, setSearch] = useState('');
   const [onlyChosen, setOnlyChosen] = useState(false);
   const [hideHash, setHideHash] = useState(false);
@@ -253,9 +258,11 @@ function FilterPicker({ gateway, dimension, items, filter, leftOut, onChange, on
           dimension={dimension}
           items={items}
           result={inView}
+          readAt={readAt}
           onResult={(result) => {
             setInView(result);
-            setPage(0);
+            // Pas à l'arrivée du résultat : celui d'une vue actualisée remplace l'ancien sans changer de page.
+            if (result === null || result === 'pending') setPage(0);
           }}
         />
       )}
@@ -373,36 +380,55 @@ interface ViewChoiceProps {
   dimension: ViewDimension;
   items: Ref[];
   result: ViewResult;
+  readAt: Date;
   onResult(result: ViewResult): void;
 }
 
-function ViewChoice({ gateway, dimension, items, result, onResult }: ViewChoiceProps) {
+const findView = (views: Views, id: Guid): View | null =>
+  VIEW_KINDS.flatMap((kind) => views[kind]).find((v) => v.id === id) ?? null;
+
+function ViewChoice({ gateway, dimension, items, result, readAt, onResult }: ViewChoiceProps) {
   const [views, setViews] = useState<Views | null>(null);
   const [view, setView] = useState<View | null>(null);
   const [error, setError] = useState<unknown>(null);
+  /** Nom de la vue choisie, quand une actualisation ne la retrouve pas. */
+  const [gone, setGone] = useState<string | null>(null);
   /** Numéro du dernier choix : la réponse d'une vue quittée entre-temps est ignorée. */
   const turn = useRef(0);
 
-  useEffect(() => {
-    let current = true;
-    void listViews(gateway, dimension).then((list) => current && setViews(list));
-    return () => {
-      current = false;
-      turn.current++;
-    };
-  }, [gateway, dimension]);
-
-  const choose = (next: View | null) => {
+  /** `refreshed` : même vue, son résultat reste affiché jusqu'au suivant, ou si elle échoue. */
+  const choose = (next: View | null, refreshed = false) => {
     const mine = ++turn.current;
     setView(next);
     setError(null);
-    onResult(next && 'pending');
+    setGone(null);
+    if (!refreshed) onResult(next && 'pending');
     if (!next) return;
     runView(gateway, dimension, next).then(
       (ids) => mine === turn.current && onResult(ids),
       (e: unknown) => mine === turn.current && setError(e),
     );
   };
+
+  /** La liste arrive après d'autres choix : elle doit lire ceux du moment. */
+  const latest = useRef({ views, view, result, choose });
+  latest.current = { views, view, result, choose };
+  useEffect(() => {
+    let current = true;
+    void listViews(gateway, dimension, latest.current.views).then((list) => {
+      if (!current) return;
+      setViews(list);
+      const { view: chosen, result: shown, choose: chooseAgain } = latest.current;
+      if (!chosen) return;
+      const again = findView(list, chosen.id);
+      chooseAgain(again, again !== null && shown !== 'pending');
+      if (!again) setGone(chosen.name);
+    });
+    return () => {
+      current = false;
+    };
+  }, [gateway, dimension, readAt]);
+  useEffect(() => () => void turn.current++, []);
 
   const status = () => {
     if (error !== null || !result) return '';
@@ -418,10 +444,7 @@ function ViewChoice({ gateway, dimension, items, result, onResult }: ViewChoiceP
           <select
             value={view?.id ?? ''}
             disabled={!views}
-            onChange={(e) => {
-              const id = e.currentTarget.value;
-              choose(VIEW_KINDS.flatMap((kind) => views![kind]).find((v) => v.id === id) ?? null);
-            }}
+            onChange={(e) => choose(findView(views!, e.currentTarget.value))}
           >
             <option value="">{views ? labels.views.none : labels.common.loading}</option>
             {VIEW_KINDS.map(
@@ -444,10 +467,18 @@ function ViewChoice({ gateway, dimension, items, result, onResult }: ViewChoiceP
         </span>
       </div>
       {views && views.warnings.length > 0 && <p class="muted">{views.warnings.map((warning) => warning()).join(' ')}</p>}
+      {gone !== null && (
+        <div class="notice" role="status">
+          <p>{labels.views.gone(gone)}</p>
+          <button type="button" class="quiet" onClick={() => setGone(null)}>
+            {labels.common.close}
+          </button>
+        </div>
+      )}
       {view && error !== null && (
         <div class="notice error" role="alert">
-          <p>{labels.views.failed(errorText(error))}</p>
-          <button type="button" onClick={() => choose(view)}>
+          <p>{(result === 'pending' ? labels.views.failed : labels.refresh.failed)(errorText(error))}</p>
+          <button type="button" onClick={() => choose(view, result !== 'pending')}>
             {labels.common.retry}
           </button>
         </div>

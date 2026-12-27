@@ -1,15 +1,20 @@
 import type cytoscape from 'cytoscape';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { AccessEngine } from '../core/access';
+import { useMemo, useRef, useState } from 'preact/hooks';
 import { arrange, type EntityGrouping } from '../core/arrangement';
 import { entityLinks } from '../core/entityLinks';
 import type { GraphStyle } from '../core/graphText';
-import { buildGraph, highlightAccess, highlightNode, linkEntities, scopedTargets, SurveyScope } from '../core/graph';
+import {
+  buildGraph,
+  highlightAccess,
+  highlightNode,
+  linkEntities,
+  nodeId,
+  type AccessGraph,
+  type GraphNode,
+  type Targets,
+} from '../core/graph';
 import { layoutColumns } from '../core/layout';
 import { Depth, type Directory, type Verb } from '../core/model';
-import type { Survey } from '../core/survey';
-import { loadAssignments } from '../data/directory';
-import type { DataverseGateway } from '../gateway/types';
 import { errorText, formatDate, labels } from '../labels';
 import { ActionMenu } from './ActionMenu';
 import { DetailsPanel, type Question } from './DetailsPanel';
@@ -18,11 +23,14 @@ import { GraphCanvas } from './GraphCanvas';
 import { graphImage } from './graphImage';
 import { DEPTH_COLORS, DEPTH_WIDTHS, DEPTHS, edgeDepth, edgeText, KIND_COLORS, MARKS, type Mark } from './labels';
 import { PANEL_WIDTH, PanelResizer, panelWidth } from './PanelResizer';
+import type { Access } from './useAccess';
 
 interface Props {
-  gateway: DataverseGateway;
-  directory: Directory;
-  survey: Survey;
+  /** null : pas encore lu. */
+  access: Access | null;
+  /** Avec `access`, c'est une actualisation qui a échoué : la page qui contient celle-ci le dit. */
+  error: unknown;
+  onRetry(): void;
   onEdit(): void;
   onExport(extension: string, content: () => string | Promise<Blob>): void;
 }
@@ -32,60 +40,78 @@ const LARGE_GRAPH = 1500;
 /** À partir de ce nombre d'utilisateurs, ceux aux accès identiques sont regroupés d'office. */
 const GROUP_FROM = 20;
 
-export function GraphPage({ gateway, directory, survey, onEdit, onExport }: Props) {
+/** Le même élément. À défaut, celui de même nature qui le contient : une personne peut passer d'un groupe à un autre. */
+const findAgain = ({ nodes }: AccessGraph, { id, kind, members }: GraphNode): GraphNode | undefined =>
+  nodes.find((n) => n.id === id) ?? nodes.find((n) => n.kind === kind && n.members.some((m) => members.includes(m)));
+
+function stillExists(directory: Directory, { kind, members }: GraphNode): boolean {
+  const known = {
+    user: () => directory.users.map((u) => u.id),
+    team: () => directory.teams.map((t) => t.id),
+    role: () => directory.roles.map((r) => r.rootId),
+    entity: () => directory.entities.map((e) => e.logicalName),
+    privilege: () => directory.privileges.map((p) => p.id),
+  }[kind]();
+  return known.some((id) => members.includes(id));
+}
+
+/** La cible peut manquer dans le graphe : la fiche montre aussi les accès que les filtres masquent. */
+const canAsk = (graph: AccessGraph, { entities, privileges }: Targets, { principal, target }: Question): boolean =>
+  graph.nodes.some((n) => n.id === principal) &&
+  (entities.some((e) => nodeId('entity', e.logicalName) === target) ||
+    privileges.some((p) => nodeId('privilege', p.id) === target));
+
+export function GraphPage(props: Props) {
+  if (props.access) return <Graph {...props} access={props.access} />;
+  if (props.error === null) return <p class="placeholder">{labels.graph.reading}</p>;
+  return (
+    <div class="notice error" role="alert">
+      <p>{errorText(props.error)}</p>
+      <button type="button" onClick={props.onRetry}>
+        {labels.common.retry}
+      </button>
+    </div>
+  );
+}
+
+/** Reste en place d'une actualisation à l'autre : options et élément choisi sont gardés. */
+function Graph({ access, onEdit, onExport }: Props & { access: Access }) {
+  const { directory, survey, scope, targets, engine } = access;
   const cy = useRef<cytoscape.Core | null>(null);
-  const [engine, setEngine] = useState<AccessEngine | null>(null);
-  const [error, setError] = useState<unknown>(null);
-  const [attempt, setAttempt] = useState(0);
   const [verbs, setVerbs] = useState<readonly Verb[]>([]);
   const [grouping, setGrouping] = useState<boolean | null>(null);
+  /** Regroupement d'office, décidé au premier affichage : une actualisation ne le change pas. */
+  const groupedAtFirst = useRef<boolean | null>(null);
   const [byUnit, setByUnit] = useState(true);
   const [entities, setEntities] = useState<EntityGrouping>('none');
   const [linked, setLinked] = useState(true);
   const [airy, setAiry] = useState(false);
-  const [selected, setSelected] = useState<string | null>(null);
-  const [question, setQuestion] = useState<Question | null>(null);
+  const [selected, setSelected] = useState<GraphNode | null>(null);
+  const [asked, setAsked] = useState<Question | null>(null);
   const [target, setTarget] = useState<{ id: string } | null>(null);
   const [drawLarge, setDrawLarge] = useState(false);
   const [width, setWidth] = useState(PANEL_WIDTH);
 
-  const scope = useMemo(() => new SurveyScope(directory, survey), [directory, survey]);
-  const targets = useMemo(() => scopedTargets(directory, scope), [directory, scope]);
-
-  useEffect(() => {
-    let current = true;
-    setEngine(null);
-    setError(null);
-    const candidates = directory.users.filter((u) => scope.candidate(u)).map((u) => u.id);
-    loadAssignments(gateway, directory, candidates, [...targets.entities, ...targets.privileges]).then(
-      (assignments) => current && setEngine(new AccessEngine(directory, assignments)),
-      (e: unknown) => current && setError(e),
-    );
-    return () => {
-      current = false;
-    };
-  }, [gateway, directory, scope, targets, attempt]);
-
-  const graphs = useMemo(() => {
-    if (!engine) return null;
+  const { grouped, unlinked } = useMemo(() => {
     const single = buildGraph(engine, scope, targets, { groupIdenticalUsers: false });
-    const grouped = grouping ?? single.usersInScope >= GROUP_FROM;
-    return { grouped, graph: grouped ? buildGraph(engine, scope, targets, { groupIdenticalUsers: true }) : single };
+    groupedAtFirst.current ??= single.usersInScope >= GROUP_FROM;
+    const grouped = grouping ?? groupedAtFirst.current;
+    return { grouped, unlinked: grouped ? buildGraph(engine, scope, targets, { groupIdenticalUsers: true }) : single };
   }, [engine, scope, targets, grouping]);
-  const access = graphs?.graph ?? null;
   const graph = useMemo(
-    () => access && (linked ? linkEntities(access, entityLinks(survey.links)) : access),
-    [access, linked, survey.links],
+    () => (linked ? linkEntities(unlinked, entityLinks(survey.links)) : unlinked),
+    [unlinked, linked, survey.links],
   );
   const arrangement = useMemo(
     () => arrange(directory, survey, { byUnit, entities }),
     [directory, survey, byUnit, entities],
   );
-  const layout = useMemo(() => graph && layoutColumns(graph, arrangement, airy), [graph, arrangement, airy]);
+  const layout = useMemo(() => layoutColumns(graph, arrangement, airy), [graph, arrangement, airy]);
 
-  const node = graph?.nodes.find((n) => n.id === selected) ?? null;
+  const node = (selected && findAgain(graph, selected)) ?? null;
+  const question = useMemo(() => (asked && canAsk(graph, targets, asked) ? asked : null), [graph, targets, asked]);
   const highlight = useMemo(() => {
-    if (!graph || !node) return null;
+    if (!node) return null;
     return question ? highlightAccess(graph, question.principal, question.target, question.action) : highlightNode(graph, node.id);
   }, [graph, node, question]);
 
@@ -95,33 +121,33 @@ export function GraphPage({ gateway, directory, survey, onEdit, onExport }: Prop
   );
 
   const select = (id: string | null) => {
-    setSelected(id);
-    setQuestion(null);
+    setSelected(graph.nodes.find((n) => n.id === id) ?? null);
+    setAsked(null);
   };
   const open = (id: string) => {
     select(id);
     setTarget({ id });
   };
 
-  if (error !== null) {
-    return (
-      <div class="notice error" role="alert">
-        <p>{errorText(error)}</p>
-        <button type="button" onClick={() => setAttempt((n) => n + 1)}>
-          {labels.common.retry}
-        </button>
-      </div>
-    );
-  }
-  if (!graph || !layout || !engine) return <p class="placeholder">{labels.graph.reading}</p>;
+  const lost = selected && !node && (
+    <div class="notice" role="status">
+      <p>{(stillExists(directory, selected) ? labels.graph.noLongerShown : labels.graph.gone)(selected.label)}</p>
+      <button type="button" class="quiet" onClick={() => select(null)}>
+        {labels.common.close}
+      </button>
+    </div>
+  );
   if (graph.edges.length === 0) {
     return (
-      <div class="placeholder">
-        <p>{graph.usersInScope === 0 ? labels.graph.noUser : labels.graph.noAccess(graph.usersInScope)}</p>
-        <button type="button" onClick={onEdit}>
-          {labels.graph.editFilters}
-        </button>
-      </div>
+      <>
+        {lost}
+        <div class="placeholder">
+          <p>{graph.usersInScope === 0 ? labels.graph.noUser : labels.graph.noAccess(graph.usersInScope)}</p>
+          <button type="button" onClick={onEdit}>
+            {labels.graph.editFilters}
+          </button>
+        </div>
+      </>
     );
   }
   if (graph.nodes.length > LARGE_GRAPH && !drawLarge) {
@@ -187,7 +213,7 @@ export function GraphPage({ gateway, directory, survey, onEdit, onExport }: Prop
           {labels.graph.byUnit}
         </label>
         <label>
-          <input type="checkbox" checked={graphs!.grouped} onChange={(e) => setGrouping(e.currentTarget.checked)} />
+          <input type="checkbox" checked={grouped} onChange={(e) => setGrouping(e.currentTarget.checked)} />
           {labels.graph.groupIdentical}
         </label>
         <label>
@@ -228,6 +254,7 @@ export function GraphPage({ gateway, directory, survey, onEdit, onExport }: Prop
           ))}
         </ul>
       </div>
+      {lost}
       <div class="graph-body" style={{ '--panel-width': panelWidth(width) }}>
         <GraphCanvas
           cy={cy}
@@ -252,7 +279,7 @@ export function GraphPage({ gateway, directory, survey, onEdit, onExport }: Prop
               targets={targets}
               node={node}
               question={question}
-              onAsk={setQuestion}
+              onAsk={setAsked}
               onOpen={open}
               onClose={() => select(null)}
             />
