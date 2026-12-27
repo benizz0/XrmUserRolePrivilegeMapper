@@ -1,4 +1,5 @@
 import { modeLimit, survivesReadOnly, type AccessEngine } from './access';
+import type { EntityLink } from './entityLinks';
 import {
   Depth,
   type Action,
@@ -23,13 +24,16 @@ export interface GraphNode {
   /** Identifiants représentés : plusieurs pour un groupe d'utilisateurs aux accès identiques. */
   members: string[];
   businessUnitId: Guid | null;
+  /** Table de lignes : nom de la table principale, d'où viennent ses droits. */
+  rightsFrom?: string;
 }
 
 export interface GraphEdge {
   id: string;
   source: string;
   target: string;
-  kind: 'member' | 'assigned' | 'privilege' | 'hierarchy';
+  /** `link` : entités à garder côte à côte. Ne dit rien d'un accès. */
+  kind: 'member' | 'assigned' | 'privilege' | 'hierarchy' | 'link';
   /** kind = privilege : profondeur par action. */
   verbs: Partial<Record<Action, Depth>>;
 }
@@ -253,13 +257,15 @@ export function buildGraph(
   for (const role of engine.directory.roles) {
     if (role.id === role.rootId || !rootNames.has(role.rootId)) rootNames.set(role.rootId, role.name);
   }
-  const addNode = (kind: NodeKind, id: string, label: string, businessUnitId: Guid | null) => {
+  const addNode = (kind: NodeKind, id: string, label: string, businessUnitId: Guid | null, rightsFrom?: string) => {
     const key = nodeId(kind, id);
-    if (used.has(key)) nodes.set(key, { id: key, kind, label, members: [id], businessUnitId });
+    if (used.has(key)) nodes.set(key, { id: key, kind, label, members: [id], businessUnitId, ...(rightsFrom && { rightsFrom }) });
   };
   for (const team of engine.directory.teams) addNode('team', team.id, team.name, team.businessUnitId);
   for (const [id, name] of rootNames) addNode('role', id, name, null);
-  for (const entity of entities) addNode('entity', entity.logicalName, entity.displayName, null);
+  for (const entity of entities) {
+    addNode('entity', entity.logicalName, entity.displayName, null, entity.main?.displayName);
+  }
   for (const privilege of privileges) addNode('privilege', privilege.id, privilege.label, null);
 
   return { nodes: [...nodes.values()], edges: [...edges.values()], usersInScope: inScope.length, usersWithoutAccess };
@@ -268,6 +274,16 @@ export function buildGraph(
 /** Divisions des copies de rôle attribuées directement (différentes de celle de l'utilisateur en mode matriciel). */
 function roleUnits(engine: AccessEngine, user: User): string[] {
   return engine.directRoles(user.id).map((r) => `${r.rootId}@${r.businessUnitId}`).sort();
+}
+
+/** Ajoute les liens entre entités déjà montrées : un lien n'en fait apparaître aucune. */
+export function linkEntities(graph: AccessGraph, links: readonly EntityLink[]): AccessGraph {
+  const shown = new Set(graph.nodes.map((n) => n.id));
+  const edges = links
+    .map(({ main, linked }) => ({ source: nodeId('entity', main), target: nodeId('entity', linked) }))
+    .filter(({ source, target }) => source !== target && shown.has(source) && shown.has(target))
+    .map(({ source, target }): GraphEdge => ({ id: `${source}>${target}`, source, target, kind: 'link', verbs: {} }));
+  return edges.length > 0 ? { ...graph, edges: [...graph.edges, ...edges] } : graph;
 }
 
 export interface Highlight {
@@ -296,9 +312,10 @@ export function highlightNode(graph: AccessGraph, id: string): Highlight {
       }
     }
   }
-  // La hiérarchie ouvre les enregistrements du subordonné, pas ses rôles : le lien est montré, sans être suivi.
+  // La hiérarchie ouvre les enregistrements du subordonné, pas ses rôles, et un lien entre entités n'ouvre rien : ces
+  // traits sont montrés, sans être suivis.
   for (const edge of graph.edges) {
-    if (edge.kind !== 'hierarchy' || (edge.source !== id && edge.target !== id)) continue;
+    if (FLOW.includes(edge.kind) || (edge.source !== id && edge.target !== id)) continue;
     result.edges.add(edge.id);
     result.nodes.add(edge.source).add(edge.target);
   }

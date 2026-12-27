@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { AccessEngine, depthFromMask } from '../src/core/access';
+import { checkedAction, rightsToCreate, withLineTables } from '../src/core/lineTables';
 import {
   AccessMode,
   Depth,
@@ -291,6 +292,69 @@ describe('sécurité hiérarchique', () => {
       },
     );
     expect(names(engine, 'ceo', 'Read')).toEqual(['seller:1']);
+  });
+});
+
+describe('tables de lignes', () => {
+  const quote: EntityInfo = {
+    ...account,
+    logicalName: 'quote',
+    privileges: (['Create', 'Read', 'Write', 'Delete', 'AppendTo'] as const).map((verb) => ({ id: `${verb}Quote`, verb })),
+  };
+  const bare = (logicalName: string): EntityInfo => ({ ...account, logicalName, organizationOwned: true, privileges: [] });
+  const line = withLineTables([quote, bare('quotedetail')])[1]!;
+  const boss = user('boss', 'root');
+  const alice = user('alice', 'paris', { managerId: 'boss' });
+  const engineWith = (privileges: Record<string, Depth>) => {
+    const base = directory({ users: [boss, alice], roles: [role('r', 'root')] });
+    base.organization.hierarchy.mode = 'manager';
+    return new AccessEngine(base, assignments({ userRoles: [{ from: 'boss', to: 'r' }] }, { r: privileges }));
+  };
+
+  it('prend les privilèges et la propriété de sa table principale, si elle est là', () => {
+    expect(line).toMatchObject({ logicalName: 'quotedetail', organizationOwned: false, privileges: quote.privileges });
+    expect(line.main).toBe(quote);
+    expect(withLineTables([bare('quotedetail'), bare('demo_ligne')]).map((e) => e.privileges)).toEqual([[], []]);
+  });
+
+  it('lire une ligne demande de lire sa table principale, hiérarchie comprise', () => {
+    const explain = (privileges: Record<string, Depth>, target: EntityInfo) =>
+      engineWith(privileges).explainUser(boss, target, 'Read');
+    expect(explain({ ReadQuote: Depth.Deep }, line)).toEqual(explain({ ReadQuote: Depth.Deep }, quote));
+    expect(explain({ ReadQuote: Depth.Deep }, line)).toMatchObject({ depth: Depth.Deep, hierarchy: [{ level: 1 }] });
+    expect(explain({ WriteQuote: Depth.Global }, line).granted).toBe(false);
+  });
+
+  it('écrire une ligne demande « Écrire » sur la principale, supprimer demande « Ajouter à »', () => {
+    const depths = (privileges: Record<string, Depth>) =>
+      (['Write', 'Delete'] as const).map((action) => engineWith(privileges).explainUser(boss, line, action).depth);
+    expect(depths({ WriteQuote: Depth.Local, DeleteQuote: Depth.Global })).toEqual([Depth.Local, Depth.None]);
+    expect(depths({ AppendToQuote: Depth.Basic })).toEqual([Depth.None, Depth.Basic]);
+  });
+
+  it('la hiérarchie suit le droit contrôlé : elle donne « Ajouter à », pas « Supprimer »', () => {
+    const engine = engineWith({ AppendToQuote: Depth.Basic, DeleteQuote: Depth.Basic });
+    const reports = (target: EntityInfo) => engine.explainUser(boss, target, 'Delete').hierarchy.map((h) => h.report.id);
+    expect([reports(line), reports(quote)]).toEqual([['alice'], []]);
+  });
+
+  it('un compte en lecture seule ne supprime pas de ligne', () => {
+    const reader = user('reader', 'root', { accessMode: AccessMode.Read });
+    const engine = new AccessEngine(
+      directory({ users: [reader], roles: [role('r', 'root')] }),
+      assignments({ userRoles: [{ from: 'reader', to: 'r' }] }, { r: { ReadQuote: Depth.Global, AppendToQuote: Depth.Global } }),
+    );
+    expect((['Read', 'Delete'] as const).map((a) => engine.explainUser(reader, line, a).granted)).toEqual([true, false]);
+  });
+
+  it('ne tranche ni la création, qui demande plusieurs droits, ni ce qui n’est pas vérifié', () => {
+    const all = Object.fromEntries(quote.privileges.map((p) => [p.id, Depth.Global]));
+    for (const action of ['Create', 'AppendTo'] as const) {
+      expect(engineWith(all).explainUser(boss, line, action).granted, action).toBe(false);
+      expect([checkedAction(line, action), checkedAction(quote, action)], action).toEqual([null, action]);
+    }
+    expect(rightsToCreate(quote)).toEqual(['Create', 'AppendTo']);
+    expect(rightsToCreate({ ...quote, logicalName: 'product' })).toEqual(['Create', 'Write', 'Append', 'AppendTo']);
   });
 });
 

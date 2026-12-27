@@ -33,6 +33,8 @@ La même interface tourne dans XrmToolBox et dans Dynamics (ressource web), en l
   éléments choisis.
 - **Entités groupées** au choix : par catégorie, comme dans l'éditeur de rôles de Dynamics, ou par zone et groupe du
   sitemap quand l'enquête vient d'une app ou d'un sitemap.
+- **Entités liées côte à côte** : un devis et ses lignes, une opportunité et sa clôture. L'onglet « Liens entre entités »
+  retire un lien fourni ou en ajoute un. Un lien ne change aucun accès.
 - **Création assistée** : partir d'une app, d'un sitemap ou d'une solution. Depuis une app, l'outil lit aussi les
   formulaires, les vues et les dépendances Dynamics, et propose les entités liées avec la raison de chacune.
 - **Export du graphe** : image PNG, PlantUML, Mermaid, Graphviz DOT ou GraphML. L'export suit les filtres, le
@@ -78,7 +80,10 @@ seule suffit.
 - **Trait épais et foncé** : portée large. Du plus fin au plus épais : utilisateur, division, division et enfants,
   organisation.
 - **Double bordure** : plusieurs personnes aux accès identiques. « Regrouper les accès identiques » les sépare.
-- **Pointillés** : sécurité hiérarchique, du manager vers les personnes dont il voit les enregistrements.
+- **Pointillés, à gauche des personnes** : sécurité hiérarchique, du manager vers les personnes dont il voit les
+  enregistrements.
+- **Points, à droite des entités** : entités liées. Ce n'est pas un accès.
+- **Bordure en pointillés** : table de lignes, dont les droits viennent de sa table principale.
 - **Chemin masqué** : un filtre change l'affichage, jamais le calcul. Si un rôle écarté donne aussi l'accès, la fiche le
   signale.
 
@@ -152,6 +157,10 @@ Règles d'architecture, modèle de sécurité et pièges connus : [AGENTS.md](AG
 - Compte de support Microsoft : ramené à la lecture, mais Dataverse réduit aussi la portée de certaines lectures.
 - Tables retirées de la sécurité hiérarchique : aucun attribut documenté ne les liste, elles sont traitées comme actives.
 - Équipes liées à un groupe Entra ID : Dataverse n'y ajoute un membre qu'à sa connexion. Les autres n'apparaissent pas.
+- Tables de lignes (produits d'une opportunité, d'un devis, d'une commande ou d'une facture, éléments de tarif) : elles
+  n'ont aucun privilège propre, donc l'outil lit ceux de la table principale. Supprimer une ligne y demande « Ajouter à »,
+  pas « Supprimer » : un rôle de lecture qui a « Ajouter à » peut donc effacer des lignes. Créer est marqué « ? », car il
+  faut plusieurs droits, qui peuvent venir de rôles différents. Les autres tables sans privilège n'apparaissent pas.
 - Privilèges divers : Dataverse ne publie pas leur libellé. Les plus courants ont un nom français, les autres un nom tiré
   de leur nom technique, toujours affiché à côté.
 - Interface en français seulement.

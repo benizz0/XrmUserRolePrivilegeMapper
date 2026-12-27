@@ -1,4 +1,5 @@
 import { depthFromMask } from '../core/access';
+import { withLineTables } from '../core/lineTables';
 import { privilegeLabel } from '../core/privilegeLabels';
 import {
   Depth,
@@ -111,7 +112,7 @@ export async function loadDirectory(gateway: DataverseGateway): Promise<Director
       name: text(r, 'name'),
       parentId: guid(r, 'parentpositionid'),
     })),
-    entities,
+    entities: withLineTables(entities),
     privileges: readTaskPrivileges(unbound, entities),
     warnings,
   };

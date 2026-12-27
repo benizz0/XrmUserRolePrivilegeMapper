@@ -2,8 +2,9 @@ import type cytoscape from 'cytoscape';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { AccessEngine } from '../core/access';
 import { arrange, type EntityGrouping } from '../core/arrangement';
+import { entityLinks } from '../core/entityLinks';
 import type { GraphStyle } from '../core/graphText';
-import { buildGraph, highlightAccess, highlightNode, scopedTargets, SurveyScope } from '../core/graph';
+import { buildGraph, highlightAccess, highlightNode, linkEntities, scopedTargets, SurveyScope } from '../core/graph';
 import { layoutColumns } from '../core/layout';
 import { Depth, type Directory, type Verb } from '../core/model';
 import type { Survey } from '../core/survey';
@@ -24,6 +25,8 @@ import {
   errorText,
   KIND_COLORS,
   KIND_LABELS,
+  MARKS,
+  type Mark,
 } from './labels';
 
 interface Props {
@@ -48,6 +51,7 @@ export function GraphPage({ gateway, directory, survey, onEdit, onExport }: Prop
   const [grouping, setGrouping] = useState<boolean | null>(null);
   const [byUnit, setByUnit] = useState(true);
   const [entities, setEntities] = useState<EntityGrouping>('none');
+  const [linked, setLinked] = useState(true);
   const [selected, setSelected] = useState<string | null>(null);
   const [question, setQuestion] = useState<Question | null>(null);
   const [target, setTarget] = useState<{ id: string } | null>(null);
@@ -76,7 +80,11 @@ export function GraphPage({ gateway, directory, survey, onEdit, onExport }: Prop
     const grouped = grouping ?? single.usersInScope >= GROUP_FROM;
     return { grouped, graph: grouped ? buildGraph(engine, scope, targets, { groupIdenticalUsers: true }) : single };
   }, [engine, scope, targets, grouping]);
-  const graph = graphs?.graph ?? null;
+  const access = graphs?.graph ?? null;
+  const graph = useMemo(
+    () => access && (linked ? linkEntities(access, entityLinks(survey.links)) : access),
+    [access, linked, survey.links],
+  );
   const arrangement = useMemo(
     () => arrange(directory, survey, { byUnit, entities }),
     [directory, survey, byUnit, entities],
@@ -141,7 +149,9 @@ export function GraphPage({ gateway, directory, survey, onEdit, onExport }: Prop
   }
 
   const shownVerb = question && question.action !== 'Hold' ? question.action : verb;
-  const hierarchy = graph.edges.some((e) => e.kind === 'hierarchy');
+  const marks = (Object.keys(MARKS) as Mark[]).filter((mark) =>
+    mark === 'rightsFrom' ? graph.nodes.some((n) => n.rightsFrom) : graph.edges.some((e) => e.kind === mark),
+  );
   const hasSiteMap = survey.origin.siteMap.length > 0;
   const title = [survey.name, directory.organization.name, new Date().toLocaleDateString('fr-FR')].filter(Boolean).join(' · ');
   const style: GraphStyle = {
@@ -150,6 +160,7 @@ export function GraphPage({ gateway, directory, survey, onEdit, onExport }: Prop
     kindColors: KIND_COLORS,
     group: arrangement.group,
     edge: (edge) => {
+      if (edge.kind === 'link') return { label: '', color: MARKS.link.color, width: MARKS.link.width };
       if (edge.kind !== 'privilege') return { label: '', color: '#8a8a8a', width: 1 };
       const depth = edgeDepth(edge, shownVerb);
       return { label: edgeText(edge, shownVerb), color: DEPTH_COLORS[depth], width: DEPTH_WIDTHS[depth] };
@@ -210,24 +221,28 @@ export function GraphPage({ gateway, directory, survey, onEdit, onExport }: Prop
             </option>
           </select>
         </label>
+        <label>
+          <input type="checkbox" checked={linked} onChange={(e) => setLinked(e.currentTarget.checked)} />
+          Garder proches les entités liées
+        </label>
         <ExportMenu
-          onImage={() => onExport('png', () => graphImage(cy.current!, title, hierarchy))}
+          onImage={() => onExport('png', () => graphImage(cy.current!, title, marks))}
           onText={(format) => onExport(format.extension, () => format.write(shownGraph(), style))}
         />
         <span class="spacer" />
-        <ul class="legend" aria-label="Légende des liens">
+        <ul class="legend" aria-label="Légende">
           {DEPTHS.map((d, i) => (
             <li key={d}>
               <i style={{ background: DEPTH_COLORS[d], height: `${1.5 + i * 1.2}px` }} />
               {DEPTH_LABELS[d]}
             </li>
           ))}
-          {hierarchy && (
-            <li>
-              <i class="dashed" />
-              Hiérarchie
+          {marks.map((mark) => (
+            <li key={mark}>
+              <i class={mark} />
+              {MARKS[mark].label}
             </li>
-          )}
+          ))}
         </ul>
       </div>
       <div class="graph-body">

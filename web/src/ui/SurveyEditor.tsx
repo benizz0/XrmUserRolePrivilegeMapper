@@ -13,6 +13,7 @@ import {
 } from '../core/survey';
 import type { SourceKind } from '../data/analysis';
 import { DIMENSION_LABELS, ACTION_LABELS } from './labels';
+import { LinkEditor } from './LinkEditor';
 import { OrderList } from './OrderList';
 
 interface Props {
@@ -23,6 +24,9 @@ interface Props {
   onImport(kind: SourceKind): void;
   onShowGraph(): void;
 }
+
+/** Un onglet par filtre, puis les liens, qui ne filtrent rien. */
+type Tab = Dimension | 'links';
 
 const HINTS: Record<Dimension, Record<FilterMode, string>> = {
   entities: {
@@ -85,12 +89,13 @@ function orderHint(dimension: Dimension, filter: Filter): string {
 const VISIBLE_ROWS = 200;
 
 export function SurveyEditor({ survey, catalog, hierarchy, onChange, onImport, onShowGraph }: Props) {
-  const [dimension, setDimension] = useState<Dimension>('entities');
-  const { options } = survey;
+  const [tab, setTab] = useState<Tab>('entities');
+  const { options, links } = survey;
   const setOption = (change: Partial<Survey['options']>) =>
     onChange({ ...survey, options: { ...options, ...change } });
-  const setFilter = (filter: Filter) =>
-    onChange({ ...survey, filters: { ...survey.filters, [dimension]: filter } });
+  const changedLinks = [links.added.length && `+${links.added.length}`, links.removed.length && `−${links.removed.length}`]
+    .filter(Boolean)
+    .join(' ');
   const check = (key: 'includeChildBusinessUnits' | 'includeDisabledUsers' | 'includeApplicationUsers' | 'hierarchy') => ({
     type: 'checkbox' as const,
     checked: options[key],
@@ -166,21 +171,29 @@ export function SurveyEditor({ survey, catalog, hierarchy, onChange, onImport, o
           {DIMENSIONS.map((d) => {
             const { mode, refs } = survey.filters[d];
             return (
-              <button type="button" role="tab" key={d} aria-selected={d === dimension} onClick={() => setDimension(d)}>
+              <button type="button" role="tab" key={d} aria-selected={d === tab} onClick={() => setTab(d)}>
                 {DIMENSION_LABELS[d]}
                 {refs.length > 0 && <span class="count">{mode === 'exclude' ? `sauf ${refs.length}` : refs.length}</span>}
               </button>
             );
           })}
+          <button type="button" role="tab" aria-selected={tab === 'links'} onClick={() => setTab('links')}>
+            Liens entre entités
+            {changedLinks && <span class="count">{changedLinks}</span>}
+          </button>
         </div>
-        <FilterPicker
-          key={dimension}
-          dimension={dimension}
-          items={catalog[dimension]}
-          filter={survey.filters[dimension]}
-          onChange={setFilter}
-          onImport={onImport}
-        />
+        {tab === 'links' ? (
+          <LinkEditor links={links} entities={catalog.entities} onChange={(next) => onChange({ ...survey, links: next })} />
+        ) : (
+          <FilterPicker
+            key={tab}
+            dimension={tab}
+            items={catalog[tab]}
+            filter={survey.filters[tab]}
+            onChange={(filter) => onChange({ ...survey, filters: { ...survey.filters, [tab]: filter } })}
+            onImport={onImport}
+          />
+        )}
       </div>
     </div>
   );

@@ -264,6 +264,64 @@ describe('enquête', () => {
   });
 });
 
+describe('liens entre entités', () => {
+  const type = async (label: string, value: string) => {
+    const input = await field(label);
+    input.value = value;
+    input.dispatchEvent(new InputEvent('input', { bubbles: true }));
+  };
+  const rows = () => [...root.querySelectorAll('.picker tbody tr')].map((r) => r.textContent!);
+  const saved = async (id: string) => parseSurvey(await host.surveys.load(id)).links;
+
+  it('se retirent, se remettent, s’ajoutent, et s’enregistrent par nom logique', async () => {
+    const { id } = await store((s) => void (s.links.added = [{ main: 'account', linked: 'absente_ici' }]));
+    start();
+    await click('Modifier');
+    await click('Liens entre entités');
+    await vi.waitFor(() => expect(rows()).toHaveLength(2));
+    await sees('Un lien ajouté vise une table absente');
+
+    await click('Retirer le lien entre Devis et Ligne de devis');
+    await vi.waitFor(() => expect(rows()[0]).toContain('Par défaut, retiré'));
+    await type('Principale', 'Compte (account)');
+    await type('Liée', 'demo_visite');
+    await click('Lier');
+    await vi.waitFor(() => expect(rows().join()).toContain('Visite commerciale demo_visiteAjouté'));
+    await click('Enregistrer');
+    await vi.waitFor(async () =>
+      expect(await saved(id)).toEqual({
+        added: [
+          { main: 'account', linked: 'absente_ici' },
+          { main: 'account', linked: 'demo_visite' },
+        ],
+        removed: [{ main: 'quote', linked: 'quotedetail' }],
+      }),
+    );
+
+    await click('Remettre le lien entre Devis et Ligne de devis');
+    await vi.waitFor(() => expect(rows().join()).not.toContain('retiré'));
+    await click('Revenir aux liens par défaut');
+    await vi.waitFor(() => expect(rows()).toHaveLength(2));
+    await click('Enregistrer');
+    await vi.waitFor(async () => expect(await saved(id)).toEqual({ added: [], removed: [] }));
+  });
+
+  it('refuse un lien inutile, et dit pourquoi', async () => {
+    await store();
+    start();
+    await click('Modifier');
+    await click('Liens entre entités');
+    await type('Principale', 'quotedetail');
+    await type('Liée', 'quote');
+    await sees('déjà liées');
+    expect(named('Lier')!.disabled).toBe(true);
+    await type('Liée', 'quotedetail');
+    await sees('liée à elle-même');
+    await type('Liée', 'inconnue');
+    await sees('Choisir deux entités');
+  });
+});
+
 describe('graphe', () => {
   const choose = (s: Survey) => {
     s.filters.entities.refs = [{ id: 'account', key: 'account', label: 'Compte' }];
@@ -286,6 +344,44 @@ describe('graphe', () => {
     await click('Claire Dumas, Détenu');
     await sees('Équipe Direction, rôle Lecture globale');
     await sees('Attribution directe, rôle Responsable des ventes');
+  });
+
+  it('une table de lignes dit d’où viennent ses droits, et ce qui reste indéterminé', async () => {
+    await store((s) => {
+      s.filters.entities.refs = ['quote', 'quotedetail'].map((id) => ({ id, key: id, label: id }));
+    });
+    start();
+    await click('Enquête test');
+    await sees('Droits de la table principale');
+    await sees('Entités liées');
+    await find('Ligne de devis · Entités');
+    await sees('Viennent de Devis : lire une ligne y demande « Lire », écrire « Écrire »');
+    await sees('créer « Créer » + « Ajouter à ».');
+    expect(root.querySelector('.details td.none')!.textContent).toBe('?');
+    await sees('« ? » : demande plusieurs droits, ou règle non vérifiée');
+    await click('Nadia Ferrand, Supprimer');
+    await sees('Dataverse contrôle ici « Ajouter à » sur Devis.');
+
+    await click('Fermer');
+    await check('Garder proches');
+    await vi.waitFor(() => expect(root.querySelector('.legend')!.textContent).not.toContain('Entités liées'));
+    await click('Graphviz DOT');
+    await vi.waitFor(() => expect(exported).toHaveLength(1));
+    expect(exported[0]!.content).not.toContain('style=dotted');
+  });
+
+  it('une ligne qui n’a que des « ? » reste dans la fiche, sans passer pour un refus', async () => {
+    await store((s) => {
+      s.filters.entities.refs = ['incident', 'quotedetail'].map((id) => ({ id, key: id, label: id }));
+      s.options.verbs = ['Create', 'Read'];
+    });
+    start();
+    await click('Enquête test');
+    await sees('Regrouper les accès identiques');
+    await find('Support France · Équipes');
+    await sees('Accès aux entités');
+    const cells = () => [...root.querySelectorAll('.details tr')].find((r) => r.textContent!.includes('Ligne de devis'))?.querySelectorAll('td');
+    await vi.waitFor(() => expect([...(cells() ?? [])].map((c) => c.textContent)).toEqual(['?', '–']));
   });
 
   it('exporte ce qui est affiché, sous le nom de l’enquête', async () => {

@@ -64,6 +64,14 @@ export const KIND_COLORS: Record<NodeKind, string> = {
   privilege: '#b0439e',
 };
 
+/** Traits et contours qui ne sont pas une portée. Chacun a son motif : la couleur seule ne suffirait pas. */
+export const MARKS = {
+  hierarchy: { label: 'Hiérarchie', color: '#666666', width: 1.25, dash: [5, 4] },
+  link: { label: 'Entités liées', color: '#191919', width: 1.5, dash: [1.5, 3] },
+  rightsFrom: { label: 'Droits de la table principale', color: '#191919', width: 1.5, dash: [5, 3] },
+} as const;
+export type Mark = keyof typeof MARKS;
+
 export const DIMENSION_LABELS: Record<Dimension, string> = {
   entities: 'Entités',
   privileges: 'Privilèges divers',

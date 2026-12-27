@@ -30,7 +30,7 @@ export interface Layout {
 
 /**
  * Colonnes utilisateurs, équipes, rôles, entités et privilèges. Dans une famille : d'abord l'ordre des groupes, puis
- * celui choisi à la main, puis celui qui limite les croisements d'arêtes.
+ * celui choisi à la main, puis les liens entre entités, puis celui qui limite les croisements d'arêtes.
  */
 export function layoutColumns(graph: AccessGraph, arrangement: Arrangement): Layout {
   const chosen = new Map(
@@ -41,8 +41,14 @@ export function layoutColumns(graph: AccessGraph, arrangement: Arrangement): Lay
     return compare(first.group, second.group) || compare(first.own, second.own);
   };
   const neighbours = new Map<string, string[]>(graph.nodes.map((n) => [n.id, []]));
+  const followers = new Map<string, Set<string>>();
   for (const edge of graph.edges) {
-    if (edge.kind === 'hierarchy') continue;
+    if (edge.kind === 'link') {
+      const [main, linked] = [chosen.get(edge.source)!, chosen.get(edge.target)!];
+      if (main.group !== linked.group || linked.own !== Infinity) continue;
+      followers.set(edge.source, (followers.get(edge.source) ?? new Set()).add(edge.target));
+    }
+    if (edge.kind === 'hierarchy' || edge.kind === 'link') continue;
     neighbours.get(edge.source)!.push(edge.target);
     neighbours.get(edge.target)!.push(edge.source);
   }
@@ -70,7 +76,10 @@ export function layoutColumns(graph: AccessGraph, arrangement: Arrangement): Lay
           return [node.id, linked.length ? mean : rank.get(node.id)!];
         }),
       );
-      for (const section of column) section.sort((a, b) => byChoice(a, b) || weight.get(a.id)! - weight.get(b.id)!);
+      column.forEach((section, i) => {
+        section.sort((a, b) => byChoice(a, b) || weight.get(a.id)! - weight.get(b.id)!);
+        column[i] = afterMain(section, followers);
+      });
       setRanks(column);
     }
   }
@@ -106,6 +115,22 @@ export function layoutColumns(graph: AccessGraph, arrangement: Arrangement): Lay
     left += (Math.max(...sections.map((s) => s.width)) - 1) * SUBCOLUMN + NODE_WIDTH + COLUMN_GAP;
   }
   return { positions, headers };
+}
+
+/** Place chaque entité liée à la suite de sa principale, de la première affichée si elle en a plusieurs. */
+function afterMain(section: GraphNode[], followers: Map<string, Set<string>>): GraphNode[] {
+  const following = new Set([...followers.values()].flatMap((ids) => [...ids]));
+  const placed = new Set<GraphNode>();
+  const place = (node: GraphNode) => {
+    if (placed.has(node)) return;
+    placed.add(node);
+    const next = followers.get(node.id);
+    if (next) section.filter((n) => next.has(n.id)).forEach(place);
+  };
+  section.filter((n) => !following.has(n.id)).forEach(place);
+  // Il reste des entités liées en boucle : aucune n'est la principale des autres.
+  section.forEach(place);
+  return [...placed];
 }
 
 /** Infinity - Infinity ne donne pas 0. */
