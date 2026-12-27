@@ -427,7 +427,7 @@ describe('vues Dynamics', () => {
 
   it('réduit la liste, se combine avec la recherche, et se retire', async () => {
     await open('Utilisateurs');
-    await sees('34 résultats');
+    await sees('35 résultats');
     await choose('Équipe de Sofia Benali');
     await sees('9 dans la vue');
     expect(rows()).toEqual(Array.from({ length: 9 }, (_, i) => `Commercial Paris ${i + 1}`));
@@ -436,7 +436,7 @@ describe('vues Dynamics', () => {
     await sees('9 dans la vue');
     search('');
     await choose('Aucune vue');
-    await sees('34 résultats');
+    await sees('35 résultats');
     expect(root.textContent).not.toContain('dans la vue');
   });
 
@@ -478,7 +478,7 @@ describe('vues Dynamics', () => {
     await click('Réessayer');
     await vi.waitFor(() => expect(calls).toHaveLength(2));
     calls[1]!.resolve();
-    await sees('33 dans la vue');
+    await sees('34 dans la vue');
     expect(root.textContent).not.toContain('Vue illisible');
   });
 
