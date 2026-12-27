@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSurvey, parseSurvey, serializeSurvey, type Survey } from '../src/core/survey';
 import { createDemoGateway } from '../src/gateway/demoHost';
 import type { DataverseGateway, Host } from '../src/gateway/types';
+import { LANGUAGES } from '../src/labels';
 import { BrowserLanguage, BrowserSurveyStore } from '../src/storage/browserStorage';
 import { App } from '../src/ui/App';
 
@@ -409,6 +410,109 @@ describe('graphe', () => {
     await sees("n'a de droit affichable");
     await click('Modifier les filtres');
     await sees('Actions étudiées');
+  });
+});
+
+describe('langue', () => {
+  const pick = async (lcid: number) => {
+    const select = await vi.waitFor(() => root.querySelector<HTMLSelectElement>('.topbar select')!);
+    select.value = String(lcid);
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  /** Textes visibles, et ceux que lisent les lecteurs d'écran ou les infobulles. */
+  const shown = () => {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const found = new Set<string>();
+    while (walker.nextNode()) found.add(walker.currentNode.textContent!.trim());
+    for (const element of root.querySelectorAll('*')) {
+      for (const name of ['aria-label', 'title', 'placeholder']) found.add(element.getAttribute(name) ?? '');
+    }
+    return found;
+  };
+  const strings = (value: unknown): string[] =>
+    typeof value === 'string' ? [value] : typeof value === 'object' && value ? Object.values(value).flatMap(strings) : [];
+  const frenchLeft = async () => {
+    const [english, french] = [1033, 1036].map((lcid) => strings(LANGUAGES.find((l) => l.lcid === lcid)!.labels));
+    // Noms venus de l'environnement fictif : ils restent en français. « Français » est le nom d'une langue.
+    const data = new Set([...(await host.gateway.getEntities()).map((e) => e.displayName), 'Français']);
+    const visible = shown();
+    return french!.filter((text) => text && !english!.includes(text) && !data.has(text) && visible.has(text));
+  };
+
+  it('changer en plein travail traduit tout, sans perdre les modifications', async () => {
+    await store((s) => {
+      s.filters.entities.refs = [
+        { id: 'account', key: 'account', label: 'Compte' },
+        { id: 'autre_table', key: 'autre_table', label: 'Table disparue' },
+      ];
+      s.filters.privileges.refs = [{ id: '?', key: 'prvExportToExcel', label: 'Exporter vers Excel' }];
+    });
+    start();
+    await click('Modifier');
+    await check('Contact');
+    await sees('Un élément de cette enquête est introuvable');
+
+    await pick(1033);
+    await sees('One item of this survey was not found in Démo and was removed: Table disparue (entities)');
+    await sees('Kept: 2, and nothing else.');
+    expect(named('Save')!.disabled).toBe(false);
+    expect(document.documentElement.lang).toBe('en-US');
+    expect(document.title).toBe('Access map');
+    expect(await frenchLeft()).toEqual([]);
+
+    for (const tab of ['Miscellaneous privileges', 'Users', 'Teams', 'Business units', 'Roles', 'Links between entities']) {
+      await click(tab);
+      await vi.waitFor(() => expect(root.querySelector('[role=tab][aria-selected=true]')!.textContent).toContain(tab));
+      expect(await frenchLeft(), tab).toEqual([]);
+    }
+    await click('Show the graph');
+    await sees('users kept');
+    expect(await frenchLeft()).toEqual([]);
+  });
+
+  it('le graphe ouvert et ses exports suivent, privilèges divers compris', async () => {
+    await store((s) => {
+      s.filters.entities.refs = [{ id: 'account', key: 'account', label: 'Compte' }];
+      s.filters.privileges.refs = [{ id: '?', key: 'prvExportToExcel', label: 'Exporter vers Excel' }];
+    });
+    start();
+    await click('Enquête test');
+    await sees('utilisateurs retenus');
+    await pick(1033);
+    await sees('users kept');
+    // Le graphe est refait avec les nouveaux noms : la liste de recherche dit quand il est prêt.
+    const wanted = 'Export to Excel · Miscellaneous privileges';
+    const input = await vi.waitFor(() => {
+      expect([...root.querySelectorAll<HTMLOptionElement>('datalist option')].map((o) => o.value)).toContain(wanted);
+      return root.querySelector<HTMLInputElement>('.toolbar input[type=search]')!;
+    });
+    input.value = wanted;
+    input.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    await sees('Who holds it');
+    await click('Claire Dumas, Held');
+    await sees('Team Direction, role Lecture globale (business unit: ');
+    expect(await frenchLeft()).toEqual([]);
+    await click('Graphviz DOT');
+    await vi.waitFor(() => expect(exported).toHaveLength(1));
+    expect(exported[0]!.content).toContain('label="Export to Excel"');
+    expect(exported[0]!.content).toContain('label="Miscellaneous privileges"');
+    expect(exported[0]!.content).not.toMatch(/Utilisateurs|Exporter|Organisation"/);
+  });
+
+  it('le choix est gardé pour la prochaine ouverture', async () => {
+    start();
+    await pick(1033);
+    await sees('New survey');
+    expect(new BrowserLanguage(1036).initial).toBe(1033);
+  });
+
+  it('un choix qui ne peut pas être gardé vaut quand même, et le dit', async () => {
+    host.language = { initial: 1036, save: () => Promise.reject(new Error('disque plein')) };
+    start();
+    await sees('Nouvelle enquête');
+    await pick(1033);
+    await sees('disque plein');
+    await sees('New survey');
   });
 });
 

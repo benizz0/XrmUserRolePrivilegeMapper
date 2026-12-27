@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'preact/hooks';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { Directory } from '../core/model';
 import {
   addPlaces,
@@ -15,7 +15,8 @@ import {
 import type { SourceKind } from '../data/analysis';
 import { loadDirectory } from '../data/directory';
 import type { Host, HostContext, SurveySummary } from '../gateway/types';
-import { errorText, labels } from '../labels';
+import { activeLanguage, errorText, labels, LANGUAGES } from '../labels';
+import { showLanguage } from './labels';
 import { GraphPage } from './GraphPage';
 import { ImportDialog, type Picked } from './ImportDialog';
 import { SurveyEditor } from './SurveyEditor';
@@ -42,6 +43,8 @@ export function App({ host }: { host: Host }) {
   const [importing, setImporting] = useState<SourceKind | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [attempt, setAttempt] = useState(0);
+  /** Changer cet état redessine toute l'application, donc relit tous les textes. */
+  const [language, setLanguage] = useState(activeLanguage);
 
   const run = useCallback(async (work: () => Promise<void>) => {
     setError(null);
@@ -51,6 +54,12 @@ export function App({ host }: { host: Host }) {
       setError(e);
     }
   }, []);
+
+  const chooseLanguage = (lcid: number) => {
+    showLanguage(lcid);
+    setLanguage(lcid);
+    void run(() => host.language.save(lcid));
+  };
 
   const refreshList = useCallback(async () => {
     const list = await host.surveys.list();
@@ -76,16 +85,23 @@ export function App({ host }: { host: Host }) {
     };
   }, [host, attempt, run, refreshList]);
 
-  const catalog = useMemo(() => (directory ? buildCatalog(directory) : null), [directory]);
+  // Le catalogue copie le nom des privilèges divers, seul nom d'élément qui suive la langue de l'interface.
+  const catalog = useMemo(() => (directory ? buildCatalog(directory) : null), [directory, language]);
 
-  useEffect(() => host.setUnsaved(dirty), [host, dirty]);
+  // L'hôte garde la question à poser avant de fermer : elle suit la langue.
+  useEffect(() => host.setUnsaved(dirty), [host, dirty, language]);
 
-  // Après un changement de connexion, les identifiants de l'enquête ouverte sont ceux de l'ancien environnement.
+  // Après un changement de connexion, les identifiants de l'enquête ouverte sont ceux de l'ancien environnement. Après un
+  // changement de langue, seuls des noms changent : la nouvelle enquête fait refaire le graphe avec eux, et l'avis sur les
+  // éléments introuvables, déjà retirés de l'enquête, reste affiché.
+  const resolvedIn = useRef<Directory | null>(null);
   useEffect(() => {
+    const sameEnvironment = resolvedIn.current === directory;
+    resolvedIn.current = directory;
     if (!catalog || !survey) return;
     const resolved = resolveSurvey(survey, catalog);
     setSurvey(resolved.survey);
-    setMissing(resolved.missing);
+    if (!sameEnvironment) setMissing(resolved.missing);
   }, [catalog]);
 
   const show = (next: Survey, target: Page, changed: boolean, lost: FilterItem[] = []) => {
@@ -219,6 +235,18 @@ export function App({ host }: { host: Host }) {
             {context?.connected ? labels.app.changeConnection : labels.app.connect}
           </button>
         )}
+        <select
+          aria-label={labels.language.label}
+          title={labels.language.label}
+          value={language}
+          onChange={(e) => chooseLanguage(Number(e.currentTarget.value))}
+        >
+          {LANGUAGES.map(({ lcid, labels: { name, locale } }) => (
+            <option key={lcid} value={lcid} lang={locale}>
+              {name}
+            </option>
+          ))}
+        </select>
       </header>
 
       {error !== null && (

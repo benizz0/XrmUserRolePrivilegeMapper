@@ -22,7 +22,7 @@ import { buildCatalog, createSurvey, parseSurvey, resolveSurvey, serializeSurvey
 import { analyze, listSources } from '../src/data/analysis';
 import { loadAssignments, loadDirectory, readOrgSetting } from '../src/data/directory';
 import { createDemoGateway, runFetch } from '../src/gateway/demoHost';
-import { labels } from '../src/labels';
+import { labels, setLanguage } from '../src/labels';
 import { edgeText } from '../src/ui/labels';
 
 const gateway = createDemoGateway();
@@ -628,18 +628,19 @@ describe('XML de personnalisation', () => {
     });
   });
 
-  it('sitemap : titres en français, sinon le premier, sinon l’identifiant ; premier emplacement seulement', () => {
+  it('sitemap : titres dans la langue de l’interface, sinon le premier, sinon l’identifiant ; premier emplacement seulement', () => {
     const titles = (...list: [number, string][]) =>
       `<Titles>${list.map(([lcid, title]) => `<Title LCID="${lcid}" Title="${title}"/>`).join('')}</Titles>`;
-    const { places } = parseSiteMap(
+    const xml =
       `<SiteMap><Area Id="s">${titles([1033, 'Sales'], [1036, 'Ventes'])}<Group Id="g1">${titles([1033, 'Work'])}` +
-        '<SubArea Entity="lead"/></Group><Group Id="g2"><SubArea Entity="account"/></Group></Area>' +
-        '<Area Id="x"><Group Id="g3"><SubArea Entity="lead"/></Group></Area></SiteMap>',
-    );
-    expect(places).toEqual([
+      '<SubArea Entity="lead"/></Group><Group Id="g2"><SubArea Entity="account"/></Group></Area>' +
+      '<Area Id="x"><Group Id="g3"><SubArea Entity="lead"/></Group></Area></SiteMap>';
+    expect(parseSiteMap(xml).places).toEqual([
       { entity: 'lead', area: 'Ventes', group: 'Work' },
       { entity: 'account', area: 'Ventes', group: 'g2' },
     ]);
+    setLanguage(1033);
+    expect(parseSiteMap(xml).places[0]).toEqual({ entity: 'lead', area: 'Sales', group: 'Work' });
   });
 
   it('XML vide ou illisible : aucun résultat, aucune erreur', () => {
