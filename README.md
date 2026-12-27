@@ -118,6 +118,10 @@ seule suffit.
 
 ## Lire le graphe
 
+Au-dessus du graphe : la recherche, le bouton ☰ et la légende. Le bouton ouvre à gauche le panneau des options et de
+l'export. Les options restent en place tant que l'enquête est ouverte, même en passant par les filtres ; elles ne sont pas
+enregistrées avec elle.
+
 - **Trait épais et foncé** : portée large. Du plus fin au plus épais : utilisateur, division, division et enfants,
   organisation.
 - **Action** : en choisir une ou plusieurs ne garde que les traits qui en donnent au moins une. Le trait prend la portée la plus
@@ -127,8 +131,10 @@ seule suffit.
   enregistrements.
 - **Points, à droite des entités** : entités liées. Ce n'est pas un accès.
 - **Bordure en pointillés** : table de lignes, dont les droits viennent de sa table principale.
-- **Vue aérée** : répartit chaque colonne sur la hauteur de la plus haute, pour des traits moins serrés. L'image PNG la suit ;
-  l'option n'est pas enregistrée avec l'enquête.
+- **Vue aérée** : répartit chaque colonne sur la hauteur de la plus haute, pour des traits moins serrés. L'image PNG la suit.
+- **Disposition** : deux curseurs règlent l'espace entre les colonnes et le nombre d'éléments en hauteur avant qu'une
+  colonne se replie. Avec des groupes, une colonne peut dépasser ce nombre : chaque groupe garde au moins une ligne. L'image
+  PNG suit, les formats texte ne gardent que l'ordre.
 - **Chemin masqué** : un filtre change l'affichage, jamais le calcul. Si un rôle écarté donne aussi l'accès, la fiche le
   signale.
 
