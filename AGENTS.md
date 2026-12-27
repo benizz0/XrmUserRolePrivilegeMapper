@@ -12,13 +12,14 @@ npm --prefix web run dev            # interface sur un environnement fictif
 npm --prefix web run typecheck
 npm --prefix web test
 dotnet build UserRolePrivilegeMapper.slnx -c Release
-powershell -ExecutionPolicy Bypass -File solution\Build-Solution.ps1
+dotnet test UserRolePrivilegeMapper.Tests
+powershell -ExecutionPolicy Bypass -File scripts\Invoke-Checks.ps1    # tous les contrôles de la CI
+powershell -ExecutionPolicy Bypass -File scripts\Build-Solution.ps1   # zips Dynamics
 ```
 
 `-p:SkipWebBuild=true` compile le C# sans refaire l'interface ; `web/dist/index.html` doit alors exister.
 
-Avant de rendre un changement : types, tests, compilation du plugin. Si l'interface change, la regarder aussi avec
-`npm run dev`.
+Avant de rendre un changement : `Invoke-Checks.ps1`. Si l'interface change, la regarder aussi avec `npm run dev`.
 
 ## Architecture
 
@@ -33,7 +34,7 @@ Une interface, deux hôtes. `web/src/gateway/detectHost.ts` choisit l'hôte au d
 - `web/src/core/` : règles de sécurité, enquêtes, graphe. Aucun appel réseau, aucune dépendance à l'hôte.
 - `web/src/data/` : requêtes et analyse d'une app, d'un sitemap ou d'une solution.
 - `web/src/ui/` : composants Preact et graphe Cytoscape.
-- `UserRolePrivilegeMapper/` : relais C#.
+- `UserRolePrivilegeMapper/` : relais C#, testé par `UserRolePrivilegeMapper.Tests/`.
 
 ### Règles à respecter
 
@@ -78,12 +79,16 @@ Points vérifiés dans la documentation Microsoft, faciles à casser par une sim
 - Réglages dans `organization.orgdborgsettings` : `ManagersMustBeInSameOrParentBusinessUnitAsReports`,
   `AuthorizationEnableHSMForDisabledUsers`, `EnableOwnershipAcrossBusinessUnits`.
 
-Une nouvelle règle s'accompagne d'un test dans `web/tests/access.test.ts`.
+Une nouvelle règle s'accompagne d'un test dans `web/tests/access.test.ts`. Une nouvelle lecture dans `DataverseReader.cs`
+s'accompagne d'un test qui vérifie la même forme que son équivalent Web API.
 
 ## Valeurs présentes à plusieurs endroits
 
+`web/tests/repository.test.ts` vérifie les trois premières.
+
 - Hôte virtuel `urpm.xrmtoolbox.local` : `WebViewHost.cs` et `detectHost.ts`.
-- Version : `Properties/AssemblyInfo.cs`, `solution/src/solution.xml`, `web/package.json`.
+- Version : `Properties/AssemblyInfo.cs`, `solution/src/solution.xml`, `web/package.json`, `web/package-lock.json`. La
+  changer avec `scripts\Set-Version.ps1`.
 - Nom du fichier de la ressource web : `solution/src/customizations.xml` et `solution/src/[Content_Types].xml`.
 - Format d'enquête : le changer impose d'augmenter `SURVEY_VERSION` et de savoir relire l'ancien (`core/survey.ts`).
 
@@ -97,7 +102,7 @@ Une nouvelle règle s'accompagne d'un test dans `web/tests/access.test.ts`.
 - PlantUML refuse une épaisseur de trait décimale et lit le fichier dans l'encodage du poste : accents et signes spéciaux
   sont codés `<U+XXXX>`. Un nom vient de Dataverse, donc chaque format de `core/graphText.ts` doit neutraliser le sien.
 - Les appels `IOrganizationService` sont faits hors du thread d'interface et un par un.
-- `Build-Solution.ps1` garde son BOM UTF-8 : Windows PowerShell 5.1 lit mal les accents sans lui.
+- Les scripts PowerShell gardent leur BOM UTF-8 : Windows PowerShell 5.1 lit mal les accents sans lui.
 
 ## Conventions
 
@@ -109,4 +114,7 @@ Une nouvelle règle s'accompagne d'un test dans `web/tests/access.test.ts`.
 
 Ne jamais ajouter au dépôt : enquête ou graphe exporté, réponse d'un environnement réel, URL d'organisation, nom ou
 login de personne réelle, chaîne de connexion, jeton. Tests et démonstration utilisent des données inventées et le domaine
-`demo.example`.
+`demo.example`. L'image `docs/graphe.png` vient de l'environnement fictif.
+
+`scripts\Test-Confidentiality.ps1`, lancé par la CI, reconnaît les URL, adresses et secrets à leur forme. Il ne reconnaît
+pas un nom de personne ou de client : relire le diff reste nécessaire. L'historique Git garde tout ce qui y est entré.
