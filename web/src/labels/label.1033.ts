@@ -461,7 +461,7 @@ export default {
   errors: {
     noContext: 'Dynamics context not found. Open this page from Dynamics 365 or XrmToolBox.',
     notConnected: 'No Dataverse connection.',
-    version: (version: string) => `Version ${version} is not supported: Dynamics 365 9.0 or later is required.`,
+    version: (version: string) => `Version ${version} is not supported: Dynamics 365 8.2 or later is required.`,
     noEntityInFetch: 'FetchXML without an entity.',
     view: 'The query of this view cannot be used.',
     noTable: (table: string) => `The table “${table}” does not exist in this environment.`,

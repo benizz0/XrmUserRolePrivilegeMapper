@@ -11,10 +11,11 @@ describe('endpoint Web API', () => {
     ['9.2.24102.196', 'v9.2'],
     ['9.1.0.4', 'v9.1'],
     ['9.0.2.3034', 'v9.0'],
+    ['8.2.27.19', 'v8.2'],
     ['10.0', 'v9.2'],
     [undefined, 'v9.1'],
   ])('%s : %s', (version, endpoint) => expect(endpointVersion(version)).toBe(endpoint));
-  it('refuse les versions antérieures', () => expect(() => endpointVersion('8.2.1')).toThrow('9.0'));
+  it.each(['8.1.0.359', '7.0.0.3543'])('refuse %s', (version) => expect(() => endpointVersion(version)).toThrow('8.2 ou plus'));
 });
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -27,6 +28,22 @@ const xrm = { getClientUrl: () => 'https://crm.local/org/', getVersion: () => '9
 const query = fetchXml('team', { attributes: ['teamid'], order: 'teamid' });
 
 describe('Web API', () => {
+  it('8.2 : organisation et personne lues par les méthodes du contexte', async () => {
+    const context = {
+      getClientUrl: () => 'https://crm.local/org',
+      getVersion: () => '8.2.27.19',
+      getOrgUniqueName: () => 'demo',
+      getUserId: () => '{B05EC7CE-5D51-DF11-97E0-00155DB232D0}',
+    };
+    expect(await new WebApiGateway(context, vi.fn()).getContext()).toEqual({
+      connected: true,
+      environment: 'demo',
+      url: 'https://crm.local/org',
+      version: '8.2.27.19',
+      userId: 'b05ec7ce-5d51-df11-97e0-00155db232d0',
+    });
+  });
+
   it('suit la pagination et décode le cookie', async () => {
     const urls: string[] = [];
     const cookie = encodeURIComponent(encodeURIComponent('<cookie page="1"><teamid last="{A}"/></cookie>'));
