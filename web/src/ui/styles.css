@@ -716,6 +716,8 @@ main:has(.graph-page) {
 
 .graph-options {
   display: grid;
+  /* Sans borne, l'option la plus longue de la liste des entités fixerait la largeur. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   align-content: start;
   justify-items: start;
@@ -739,6 +741,10 @@ main:has(.graph-page) {
 .graph-options .choice {
   display: grid;
   gap: 4px;
+  width: 100%;
+}
+
+.graph-options select {
   width: 100%;
 }
 
