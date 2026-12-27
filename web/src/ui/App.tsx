@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'preact/hooks';
 import type { Directory } from '../core/model';
 import {
+  addPlaces,
   buildCatalog,
   createSurvey,
   newGuid,
@@ -155,6 +156,7 @@ export function App({ host }: { host: Host }) {
     show(
       {
         ...base,
+        origin: { ...base.origin, siteMap: addPlaces(base.origin.siteMap, picked.siteMap) },
         filters: {
           ...base.filters,
           entities: merge('entities', picked.entities),

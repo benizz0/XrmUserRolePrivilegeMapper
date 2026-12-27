@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { Directory } from '../core/model';
-import type { Ref, Survey } from '../core/survey';
+import type { Ref, SiteMapPlace, Survey } from '../core/survey';
 import {
   analyze,
   EVIDENCE_LABELS,
@@ -18,6 +18,7 @@ export interface Picked {
   source: Source;
   entities: string[];
   roles: string[];
+  siteMap: SiteMapPlace[];
 }
 
 interface Props {
@@ -244,7 +245,14 @@ export function ImportDialog({ gateway, directory, roles, filters, initialKind, 
               type="button"
               class="primary"
               disabled={entities.size + pickedRoles.size === 0}
-              onClick={() => onApply({ source: analysis.source, entities: [...entities], roles: [...pickedRoles] })}
+              onClick={() =>
+                onApply({
+                  source: analysis.source,
+                  entities: [...entities],
+                  roles: [...pickedRoles],
+                  siteMap: analysis.siteMap,
+                })
+              }
             >
               Ajouter à l'enquête
             </button>

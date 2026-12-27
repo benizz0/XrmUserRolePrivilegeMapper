@@ -31,6 +31,8 @@ La même interface tourne dans XrmToolBox et dans Dynamics (ressource web), en l
   l'enquête s'affichent sous les entités, avec la même recherche d'origine.
 - **Enquêtes** : un onglet par famille (entités, utilisateurs, équipes, divisions, rôles). Chacun inclut ou exclut les
   éléments choisis.
+- **Entités groupées** au choix : par catégorie, comme dans l'éditeur de rôles de Dynamics, ou par zone et groupe du
+  sitemap quand l'enquête vient d'une app ou d'un sitemap.
 - **Création assistée** : partir d'une app, d'un sitemap ou d'une solution. Depuis une app, l'outil lit aussi les
   formulaires, les vues et les dépendances Dynamics, et propose les entités liées avec la raison de chacune.
 - **Export du graphe** : image PNG, PlantUML, Mermaid, Graphviz DOT ou GraphML. L'export suit les filtres, le

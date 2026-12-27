@@ -127,6 +127,25 @@ namespace UserRolePrivilegeMapper.Tests
         }
 
         [Theory]
+        [InlineData(null, null, false, false)]
+        [InlineData(true, false, true, false)]
+        [InlineData(false, true, false, true)]
+        public void GetEntities_dit_si_la_table_est_personnalisee_ou_un_flux(bool? isCustom, bool? isFlow, bool custom, bool flow)
+        {
+            var table = Table("t", OwnershipTypes.UserOwned);
+            Set(table, "IsCustomEntity", isCustom);
+            Set(table, "IsBPFEntity", isFlow);
+            var service = Metadata(table);
+
+            var entity = Json(DataverseReader.GetEntities(service)).Single();
+
+            Assert.Equal(custom, (bool)entity["custom"]);
+            Assert.Equal(flow, (bool)entity["processFlow"]);
+            var asked = ((RetrieveMetadataChangesRequest)service.Requests.Single()).Query.Properties.PropertyNames;
+            Assert.Contains("IsBPFEntity", asked);
+        }
+
+        [Theory]
         [InlineData(OwnershipTypes.UserOwned, false)]
         [InlineData(OwnershipTypes.TeamOwned, false)]
         [InlineData(OwnershipTypes.BusinessOwned, false)]

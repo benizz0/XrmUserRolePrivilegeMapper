@@ -184,6 +184,33 @@ describe('enquête', () => {
     expect((await field('Compte')).checked).toBe(true);
   });
 
+  it('le regroupement par sitemap demande une enquête qui en vient', async () => {
+    HTMLDialogElement.prototype.showModal ??= function () {
+      this.open = true;
+    };
+    const option = () => root.querySelector<HTMLOptionElement>('.toolbar option[value=siteMap]')!;
+    start();
+    await click('Vide');
+    await check('Compte');
+    await click('Afficher le graphe');
+    await vi.waitFor(() => expect(option().disabled).toBe(true));
+    expect(option().textContent).toContain('sans app ni sitemap');
+
+    await click('Filtres');
+    await click('Ajouter depuis une app');
+    await click('Espace Ventes');
+    await click("Ajouter à l'enquête");
+    await click('Afficher le graphe');
+    await vi.waitFor(() => expect(option().disabled).toBe(false));
+    const select = option().closest('select')!;
+    select.value = 'siteMap';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    await vi.waitFor(async () => {
+      await click('Graphviz DOT');
+      expect(exported[exported.length - 1]!.content).toContain('label="Ventes › Clients"');
+    });
+  });
+
   it('importer deux fois la même ne remplace pas la première', async () => {
     const survey = await store();
     importJson.mockResolvedValue(serializeSurvey(survey));

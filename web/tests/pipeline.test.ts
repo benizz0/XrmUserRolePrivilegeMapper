@@ -1,7 +1,8 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { AccessEngine } from '../src/core/access';
 import { parseForm, parseSiteMap, parseViewJoins } from '../src/core/customizationXml';
-import { arrange } from '../src/core/arrangement';
+import { arrange, type ArrangementOptions } from '../src/core/arrangement';
+import { CATEGORIES, entityCategories } from '../src/core/entityCategories';
 import {
   buildGraph,
   highlightAccess,
@@ -14,7 +15,7 @@ import {
 } from '../src/core/graph';
 import { TEXT_FORMATS, type GraphStyle } from '../src/core/graphText';
 import { layoutColumns } from '../src/core/layout';
-import type { Directory, Verb } from '../src/core/model';
+import type { Directory, EntityInfo, Verb } from '../src/core/model';
 import { buildCatalog, createSurvey, parseSurvey, resolveSurvey, serializeSurvey, type Dimension, type Survey } from '../src/core/survey';
 import { analyze, listSources } from '../src/data/analysis';
 import { loadAssignments, loadDirectory, readOrgSetting } from '../src/data/directory';
@@ -41,13 +42,21 @@ async function graphOf(configure: (survey: Survey) => void, groupIdenticalUsers 
   const candidates = directory.users.filter((u) => scope.candidate(u)).map((u) => u.id);
   const engine = new AccessEngine(directory, await loadAssignments(gateway, directory, candidates, [...targets.entities, ...targets.privileges]));
   const graph = buildGraph(engine, scope, targets, { groupIdenticalUsers });
-  const layout = (byUnit = false) => layoutColumns(graph, arrange(directory, survey, { byUnit }));
+  const arranged = (options: Partial<ArrangementOptions>) => arrange(directory, survey, { byUnit: false, entities: 'none', ...options });
+  const layout = (options: Partial<ArrangementOptions> = {}) => layoutColumns(graph, arranged(options));
+  const inOrder = (kind: string, options: Partial<ArrangementOptions>) =>
+    [...layout(options).positions.keys()].map((n) => graph.nodes.find((x) => x.id === n)!).filter((n) => n.kind === kind);
   /** Noms d'une famille, dans l'ordre d'affichage. */
-  const shown = (kind: string, byUnit = false) =>
-    [...layout(byUnit).positions.keys()].map((n) => graph.nodes.find((x) => x.id === n)!).filter((n) => n.kind === kind).map((n) => n.label);
+  const shown = (kind: string, options: Partial<ArrangementOptions> = {}) => inOrder(kind, options).map((n) => n.label);
+  /** Cadres d'une famille, dans l'ordre d'affichage, avec leurs éléments. */
+  const frames = (kind: string, options: Partial<ArrangementOptions>) => {
+    const found: Record<string, string[]> = {};
+    for (const node of inOrder(kind, options)) (found[arranged(options).group(node)?.label ?? ''] ??= []).push(node.label);
+    return found;
+  };
   const labels = (kind: string) => graph.nodes.filter((n) => n.kind === kind).map((n) => n.label).sort();
   const id = (label: string) => graph.nodes.find((n) => n.label === label)!.id;
-  return { graph, engine, labels, id, layout, shown };
+  return { graph, engine, labels, id, layout, shown, frames };
 }
 
 describe('graphe', () => {
@@ -201,7 +210,7 @@ describe('ordre choisi', () => {
   it('l’ordre des divisions range les cadres, et leurs enfants les suivent', async () => {
     const units = async (...names: string[]) => {
       const { graph, layout } = await graphOf((s) => manual(s, 'businessUnits', ...names));
-      const nodes = [...layout(true).positions.keys()].map((n) => graph.nodes.find((x) => x.id === n)!);
+      const nodes = [...layout({ byUnit: true }).positions.keys()].map((n) => graph.nodes.find((x) => x.id === n)!);
       const seen = nodes.filter((n) => n.kind === 'user').map((n) => directory.businessUnits.find((b) => b.id === n.businessUnitId)!.name);
       return [...new Set(seen)];
     };
@@ -217,6 +226,84 @@ describe('ordre choisi', () => {
     const elsewhere = parseSurvey(serializeSurvey(survey).replaceAll(/"id": "0{7}4-/g, '"id": "00000099-'));
     expect(elsewhere.filters.roles.refs[0]!.id).toMatch(/^00000099/);
     expect(resolveSurvey(elsewhere, buildCatalog(directory)).survey.filters.roles).toEqual(survey.filters.roles);
+  });
+});
+
+describe('groupes d’entités', () => {
+  const table = (logicalName: string, privilege: string, extra: Partial<EntityInfo> = {}) => ({
+    ...directory.entities[0]!,
+    logicalName,
+    custom: false,
+    privileges: [{ id: privilege, verb: 'Read' as const }],
+    ...extra,
+  });
+
+  it('catégorie : celle de l’éditeur de rôles, sinon « Autres »', () => {
+    const labels = entityCategories([
+      // Avant la table de la liste : l'ordre des métadonnées n'est pas connu.
+      table('task', 'activite'),
+      table('activitypointer', 'activite'),
+      table('demo_appel', 'activite', { custom: true }),
+      table('quote', 'devis'),
+      table('demo_visite', 'visite', { custom: true }),
+      table('leadtoopportunitysalesprocess', 'flux', { processFlow: true }),
+      table('demo_flux', 'flux2', { processFlow: true, custom: true }),
+      table('theme', 'theme'),
+    ]);
+    expect(Object.fromEntries(labels)).toEqual({
+      task: 'Enregistrements principaux',
+      activitypointer: 'Enregistrements principaux',
+      demo_appel: 'Enregistrements principaux',
+      quote: 'Ventes',
+      demo_visite: 'Tables personnalisées',
+      leadtoopportunitysalesprocess: "Flux de processus d'entreprise",
+      demo_flux: "Flux de processus d'entreprise",
+      theme: 'Autres',
+    });
+  });
+
+  it('comme dans Dynamics : les cadres suivent l’ordre de l’éditeur, l’ordre manuel vaut à l’intérieur', async () => {
+    const { frames } = await graphOf((s) => {
+      s.filters.entities = {
+        mode: 'include',
+        order: 'manual',
+        refs: ['Visite', 'Incident', 'Produit', 'Devis', 'Contact', 'Compte'].map((n) => pick('entities', n)),
+      };
+    });
+    const found = frames('entity', { entities: 'category' });
+    expect(Object.entries(found)).toEqual([
+      ['Enregistrements principaux', ['Contact', 'Compte']],
+      ['Ventes', ['Produit', 'Devis']],
+      ['Service', ['Incident']],
+      ['Tables personnalisées', ['Visite commerciale']],
+    ]);
+    expect(CATEGORIES.filter((c) => c in found)).toEqual(Object.keys(found));
+  });
+
+  it('selon le sitemap : zones et groupes dans l’ordre de la navigation, le reste à part', async () => {
+    const { frames } = await graphOf((s) => {
+      s.filters.entities.refs = ['Compte', 'Contact', 'Devis', 'Opportunité', 'Visite'].map((n) => pick('entities', n));
+      s.origin.siteMap = [
+        { entity: 'quote', area: 'Ventes', group: 'Affaires' },
+        { entity: 'account', area: 'Service', group: 'Service' },
+        { entity: 'opportunity', area: 'Ventes', group: 'Suivi' },
+      ];
+    });
+    expect(Object.entries(frames('entity', { entities: 'siteMap' })).map(([k, v]) => [k, v.sort()])).toEqual([
+      ['Ventes › Affaires', ['Devis']],
+      ['Ventes › Suivi', ['Opportunité']],
+      ['Service', ['Compte']],
+      ['Hors du sitemap', ['Contact', 'Visite commerciale']],
+    ]);
+  });
+
+  it('les groupes d’entités ne touchent ni aux divisions ni aux privilèges divers', async () => {
+    const { frames } = await graphOf((s) => void (s.filters.privileges.refs = [pick('privileges', 'Imprimer')]));
+    expect(frames('privilege', { entities: 'category' })).toEqual({ '': ['Imprimer'] });
+    expect(Object.keys(frames('user', { entities: 'category' }))).toEqual(['']);
+    expect(Object.keys(frames('user', { byUnit: true, entities: 'category' })).sort()).toEqual([
+      'Belgique', 'France', 'Lyon', 'Paris', 'Siège',
+    ]);
   });
 });
 
@@ -245,7 +332,7 @@ describe('privilèges divers', () => {
 
   it('les place sous les entités, dans la même colonne', async () => {
     const { graph, layout } = await graphOf(withPrivileges('Exporter vers Excel', 'Imprimer'));
-    const { positions, headers } = layout(true);
+    const { positions, headers } = layout({ byUnit: true, entities: 'category' });
     const at = (kind: string) => graph.nodes.filter((n) => n.kind === kind).map((n) => positions.get(n.id)!);
     expect(Math.min(...at('privilege').map((p) => p.y))).toBeGreaterThan(Math.max(...at('entity').map((p) => p.y)));
     expect(at('privilege')[0]!.x).toBe(at('entity')[0]!.x);
@@ -280,6 +367,7 @@ describe('export texte', () => {
     title: 'Essai',
     kindLabels: { user: 'Utilisateurs', team: 'Équipes', role: 'Rôles', entity: 'Entités', privilege: 'Privilèges' },
     kindColors: { user: '#111111', team: '#222222', role: '#333333', entity: '#444444', privilege: '#555555' },
+    group: () => null,
     edge: (edge) => ({ label: edge.kind === 'privilege' ? 'Lire' : '', color: '#123456', width: 1.75 }),
   };
   const node = (id: string, kind: NodeKind, label: string): GraphNode => ({ id, kind, label, members: [id], businessUnitId: null });
@@ -306,6 +394,23 @@ describe('export texte', () => {
     }
     expect(text('dot')).toContain('{ rank=same; edge [style=invis]; n1 -> n2 -> n3; }');
     expect(text('puml')).toContain('title_user -[hidden]right- n1\nn1 -[hidden]right- n2\nn2 -[hidden]right- n3\n');
+  });
+
+  it('garde les cadres de l’écran, sauf pour un élément qui n’en a pas', () => {
+    const entities = ['a', 'b', 'c'].map((n) => node(`entity:${n}`, 'entity', n));
+    const group = (n: GraphNode) => (n.label === 'c' ? null : { id: 'v', label: 'Ventes "Nord"' });
+    const text = (extension: string) =>
+      TEXT_FORMATS.find((f) => f.extension === extension)!.write({ ...graph, nodes: entities, edges: [] }, { ...style, group });
+    expect(text('dot')).toMatch(/subgraph cluster_entity_1 \{\s+label="Ventes \\"Nord\\"";\s+n1 .*\s+n2 .*\s+\}\s+n3 /);
+    expect(text('mmd')).toMatch(/subgraph entitys_1\["Ventes #34;Nord#34;"\]\s+n1\["a"\]\s+n2\["b"\]\s+end\s+n3\["c"\]\s+end/);
+    expect(text('puml')).toContain('label "<i>Ventes <U+0022>Nord<U+0022>" as title_entity_1\n');
+    expect(text('puml')).toContain('title_entity -[hidden]right- title_entity_1\ntitle_entity_1 -[hidden]right- n1\n');
+    const xml = new DOMParser().parseFromString(text('graphml'), 'text/xml');
+    expect(Array.from(xml.querySelectorAll('node'), (n) => n.querySelector('[key=group]')?.textContent)).toEqual([
+      'Ventes "Nord"',
+      'Ventes "Nord"',
+      undefined,
+    ]);
   });
 
   it('PlantUML : balisage, directives et accents codés', () => {
@@ -366,6 +471,11 @@ describe('analyse', () => {
     expect(found.product!.kinds).toContain('dependency');
     expect(found.task).toBeUndefined();
     expect(result.roleIds).toHaveLength(2);
+    expect(result.siteMap).toEqual([
+      { entity: 'account', area: 'Ventes', group: 'Clients' },
+      { entity: 'opportunity', area: 'Ventes', group: 'Affaires' },
+      { entity: 'demo_visite', area: 'Ventes', group: 'Affaires' },
+    ]);
   });
 
   it("liste les sitemaps d'app, que Dataverse tait sans condition sur isappaware", async () => {
@@ -383,6 +493,7 @@ describe('analyse', () => {
     const { result, found } = await run('solution');
     expect(Object.keys(found).sort()).toEqual(['demo_region', 'demo_visite']);
     expect(result.roleIds).toHaveLength(1);
+    expect(result.siteMap).toEqual([]);
   });
 
   it('dépendances refusées : le reste de l’analyse est rendu, avec un avertissement', async () => {
@@ -403,11 +514,29 @@ describe('XML de personnalisation', () => {
           `<SubArea Url="/_root/homepage.aspx?etc=2"/><SubArea DefaultDashboard="{${id.toUpperCase()}}"/>` +
           `<SubArea Url="https://exemple.fr"><Privilege Entity="quote" Privilege="Read"/></SubArea></Group></Area></SiteMap>`,
       ),
-    ).toEqual({ entities: ['account', 'lead', '2'], required: ['quote'], dashboards: [id] });
+    ).toEqual({
+      places: ['account', 'lead', '2'].map((entity) => ({ entity, area: 'Sans titre', group: 'Sans titre' })),
+      required: ['quote'],
+      dashboards: [id],
+    });
+  });
+
+  it('sitemap : titres en français, sinon le premier, sinon l’identifiant ; premier emplacement seulement', () => {
+    const titles = (...list: [number, string][]) =>
+      `<Titles>${list.map(([lcid, title]) => `<Title LCID="${lcid}" Title="${title}"/>`).join('')}</Titles>`;
+    const { places } = parseSiteMap(
+      `<SiteMap><Area Id="s">${titles([1033, 'Sales'], [1036, 'Ventes'])}<Group Id="g1">${titles([1033, 'Work'])}` +
+        '<SubArea Entity="lead"/></Group><Group Id="g2"><SubArea Entity="account"/></Group></Area>' +
+        '<Area Id="x"><Group Id="g3"><SubArea Entity="lead"/></Group></Area></SiteMap>',
+    );
+    expect(places).toEqual([
+      { entity: 'lead', area: 'Ventes', group: 'Work' },
+      { entity: 'account', area: 'Ventes', group: 'g2' },
+    ]);
   });
 
   it('XML vide ou illisible : aucun résultat, aucune erreur', () => {
-    expect(parseSiteMap('')).toEqual({ entities: [], required: [], dashboards: [] });
+    expect(parseSiteMap('')).toEqual({ places: [], required: [], dashboards: [] });
     expect(parseForm('<form>').subgridEntities).toEqual([]);
     expect(parseViewJoins('')).toEqual([]);
   });
@@ -426,6 +555,7 @@ describe('enquête', () => {
     const survey = createSurvey('Ventes', 'Démo', 'https://demo.example', 'App Espace Ventes');
     survey.filters.entities.refs = [pick('entities', 'Compte')];
     survey.options.verbs = ['Read', 'Share'];
+    survey.origin.siteMap = [{ entity: 'account', area: 'Ventes', group: 'Clients' }];
     expect(parseSurvey(serializeSurvey(survey))).toEqual(survey);
   });
 
@@ -444,8 +574,9 @@ describe('enquête', () => {
 
   it('nettoie un fichier abîmé, identifiant compris', () => {
     const survey = parseSurvey(
-      '{"schema":"user-role-privilege-mapper/survey","version":1,"id":"../../x","filters":{"users":{"allow":[{"id":"A"},{"id":"a"},null,3]}},"options":{"verbs":["Hack"]}}',
+      '{"schema":"user-role-privilege-mapper/survey","version":1,"id":"../../x","filters":{"users":{"allow":[{"id":"A"},{"id":"a"},null,3]}},"options":{"verbs":["Hack"]},"origin":{"siteMap":[null,{"area":"x"},{"entity":"Lead"},{"entity":"lead","area":"y"}]}}',
     );
+    expect(survey.origin.siteMap).toEqual([{ entity: 'lead', area: '', group: '' }]);
     expect(survey.id).toMatch(/^[0-9a-f-]{36}$/);
     expect(survey.filters.users.refs).toEqual([{ id: 'a', key: 'a', label: 'a' }]);
     expect(survey.options.verbs.length).toBeGreaterThan(0);

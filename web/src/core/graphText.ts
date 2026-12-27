@@ -7,6 +7,8 @@ export interface GraphStyle {
   title: string;
   kindLabels: Record<NodeKind, string>;
   kindColors: Record<NodeKind, string>;
+  /** Cadre où l'écran range le nœud : une division, une catégorie. */
+  group(node: GraphNode): { id: string; label: string } | null;
   edge(edge: GraphEdge): { label: string; color: string; width: number };
 }
 
@@ -19,6 +21,18 @@ const oneLine = (text: string): string => text.replace(/\p{Cc}+/gu, ' ');
 /** Identifiants courts : ceux de Dataverse contiennent des caractères réservés par ces langages. */
 function shortIds(graph: AccessGraph): Map<string, string> {
   return new Map(graph.nodes.map((node, i) => [node.id, `n${i + 1}`]));
+}
+
+/** Nœuds d'une famille découpés par cadre. L'ordre reçu garde déjà chaque cadre d'un seul tenant. */
+function sections(nodes: GraphNode[], style: GraphStyle): { label: string | null; nodes: GraphNode[] }[] {
+  const found = new Map<string | null, { label: string | null; nodes: GraphNode[] }>();
+  for (const node of nodes) {
+    const group = style.group(node);
+    const id = group?.id ?? null;
+    if (!found.has(id)) found.set(id, { label: group?.label ?? null, nodes: [] });
+    found.get(id)!.nodes.push(node);
+  }
+  return [...found.values()];
 }
 
 interface Family {
@@ -40,16 +54,23 @@ const plantUml: Writer = (graph, style) => {
   const ids = shortIds(graph);
   const lines = ['@startuml', `title ${text(style.title)}`, 'left to right direction', 'skinparam shadowing false'];
   // Le moteur range les éléments à sa guise. Seule une chaîne de liens cachés impose l'ordre, et seulement hors d'un
-  // cadre `package` : le nom de la famille est donc le premier maillon de sa colonne.
+  // cadre `package` : le nom de la famille est donc le premier maillon de sa colonne, et celui d'un groupe précède ses
+  // éléments.
   for (const column of columns(graph)) {
     const chain: string[] = [];
     for (const { kind, nodes } of column) {
       const title = `title_${kind}`;
       lines.push(`label "<b>${text(style.kindLabels[kind])}" as ${title}`);
       chain.push(title);
-      for (const node of nodes) {
-        lines.push(`rectangle "${text(node.label)}" as ${ids.get(node.id)} #white;line:${style.kindColors[kind].slice(1)}`);
-        chain.push(ids.get(node.id)!);
+      for (const [i, section] of sections(nodes, style).entries()) {
+        if (section.label !== null) {
+          lines.push(`label "<i>${text(section.label)}" as ${title}_${i + 1}`);
+          chain.push(`${title}_${i + 1}`);
+        }
+        for (const node of section.nodes) {
+          lines.push(`rectangle "${text(node.label)}" as ${ids.get(node.id)} #white;line:${style.kindColors[kind].slice(1)}`);
+          chain.push(ids.get(node.id)!);
+        }
       }
     }
     for (const [i, id] of chain.slice(1).entries()) lines.push(`${chain[i]} -[hidden]right- ${id}`);
@@ -76,7 +97,11 @@ const mermaid: Writer = (graph, style) => {
   const lines = ['---', `title: ${JSON.stringify(oneLine(style.title))}`, '---', 'flowchart LR'];
   for (const { kind, nodes } of families(graph)) {
     lines.push(`  subgraph ${kind}s["${text(style.kindLabels[kind])}"]`);
-    for (const node of nodes) lines.push(`    ${ids.get(node.id)}["${text(node.label)}"]`);
+    for (const [i, section] of sections(nodes, style).entries()) {
+      if (section.label !== null) lines.push(`    subgraph ${kind}s_${i + 1}["${text(section.label)}"]`);
+      for (const node of section.nodes) lines.push(`    ${ids.get(node.id)}["${text(node.label)}"]`);
+      if (section.label !== null) lines.push('    end');
+    }
     lines.push('  end');
     lines.push(`  classDef ${kind} fill:#ffffff,stroke:${style.kindColors[kind]},color:#191919`);
     lines.push(`  class ${nodes.map((n) => ids.get(n.id)).join(',')} ${kind}`);
@@ -103,7 +128,13 @@ const dot: Writer = (graph, style) => {
   ];
   for (const { kind, nodes } of families(graph)) {
     lines.push(`  subgraph cluster_${kind} {`, `    label=${text(style.kindLabels[kind])};`);
-    for (const node of nodes) lines.push(`    ${ids.get(node.id)} [label=${text(node.label)}, color="${style.kindColors[kind]}"];`);
+    for (const [i, section] of sections(nodes, style).entries()) {
+      if (section.label !== null) lines.push(`    subgraph cluster_${kind}_${i + 1} {`, `    label=${text(section.label)};`);
+      for (const node of section.nodes) {
+        lines.push(`    ${ids.get(node.id)} [label=${text(node.label)}, color="${style.kindColors[kind]}"];`);
+      }
+      if (section.label !== null) lines.push('    }');
+    }
     lines.push('  }');
   }
   for (const edge of graph.edges) {
@@ -128,6 +159,7 @@ const graphMl: Writer = (graph, style) => {
   const keys = [
     ['node', 'label'],
     ['node', 'type'],
+    ['node', 'group'],
     ['edge', 'access'],
     ['edge', 'link'],
   ].map(([target, name]) => `  <key id="${name}" for="${target}" attr.name="${name}" attr.type="string"/>`);
@@ -138,7 +170,11 @@ const graphMl: Writer = (graph, style) => {
     ...keys,
     '  <graph id="acces" edgedefault="directed">',
     ...families(graph).flatMap(({ kind, nodes }) =>
-      nodes.map((n) => `    <node id="${ids.get(n.id)}">${data('label', n.label)}${data('type', style.kindLabels[kind])}</node>`),
+      nodes.map((n) => {
+        const group = style.group(n);
+        const values = [data('label', n.label), data('type', style.kindLabels[kind]), group && data('group', group.label)];
+        return `    <node id="${ids.get(n.id)}">${values.filter(Boolean).join('')}</node>`;
+      }),
     ),
     ...graph.edges.map(
       (e, i) =>

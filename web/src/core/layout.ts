@@ -1,4 +1,4 @@
-import type { Arrangement, Group } from './arrangement';
+import type { Arrangement } from './arrangement';
 import type { AccessGraph, GraphNode, NodeKind } from './graph';
 
 export const NODE_WIDTH = 190;
@@ -29,12 +29,17 @@ export interface Layout {
 }
 
 /**
- * Colonnes utilisateurs, équipes, rôles, entités et privilèges. Dans une famille : d'abord l'ordre choisi à la main,
- * puis celui qui limite les croisements d'arêtes.
+ * Colonnes utilisateurs, équipes, rôles, entités et privilèges. Dans une famille : d'abord l'ordre des groupes, puis
+ * celui choisi à la main, puis celui qui limite les croisements d'arêtes.
  */
 export function layoutColumns(graph: AccessGraph, arrangement: Arrangement): Layout {
-  const chosen = new Map(graph.nodes.map((n) => [n.id, arrangement.rank(n)]));
-  const byChoice = (a: GraphNode, b: GraphNode) => compare(chosen.get(a.id)!, chosen.get(b.id)!);
+  const chosen = new Map(
+    graph.nodes.map((n) => [n.id, { group: arrangement.group(n)?.rank ?? Infinity, own: arrangement.rank(n) }]),
+  );
+  const byChoice = (a: GraphNode, b: GraphNode) => {
+    const [first, second] = [chosen.get(a.id)!, chosen.get(b.id)!];
+    return compare(first.group, second.group) || compare(first.own, second.own);
+  };
   const neighbours = new Map<string, string[]>(graph.nodes.map((n) => [n.id, []]));
   for (const edge of graph.edges) {
     if (edge.kind === 'hierarchy') continue;
@@ -106,15 +111,14 @@ export function layoutColumns(graph: AccessGraph, arrangement: Arrangement): Lay
 /** Infinity - Infinity ne donne pas 0. */
 const compare = (a: number, b: number): number => (a === b ? 0 : a - b);
 
+/** Un groupe sans rang prend la place de son premier élément. */
 function splitGroups(column: GraphNode[], arrangement: Arrangement): GraphNode[][] {
-  const blocks = new Map<string | null, { group: Group | null; nodes: GraphNode[] }>();
+  const blocks = new Map<string | null, GraphNode[]>();
   for (const node of column) {
-    const group = arrangement.group(node);
-    const block = blocks.get(group?.id ?? null);
-    if (block) block.nodes.push(node);
-    else blocks.set(group?.id ?? null, { group, nodes: [node] });
+    const id = arrangement.group(node)?.id ?? null;
+    const block = blocks.get(id);
+    if (block) block.push(node);
+    else blocks.set(id, [node]);
   }
-  return [...blocks.values()]
-    .sort((a, b) => compare(a.group?.rank ?? Infinity, b.group?.rank ?? Infinity))
-    .map((b) => b.nodes);
+  return [...blocks.values()];
 }

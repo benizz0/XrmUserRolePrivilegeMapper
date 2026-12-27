@@ -1,3 +1,5 @@
+import type { SiteMapPlace } from './survey';
+
 /** Lecture des XML de personnalisation : sitemap, formulaires, vues. Fonctions pures. */
 
 function parse(xml: string): Document | null {
@@ -14,27 +16,42 @@ function texts(document: Document, tag: string): string[] {
 }
 
 export interface SiteMapContent {
-  /** Nom logique, ou code numérique (`etc=`) dans les anciens sitemaps. */
-  entities: string[];
+  /** Dans l'ordre de la navigation. `entity` : nom logique, ou code numérique (`etc=`) dans les anciens sitemaps. */
+  places: SiteMapPlace[];
   /** Tables citées seulement comme condition d'affichage (`<Privilege Entity="…">`). */
   required: string[];
   dashboards: string[];
 }
 
+const FRENCH = '1036';
+
+/** Titre en français, comme l'interface ; à défaut, le premier. */
+function siteMapTitle(element: Element | null): string {
+  const list = Array.from(element?.children ?? []).find((c) => c.tagName === 'Titles');
+  const titles = Array.from(list?.children ?? []);
+  const own = titles.find((t) => t.getAttribute('LCID') === FRENCH) ?? titles[0];
+  return own?.getAttribute('Title') || element?.getAttribute('Title') || element?.getAttribute('Id') || 'Sans titre';
+}
+
 export function parseSiteMap(xml: string): SiteMapContent {
-  const entities = new Set<string>();
+  const places = new Map<string, SiteMapPlace>();
   const required = new Set<string>();
   const dashboards = new Set<string>();
   const document = parse(xml);
-  for (const area of Array.from(document?.getElementsByTagName('SubArea') ?? [])) {
-    const entity = area.getAttribute('Entity');
-    if (entity) entities.add(entity.toLowerCase());
-    const dashboard = cleanGuid(area.getAttribute('DefaultDashboard') ?? '');
+  for (const subArea of Array.from(document?.getElementsByTagName('SubArea') ?? [])) {
+    const add = (name: string) => {
+      const entity = name.toLowerCase();
+      if (places.has(entity)) return;
+      places.set(entity, { entity, area: siteMapTitle(subArea.closest('Area')), group: siteMapTitle(subArea.closest('Group')) });
+    };
+    const entity = subArea.getAttribute('Entity');
+    if (entity) add(entity);
+    const dashboard = cleanGuid(subArea.getAttribute('DefaultDashboard') ?? '');
     if (isGuid(dashboard)) dashboards.add(dashboard);
-    const url = area.getAttribute('Url') ?? '';
+    const url = subArea.getAttribute('Url') ?? '';
     const query = new URLSearchParams(url.slice(url.indexOf('?') + 1));
     const target = query.get('etn') ?? query.get('etc');
-    if (target) entities.add(target.toLowerCase());
+    if (target) add(target);
     const id = cleanGuid(query.get('id') ?? query.get('dashboardId') ?? '');
     if (/dashboard/i.test(url) && isGuid(id)) dashboards.add(id);
   }
@@ -42,7 +59,7 @@ export function parseSiteMap(xml: string): SiteMapContent {
     const entity = privilege.getAttribute('Entity');
     if (entity) required.add(entity.toLowerCase());
   }
-  return { entities: [...entities], required: [...required], dashboards: [...dashboards] };
+  return { places: [...places.values()], required: [...required], dashboards: [...dashboards] };
 }
 
 export interface FormContent {
