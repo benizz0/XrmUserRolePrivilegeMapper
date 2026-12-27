@@ -4,7 +4,8 @@ import { VERBS } from './model';
 export const SURVEY_SCHEMA = 'user-role-privilege-mapper/survey';
 /**
  * 2 : ajout des privilèges sans table. Une enquête v1 se lit telle quelle, sans aucun choisi.
- * 3 : un seul mode par onglet. Avant, chacun avait deux listes, `allow` et `deny` : voir `fromLists`.
+ * 3, pas encore publiée : un seul mode par onglet, un ordre d'affichage, et les emplacements du sitemap. Avant, chaque
+ * onglet avait deux listes, `allow` et `deny` : voir `fromLists`.
  */
 export const SURVEY_VERSION = 3;
 

@@ -95,7 +95,9 @@ s'accompagne d'un test qui vérifie la même forme que son équivalent Web API.
   changer avec `scripts\Set-Version.ps1`.
 - Nom du fichier de la ressource web : `solution/src/customizations.xml` et `solution/src/[Content_Types].xml`.
 - Nature d'une table (`custom`, `processFlow`) : même liste de propriétés dans `webApiGateway.ts` et `DataverseReader.cs`.
-- Format d'enquête : le changer impose d'augmenter `SURVEY_VERSION` et de savoir relire l'ancien (`core/survey.ts`).
+- Format d'enquête : le changer impose d'augmenter `SURVEY_VERSION` et de savoir relire l'ancien (`core/survey.ts`), une
+  fois par version publiée de l'outil. Tant que le numéro en cours n'est dans aucune version publiée, il accueille les
+  changements suivants ; `core/survey.ts` dit lequel.
 
 ## Pièges
 
