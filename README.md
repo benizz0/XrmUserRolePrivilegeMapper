@@ -80,7 +80,7 @@ Trois façons d'ouvrir l'outil :
 - **L'application « Cartographie des accès »**, dans la liste des applications (« User Role Privilege Mapper » en anglais).
 - **La solution elle-même** : Paramètres > Solutions, ouvrir la solution, puis « Configuration ». C'est l'accès à utiliser dans
   l'ancien client web, 8.2 compris.
-- **L'adresse** `<organisation>/WebResources/urpm_/accessmapper/index.html`, ou cette ressource web ajoutée au sitemap d'une app.
+- **L'adresse** `<organisation>/WebResources/bnz_/accessmapper/index.html`, ou cette ressource web ajoutée au sitemap d'une app.
 
 L'application est donnée d'office aux rôles Administrateur système et Personnalisateur de système. Pour l'ouvrir à un autre
 rôle, l'ajouter dans « Gérer les rôles » de l'application ; ce rôle doit aussi pouvoir lire les applications pilotées par modèle

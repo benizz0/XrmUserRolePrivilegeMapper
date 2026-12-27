@@ -14,20 +14,20 @@
     <Managed>{{MANAGED}}</Managed>
     <ConfigurationPage>{{CONFIGURATION_PAGE}}</ConfigurationPage>
     <Publisher>
-      <UniqueName>userroleprivilegemapper</UniqueName>
+      <UniqueName>Benizz0</UniqueName>
       <LocalizedNames>
-        <LocalizedName description="User Role Privilege Mapper" languagecode="1033" />
-        <LocalizedName description="User Role Privilege Mapper" languagecode="1036" />
+        <LocalizedName description="Benizz0" languagecode="1033" />
+        <LocalizedName description="Benizz0" languagecode="1036" />
       </LocalizedNames>
       <Descriptions />
       <EMailAddress xsi:nil="true" />
-      <SupportingWebsiteUrl xsi:nil="true" />
-      <CustomizationPrefix>urpm</CustomizationPrefix>
-      <CustomizationOptionValuePrefix>47120</CustomizationOptionValuePrefix>
+      <SupportingWebsiteUrl>https://github.com/benizz0</SupportingWebsiteUrl>
+      <CustomizationPrefix>bnz</CustomizationPrefix>
+      <CustomizationOptionValuePrefix>75934</CustomizationOptionValuePrefix>
       <Addresses>
         <Address>
           <AddressNumber>1</AddressNumber>
-          <AddressTypeCode xsi:nil="true" />
+          <AddressTypeCode>1</AddressTypeCode>
           <City xsi:nil="true" />
           <County xsi:nil="true" />
           <Country xsi:nil="true" />
@@ -55,7 +55,7 @@
         </Address>
         <Address>
           <AddressNumber>2</AddressNumber>
-          <AddressTypeCode xsi:nil="true" />
+          <AddressTypeCode>1</AddressTypeCode>
           <City xsi:nil="true" />
           <County xsi:nil="true" />
           <Country xsi:nil="true" />

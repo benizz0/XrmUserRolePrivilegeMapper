@@ -1,11 +1,11 @@
 {
   "uniqueName": "UserRolePrivilegeMapper",
   "version": "1.0.0.0",
-  "customizationPrefix": "urpm",
-  "page": "urpm_/accessmapper/index.html",
+  "customizationPrefix": "bnz",
+  "page": "bnz_/accessmapper/index.html",
   "appModule": {
-    "uniqueName": "urpm_AccessMapper",
-    "icon": "urpm_/accessmapper/icon.svg",
+    "uniqueName": "bnz_AccessMapper",
+    "icon": "bnz_/accessmapper/icon.svg",
     "introducedVersion": "1.0.0.0",
     "roles": {
       "System Administrator": "627090ff-40a3-4053-8790-584edc5be201",
@@ -41,7 +41,7 @@
   "webResources": [
     {
       "id": "7f825ec0-d5d7-4b03-97a7-b0bec1d82502",
-      "name": "urpm_/accessmapper/index.html",
+      "name": "bnz_/accessmapper/index.html",
       "displayName": "Access map",
       "description": "Shows who can access which tables, and why.",
       "type": 1,
@@ -50,7 +50,7 @@
     },
     {
       "id": "8738d1a7-2d91-404f-8075-4a1e8c2027dd",
-      "name": "urpm_/accessmapper/icon.svg",
+      "name": "bnz_/accessmapper/icon.svg",
       "displayName": "Access map - icon",
       "description": "Icon of the User Role Privilege Mapper app.",
       "type": 11,
