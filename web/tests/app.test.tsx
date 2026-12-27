@@ -369,6 +369,20 @@ describe('graphe', () => {
     expect(exported[0]!.content).not.toContain('style=dotted');
   });
 
+  it('une ligne qui n’a que des « ? » reste dans la fiche, sans passer pour un refus', async () => {
+    await store((s) => {
+      s.filters.entities.refs = ['incident', 'quotedetail'].map((id) => ({ id, key: id, label: id }));
+      s.options.verbs = ['Create', 'Read'];
+    });
+    start();
+    await click('Enquête test');
+    await sees('Regrouper les accès identiques');
+    await find('Support France · Équipes');
+    await sees('Accès aux entités');
+    const cells = () => [...root.querySelectorAll('.details tr')].find((r) => r.textContent!.includes('Ligne de devis'))?.querySelectorAll('td');
+    await vi.waitFor(() => expect([...(cells() ?? [])].map((c) => c.textContent)).toEqual(['?', '–']));
+  });
+
   it('exporte ce qui est affiché, sous le nom de l’enquête', async () => {
     await store(choose);
     start();

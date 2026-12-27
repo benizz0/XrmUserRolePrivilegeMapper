@@ -308,7 +308,8 @@ interface AccessRow {
   depths: (Depth | null)[];
 }
 
-const opens = (row: AccessRow) => row.depths.some((d) => d !== null && d !== Depth.None);
+/** Une ligne qui n'a que des « ? » reste affichée : l'enlever la ferait passer pour un refus. */
+const opens = (row: AccessRow) => row.depths.some((d) => d !== Depth.None);
 const depthsOf = (target: Securable, actions: readonly Action[], depth: (action: Action) => Depth) =>
   actions.map((action) => (isKnown(target, action) ? depth(action) : null));
 
