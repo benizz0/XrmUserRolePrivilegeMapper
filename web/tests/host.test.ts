@@ -14,6 +14,14 @@ it('ressource web ouverte seule : contexte donné par ClientGlobalContext', asyn
   expect(host.language.initial).toBe(1036);
 });
 
+it('8.2 : la langue de la personne vient de getUserLcid', async () => {
+  const context = { getClientUrl: () => 'https://demo.example/org', getVersion: () => '8.2.27.19', getUserLcid: () => 1036 };
+  vi.stubGlobal('GetGlobalContext', () => context);
+  const host = await detectHost();
+  expect(host.kind).toBe('solution');
+  expect(host.language.initial).toBe(1036);
+});
+
 it("ressource web dans une app : contexte pris sur la fenêtre d'accueil", async () => {
   vi.stubGlobal('parent', { Xrm: { Utility: { getGlobalContext: () => xrm } } });
   expect((await detectHost()).kind).toBe('solution');

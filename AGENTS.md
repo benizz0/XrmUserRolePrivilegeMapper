@@ -14,7 +14,7 @@ npm --prefix web test
 dotnet build UserRolePrivilegeMapper.slnx -c Release
 dotnet test UserRolePrivilegeMapper.Tests
 powershell -ExecutionPolicy Bypass -File scripts\Invoke-Checks.ps1    # tous les contrôles de la CI
-powershell -ExecutionPolicy Bypass -File scripts\Build-Solution.ps1   # zips Dynamics
+powershell -ExecutionPolicy Bypass -File scripts\Build-Solution.ps1 -All   # zips Dynamics
 ```
 
 `-p:SkipWebBuild=true` compile le C# sans refaire l'interface ; `web/dist/index.html` doit alors exister.
@@ -67,7 +67,16 @@ Une interface, deux hôtes. `web/src/gateway/detectHost.ts` choisit l'hôte au d
 
 ### Compatibilité en ligne et on-premises
 
-- Version minimale 9.0. L'endpoint Web API (`v9.0`, `v9.1`, `v9.2`) vient de la version lue par `Xrm`.
+- Version minimale 8.2. L'endpoint Web API (`v8.2`, `v9.0`, `v9.1`, `v9.2`) vient de la version lue par `Xrm`.
+- 8.2 n'a pas `role.isinherited` (repli dans `loadRoles`), et son contexte n'a ni `userSettings` ni `organizationSettings` :
+  passer par `getUserId`, `getUserLcid` et `getOrgUniqueName`. Pas encore essayé sur un environnement 8.2 réel.
+- Une solution par version visée. Ce qui change est dans `targets` de `solution/solution.config.json`, le reste dans
+  `solution/templates` ; `scripts/build.mjs` assemble. Contraintes apprises par
+  [XSLT-Patch](https://github.com/benizz0/XSLT-Patch-Dynamics-365), sans essai d'import ici :
+  - `generatedBy="CrmLive"` est refusé on-premises (`0x8004806B`) ; en ligne accepte `OnPremise` ;
+  - le schéma de 8.2 refuse `OrganizationVersion` et `OrganizationSchemaType` dans `customizations.xml` (`0x8004801A`) ;
+  - 8.2 refuse un nom de ressource web avec un tiret (`0x8004F117`).
+- Internet Explorer 11 n'est pas visé, même en 8.2 : l'interface est compilée en ES2020.
 - Requêtes en FetchXML : c'est le seul langage commun à la Web API et à `IOrganizationService`. Toujours un tri, sans quoi
   la pagination peut répéter ou sauter des lignes.
 - On-premises peut être en HTTP : pas d'API réservée aux contextes sécurisés (`crypto.randomUUID`, etc.) sans repli.
@@ -106,12 +115,11 @@ s'accompagne d'un test qui vérifie la même forme que son équivalent Web API.
 
 ## Valeurs présentes à plusieurs endroits
 
-`web/tests/repository.test.ts` vérifie les trois premières.
+`web/tests/repository.test.ts` vérifie les deux premières.
 
 - Hôte virtuel `urpm.xrmtoolbox.local` : `WebViewHost.cs` et `detectHost.ts`.
-- Version : `Properties/AssemblyInfo.cs`, `solution/src/solution.xml`, `web/package.json`, `web/package-lock.json`. La
+- Version : `Properties/AssemblyInfo.cs`, `solution/solution.config.json`, `web/package.json`, `web/package-lock.json`. La
   changer avec `scripts\Set-Version.ps1`.
-- Nom du fichier de la ressource web : `solution/src/customizations.xml` et `solution/src/[Content_Types].xml`.
 - Nature d'une table (`custom`, `processFlow`) : même liste de propriétés dans `webApiGateway.ts` et `DataverseReader.cs`.
 - Format d'enquête : le changer impose d'augmenter `SURVEY_VERSION` et de savoir relire l'ancien (`core/survey.ts`), une
   fois par version publiée de l'outil. Tant que le numéro en cours n'est dans aucune version publiée, il accueille les

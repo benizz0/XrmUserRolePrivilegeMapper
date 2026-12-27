@@ -19,6 +19,10 @@ export interface XrmGlobalContext {
   getVersion?(): string;
   organizationSettings?: { uniqueName?: string };
   userSettings?: { userId?: string; languageId?: number };
+  // 8.2 n'a ni organizationSettings ni userSettings : les mêmes valeurs y viennent de méthodes, remplacées en 9.0.
+  getOrgUniqueName?(): string;
+  getUserId?(): string;
+  getUserLcid?(): number;
 }
 
 const PAGE_SIZE = 5000;
@@ -27,13 +31,14 @@ const CONCURRENCY = 6;
 const MAX_URL_LENGTH = 1800;
 const GUID = /^\{?[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\}?$/i;
 
-/** 9.2 et suivantes : endpoint v9.2. En dessous (on-premises 9.x) : v9.1, ou v9.0 pour une 9.0. */
+/** 9.2 et suivantes : endpoint v9.2. En dessous (on-premises) : celui de la version, à partir de 8.2. */
 export function endpointVersion(version: string | undefined): string {
   const match = /^(\d+)\.(\d+)/.exec(version ?? '');
   if (!match) return 'v9.1';
   const major = Number(match[1]);
   const minor = Number(match[2]);
-  if (major < 9) throw new LabelError(() => labels.errors.version(version!));
+  if (major < 8 || (major === 8 && minor < 2)) throw new LabelError(() => labels.errors.version(version!));
+  if (major === 8) return 'v8.2';
   if (major > 9 || minor >= 2) return 'v9.2';
   return minor === 1 ? 'v9.1' : 'v9.0';
 }
@@ -118,10 +123,10 @@ export class WebApiGateway implements DataverseGateway {
   }
 
   getContext(): Promise<HostContext> {
-    const userId = this.xrm.userSettings?.userId;
+    const userId = this.xrm.userSettings?.userId ?? this.xrm.getUserId?.();
     return Promise.resolve({
       connected: true,
-      environment: this.xrm.organizationSettings?.uniqueName ?? this.xrm.getClientUrl(),
+      environment: this.xrm.organizationSettings?.uniqueName ?? this.xrm.getOrgUniqueName?.() ?? this.xrm.getClientUrl(),
       url: this.xrm.getClientUrl(),
       version: this.xrm.getVersion?.() ?? '',
       userId: userId ? normalizeGuid(userId) : null,

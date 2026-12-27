@@ -23,7 +23,7 @@ function Edit-File([string]$Path, [string]$Pattern, [string]$Replacement, [int]$
 
 Edit-File 'UserRolePrivilegeMapper\Properties\AssemblyInfo.cs' `
     '(?m)^(\[assembly: Assembly(?:File)?Version\(")[\d.]+' "`${1}$Version.0" 2
-Edit-File 'solution\src\solution.xml' '(<Version>)[\d.]+' "`${1}$Version.0" 1
+Edit-File 'solution\solution.config.json' '(?m)^(  "version": ")[\d.]+' "`${1}$Version.0" 1
 Edit-File 'web\package.json' '(?m)^(  "version": ")[\d.]+' "`${1}$Version" 1
 # Les deux premières versions du fichier sont celles du projet ; les suivantes, celles des dépendances.
 Edit-File 'web\package-lock.json' '(?s)\A(.*?"version": ")[\d.]+(".*?"version": ")[\d.]+' "`${1}$Version`${2}$Version" 1

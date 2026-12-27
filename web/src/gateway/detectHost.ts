@@ -42,7 +42,7 @@ export async function detectHost(): Promise<Host> {
       gateway: new WebApiGateway(xrm),
       surveys: new BrowserSurveyStore(xrm.getClientUrl()),
       files: new BrowserFiles(),
-      language: new BrowserLanguage(xrm.userSettings?.languageId),
+      language: new BrowserLanguage(xrm.userSettings?.languageId ?? xrm.getUserLcid?.()),
       setUnsaved: warnBeforeUnload,
     };
   }

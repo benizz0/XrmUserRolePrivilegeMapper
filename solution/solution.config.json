@@ -1,0 +1,39 @@
+{
+  "uniqueName": "UserRolePrivilegeMapper",
+  "version": "1.0.0.0",
+  "customizationPrefix": "urpm",
+  "targets": {
+    "8.2": {
+      "packageVersion": "8.2",
+      "organizationVersion": "8.2.0.0",
+      "generatedBy": "OnPremise",
+      "customizationsOrganizationAttributes": false,
+      "rootComponentBehavior": false
+    },
+    "9.1": {
+      "packageVersion": "9.1",
+      "organizationVersion": "9.1.0.0",
+      "generatedBy": "OnPremise",
+      "customizationsOrganizationAttributes": true,
+      "rootComponentBehavior": true
+    },
+    "9.2": {
+      "packageVersion": "9.2",
+      "organizationVersion": "9.2.0.0",
+      "generatedBy": "CrmLive",
+      "customizationsOrganizationAttributes": true,
+      "rootComponentBehavior": true
+    }
+  },
+  "webResources": [
+    {
+      "id": "7f825ec0-d5d7-4b03-97a7-b0bec1d82502",
+      "name": "urpm_/accessmapper/index.html",
+      "displayName": "Access map",
+      "description": "Shows who can access which tables, and why.",
+      "type": 1,
+      "introducedVersion": "1.0.0.0",
+      "source": "web/dist/index.html"
+    }
+  ]
+}

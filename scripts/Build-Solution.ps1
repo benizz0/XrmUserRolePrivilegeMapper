@@ -1,17 +1,29 @@
 ﻿<#
 .SYNOPSIS
   Compile l'interface et produit les solutions Dynamics (non managée et managée) dans solution\bin.
+.DESCRIPTION
+  Un paquet par version de Dynamics visée, décrite dans solution\solution.config.json. Sans paramètre, toutes.
+.PARAMETER Target
+  Une ou plusieurs versions visées : 8.2, 9.1 ou 9.2.
+.PARAMETER All
+  Toutes les versions visées.
 .PARAMETER SkipWebBuild
   Reprend web\dist\index.html tel quel.
+.EXAMPLE
+  .\scripts\Build-Solution.ps1 -Target 8.2
+.EXAMPLE
+  .\scripts\Build-Solution.ps1 -All
 #>
-param([switch]$SkipWebBuild)
+[CmdletBinding(DefaultParameterSetName = 'All')]
+param(
+    [Parameter(Mandatory, ParameterSetName = 'Target')][string[]]$Target,
+    [Parameter(ParameterSetName = 'All')][switch]$All,
+    [switch]$SkipWebBuild
+)
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $web = Join-Path $root 'web'
-$source = Join-Path $root 'solution\src'
-$output = Join-Path $root 'solution\bin'
-$bundle = Join-Path $web 'dist\index.html'
 
 if (-not $SkipWebBuild) {
     Push-Location $web
@@ -27,32 +39,7 @@ if (-not $SkipWebBuild) {
     finally { Pop-Location }
 }
 
-Add-Type -AssemblyName System.IO.Compression
-$utf8 = New-Object System.Text.UTF8Encoding $false
-$manifest = [IO.File]::ReadAllText((Join-Path $source 'solution.xml'))
-$customizations = [IO.File]::ReadAllText((Join-Path $source 'customizations.xml'))
-$version = ([xml]$manifest).ImportExportXml.SolutionManifest.Version
-$resource = ([xml]$customizations).ImportExportXml.WebResources.WebResource.FileName.TrimStart('/')
-
-New-Item -ItemType Directory -Force $output | Out-Null
-foreach ($managed in $false, $true) {
-    $entries = [ordered]@{
-        '[Content_Types].xml' = [IO.File]::ReadAllBytes((Join-Path $source '[Content_Types].xml'))
-        'solution.xml'        = $utf8.GetBytes($manifest.Replace('<Managed>0</Managed>', "<Managed>$([int]$managed)</Managed>"))
-        'customizations.xml'  = $utf8.GetBytes($customizations)
-        $resource             = [IO.File]::ReadAllBytes($bundle)
-    }
-    $suffix = if ($managed) { '_managed' } else { '' }
-    $path = Join-Path $output "UserRolePrivilegeMapper_$($version.Replace('.', '_'))$suffix.zip"
-    $stream = [IO.File]::Create($path)
-    # Compress-Archive de Windows PowerShell écrit des « \ » dans les noms, que Dynamics refuse.
-    $zip = New-Object IO.Compression.ZipArchive $stream, ([IO.Compression.ZipArchiveMode]::Create)
-    try {
-        foreach ($name in $entries.Keys) {
-            $target = $zip.CreateEntry($name).Open()
-            try { $target.Write($entries[$name], 0, $entries[$name].Length) } finally { $target.Dispose() }
-        }
-    }
-    finally { $zip.Dispose(); $stream.Dispose() }
-    Get-Item $path
-}
+# « powershell -File » transmet « 8.2,9.1 » en un seul texte.
+$options = @($Target -split ',' | Where-Object { $_ } | ForEach-Object { '--target'; $_.Trim() })
+node (Join-Path $PSScriptRoot 'build.mjs') @options
+if ($LASTEXITCODE) { throw "La production des solutions a échoué ($LASTEXITCODE)." }
