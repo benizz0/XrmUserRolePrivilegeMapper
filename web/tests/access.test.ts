@@ -65,6 +65,7 @@ const role = (id: string, businessUnitId: string, extra: Partial<Role> = {}): Ro
 });
 const directory = (extra: Partial<Directory>, organization: Partial<Directory['organization']> = {}): Directory => ({
   organization: {
+    id: 'organisation',
     name: 'org',
     matrixOwnership: false,
     hierarchy: { mode: 'off', maxDepth: 3, requireParentBusinessUnit: true, includeDisabledReports: false },

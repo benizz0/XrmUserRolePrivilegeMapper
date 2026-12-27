@@ -14,7 +14,7 @@ describe('enquêtes dans le navigateur', () => {
     await store.save(survey.id, serializeSurvey(survey));
     expect(await store.load(survey.id)).toBe(serializeSurvey(survey));
     expect(await store.list()).toEqual([
-      { id: survey.id, name: 'Ventes', environment: 'Démo', modifiedOn: survey.modifiedOn },
+      { id: survey.id, name: 'Ventes', environment: 'Démo', url: ORG, organizationId: '', modifiedOn: survey.modifiedOn },
     ]);
   });
 
@@ -38,7 +38,9 @@ describe('enquêtes dans le navigateur', () => {
   it('une entrée incomplète reste listée, donc supprimable', async () => {
     const store = new BrowserSurveyStore(ORG);
     await store.save('incomplete', '{}');
-    expect(await store.list()).toEqual([{ id: 'incomplete', name: '', environment: '', modifiedOn: '' }]);
+    expect(await store.list()).toEqual([
+      { id: 'incomplete', name: '', environment: '', url: '', organizationId: '', modifiedOn: '' },
+    ]);
     await store.remove('incomplete');
     expect(await store.list()).toEqual([]);
   });

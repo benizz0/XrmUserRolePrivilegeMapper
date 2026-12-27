@@ -34,6 +34,8 @@ namespace UserRolePrivilegeMapper
                         id = Guid.Parse(Path.GetFileNameWithoutExtension(file)),
                         name = (string)survey["name"] ?? "",
                         environment = (string)survey["origin"]?["environment"] ?? "",
+                        url = (string)survey["origin"]?["url"] ?? "",
+                        organizationId = (string)survey["origin"]?["organizationId"] ?? "",
                         modifiedOn = (string)survey["modifiedOn"] ?? "",
                     });
                 }

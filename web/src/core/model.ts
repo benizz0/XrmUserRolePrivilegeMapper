@@ -118,6 +118,8 @@ export interface HierarchySettings {
 }
 
 export interface Organization {
+  /** `organizationid` : reconnaît l'environnement même quand on y accède par une autre URL. */
+  id: Guid;
   name: string;
   hierarchy: HierarchySettings;
   /** « Propriété des enregistrements entre divisions » : un utilisateur peut posséder hors de sa division. */
