@@ -65,8 +65,12 @@ const start = (gateway: Partial<DataverseGateway> = {}) => {
   host.gateway = { ...host.gateway, ...gateway };
   render(<App host={host} />, root);
 };
+/** Organisation de l'environnement fictif : voir demoHost.ts. */
+const DEMO_ORGANIZATION = '00000000-0000-4000-8000-000000000001';
+const OTHER_ORGANIZATION = '00000000-0000-4000-8000-000000000002';
 const store = async (configure: (survey: Survey) => void = () => undefined) => {
-  const survey = createSurvey('Enquête test', 'Démo', '');
+  const survey = createSurvey('Enquête test', 'Démo', 'https://demo.example');
+  survey.origin.organizationId = DEMO_ORGANIZATION;
   configure(survey);
   await host.surveys.save(survey.id, serializeSurvey(survey));
   return survey;
@@ -159,13 +163,14 @@ describe('enquête', () => {
     expect(root.querySelector('.order')).toBeNull();
   });
 
-  it('une ancienne enquête qui mélangeait les deux listes le dit à l’ouverture', async () => {
+  // Une enquête aussi ancienne n'a pas de GUID d'organisation : elle se copie avant de s'ouvrir.
+  it('une ancienne enquête qui mélangeait les deux listes le dit à la copie', async () => {
     const survey = createSurvey('Mélangée', 'Démo', '');
     const ref = (label: string) => ({ id: label, key: label, label });
     const filters = { businessUnits: { allow: [ref('France')], deny: [ref('Lyon')] } };
     await host.surveys.save(survey.id, JSON.stringify({ ...survey, version: 2, filters }));
     start();
-    await click('Modifier');
+    await click('Copier dans cet environnement');
     await sees('Exclusions à vérifier avant d\'enregistrer : Lyon (divisions)');
     await click('Divisions');
     await sees("Retenus : 1, et rien d'autre.");
@@ -263,6 +268,133 @@ describe('enquête', () => {
     await click('Exporter');
     await vi.waitFor(() => expect(exported).toHaveLength(1));
     expect(exported[0]!.name).toMatch(/^Ventes[^<>:"/\\|?*]*2026\.json$/);
+  });
+});
+
+describe('environnements', () => {
+  const foreign = (s: Survey) => {
+    s.name = 'Venue de recette';
+    s.origin = { ...s.origin, environment: 'Recette', url: 'https://demo.example/recette', organizationId: OTHER_ORGANIZATION };
+  };
+  const panel = () => root.querySelector('details.elsewhere') as HTMLDetailsElement | null;
+  const saved = async (id: string) => parseSurvey(await host.surveys.load(id));
+
+  /** Démo dont on peut changer l'organisation, comme un changement de connexion dans XrmToolBox. */
+  function switchable() {
+    const demo = createDemoGateway();
+    let organizationId = DEMO_ORGANIZATION;
+    let notify: () => void = () => undefined;
+    const gateway: Partial<DataverseGateway> = {
+      onConnectionChanged: (listener) => {
+        notify = listener;
+        return () => undefined;
+      },
+      fetchAll: async (xml) => {
+        const rows = await demo.fetchAll(xml);
+        return xml.includes('<entity name="organization">')
+          ? rows.map((row) => ({ ...row, organizationid: organizationId }))
+          : rows;
+      },
+    };
+    const connectTo = (id: string) => {
+      organizationId = id;
+      notify();
+    };
+    return { gateway, connectTo };
+  }
+
+  it('range à part, dans un volet fermé, ce qui ne porte pas le GUID de cet environnement', async () => {
+    await store((s) => {
+      s.name = 'Autre URL';
+      s.origin.url = 'https://demo.example/alias';
+    });
+    await store(foreign);
+    await store((s) => {
+      s.name = 'Sans GUID';
+      s.origin.organizationId = '';
+    });
+    start();
+    await sees('Autres environnements (2)');
+    expect(panel()!.open).toBe(false);
+    const names = [...panel()!.querySelectorAll('tbody th')].map((th) => th.textContent);
+    expect(names.sort()).toEqual(['Sans GUID', 'Venue de recette']);
+    // Seule celle d'ici s'ouvre ; les autres se copient, s'exportent ou se suppriment.
+    expect(panel()!.querySelector('button.link')).toBeNull();
+    expect(named('Autre URL')).toBeDefined();
+    const actions = [...panel()!.querySelectorAll('tbody tr:first-child button')].map((b) => b.textContent);
+    expect(actions).toEqual(['Copier dans cet environnement', 'Exporter', 'Supprimer']);
+  });
+
+  it('copie dans cet environnement, signale l’introuvable et ne touche pas à l’originale', async () => {
+    const original = await store((s) => {
+      foreign(s);
+      s.filters.entities.refs = [{ id: 'autre_table', key: 'autre_table', label: 'Table disparue' }];
+    });
+    const json = await host.surveys.load(original.id);
+    start();
+    await click('Copier dans cet environnement');
+    await sees('Table disparue (entités)');
+    expect(await host.surveys.list()).toHaveLength(1);
+
+    await click('Enregistrer');
+    await vi.waitFor(async () => expect(await host.surveys.list()).toHaveLength(2));
+    const copy = (await host.surveys.list()).find((s) => s.id !== original.id)!;
+    expect((await saved(copy.id)).origin).toMatchObject({
+      environment: 'Démo',
+      url: 'https://demo.example',
+      organizationId: DEMO_ORGANIZATION,
+    });
+    expect(await host.surveys.load(original.id)).toBe(json);
+  });
+
+  it('un JSON importé d’ailleurs devient une copie d’ici', async () => {
+    const survey = createSurvey('Importée', 'Recette', 'https://demo.example/recette');
+    survey.origin.organizationId = OTHER_ORGANIZATION;
+    importJson.mockResolvedValue(serializeSurvey(survey));
+    start();
+    await click('Importer un JSON');
+    await click('Enregistrer');
+    await vi.waitFor(async () => expect(await host.surveys.list()).toHaveLength(1));
+    const [summary] = await host.surveys.list();
+    expect(summary!.id).not.toBe(survey.id);
+    expect(summary).toMatchObject({ name: 'Importée', environment: 'Démo', organizationId: DEMO_ORGANIZATION });
+  });
+
+  it('sans environnement lu, rien n’est réparti ni ouvrable', async () => {
+    await store(foreign);
+    start({ getContext: async () => ({ connected: false, environment: '', url: '', version: '', userId: null }) });
+    await sees('Venue de recette');
+    expect(panel()).toBeNull();
+    expect(named('Venue de recette')!.disabled).toBe(true);
+    expect(named('Modifier')!.disabled).toBe(true);
+  });
+
+  it('au changement de connexion, la liste se répartit à nouveau et une enquête intacte se referme', async () => {
+    await store();
+    const { gateway, connectTo } = switchable();
+    start(gateway);
+    await click('Modifier');
+    await sees('Actions étudiées');
+    connectTo(OTHER_ORGANIZATION);
+    await sees('Autres environnements (1)');
+    expect(named('Enquêtes')).toBeUndefined();
+  });
+
+  it('au changement de connexion, une enquête modifiée continue en copie, sans écraser l’originale', async () => {
+    const original = await store();
+    const json = await host.surveys.load(original.id);
+    const { gateway, connectTo } = switchable();
+    start(gateway);
+    await click('Modifier');
+    await check('Compte');
+    connectTo(OTHER_ORGANIZATION);
+    await sees('continue dans une copie non enregistrée');
+    await click('Enregistrer');
+    await vi.waitFor(async () => expect(await host.surveys.list()).toHaveLength(2));
+    const copy = (await host.surveys.list()).find((s) => s.id !== original.id)!;
+    expect((await saved(copy.id)).filters.entities.refs.map((r) => r.id)).toEqual(['account']);
+    expect(copy.organizationId).toBe(OTHER_ORGANIZATION);
+    expect(await host.surveys.load(original.id)).toBe(json);
   });
 });
 

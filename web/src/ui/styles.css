@@ -249,6 +249,14 @@ main {
   justify-items: start;
 }
 
+.elsewhere {
+  justify-self: stretch;
+}
+
+.elsewhere summary {
+  cursor: pointer;
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;
