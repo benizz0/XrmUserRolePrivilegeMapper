@@ -125,7 +125,8 @@ s'accompagne d'un test qui vérifie la même forme que son équivalent Web API.
 - `sitemap` : sans condition sur `isappaware`, Dataverse ne rend que le sitemap classique et tait ceux des apps. Il faut
   exactement `isappaware in (0, 1)` ; y ajouter « ou vide » annule l'effet. Lire par identifiant n'est pas concerné.
 - Le FetchXML d'une vue ne passe pas tel quel dans `fetchAll` : ses `count`, `page` ou `top` contredisent la pagination, et
-  `distinct` ne rend pas la clé primaire. `data/views.ts` n'en reprend que les filtres et les jointures.
+  `distinct` ne rend pas la clé primaire. `data/views.ts` n'en reprend que les filtres et les jointures. Certaines vues
+  système n'ont pas de FetchXML du tout, seulement un `queryapi` interne à Dynamics.
 - L'onglet d'une table dans l'éditeur de rôles n'est publié par aucune API : `core/entityCategories.ts` le tient à la main,
   avec sa source. Une table inconnue va dans « Autres », jamais dans un groupe supposé. Les flux de processus livrés avec
   Dynamics ont `IsCustomEntity` à faux : tester `IsBPFEntity` d'abord.

@@ -51,6 +51,8 @@ export async function listViews(gateway: DataverseGateway, dimension: ViewDimens
     });
     return rows
       .map((r) => ({ id: String(r[key]), name: String(r.name ?? ''), fetchXml: String(r.fetchxml ?? '') }))
+      // Sans requête, la vue est calculée par Dynamics (`queryapi`), comme « Utilisateurs sans rôles de sécurité attribués ».
+      .filter((v) => v.fetchXml)
       .sort((a, b) => a.name.localeCompare(b.name));
   };
   const [system, personal] = await Promise.all([read('system'), read('personal')]);

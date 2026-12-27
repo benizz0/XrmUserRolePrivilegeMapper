@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { hasViews, listViews, runView, viewQuery } from '../src/data/views';
 import { createDemoGateway } from '../src/gateway/demoHost';
-import type { DataverseGateway } from '../src/gateway/types';
+import type { DataverseGateway, Row } from '../src/gateway/types';
 import { withPaging } from '../src/gateway/webApiGateway';
 import { setLanguage } from '../src/labels';
 
@@ -71,6 +71,19 @@ describe('vues', () => {
       expect(xml).toContain('<condition attribute="querytype" operator="eq" value="0"/>');
       expect(xml).toContain('<condition attribute="statecode" operator="eq" value="0"/>');
     }
+  });
+
+  it('écarte une vue sans requête, que seul Dynamics sait calculer', async () => {
+    const rows: Row[] = [
+      { savedqueryid: 'a', name: 'Sans rôle', fetchxml: null },
+      // Une colonne vide est absente de la réponse de la Web API.
+      { savedqueryid: 'b', name: 'Filiale' },
+      { savedqueryid: 'c', name: 'Toutes', fetchxml: '<fetch><entity name="systemuser"/></fetch>' },
+    ];
+    const gateway = answering(async (xml) => (xml.includes('"savedquery"') ? rows : []));
+    const { system, warnings } = await listViews(gateway, 'users');
+    expect(system.map((v) => v.name)).toEqual(['Toutes']);
+    expect(warnings).toEqual([]);
   });
 
   it('une source illisible laisse l’autre, avec un avertissement qui suit la langue', async () => {

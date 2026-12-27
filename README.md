@@ -187,5 +187,6 @@ Règles d'architecture, modèle de sécurité et pièges connus : [AGENTS.md](AG
   n'ont qu'un nom.
 - Vues : elles servent seulement à choisir. L'enquête garde les personnes et les équipes choisies, pas la vue : elle ne suit
   pas ses changements. Une vue comme « mes équipes » dépend de la personne connectée. Une vue limitée à ses premières lignes
-  (`top`) rend ici tout ce que ses filtres acceptent.
+  (`top`) rend ici tout ce que ses filtres acceptent. Quelques vues système calculées par Dynamics, comme « Utilisateurs sans
+  rôles de sécurité attribués », n'ont pas de requête lisible et ne sont pas proposées.
 - Si WebView2 ne démarre pas dans XrmToolBox, le message n'existe qu'en français et en anglais.
