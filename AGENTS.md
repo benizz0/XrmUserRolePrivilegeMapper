@@ -92,7 +92,9 @@ s'accompagne d'un test qui vérifie la même forme que son équivalent Web API.
 - Version : `Properties/AssemblyInfo.cs`, `solution/src/solution.xml`, `web/package.json`, `web/package-lock.json`. La
   changer avec `scripts\Set-Version.ps1`.
 - Nom du fichier de la ressource web : `solution/src/customizations.xml` et `solution/src/[Content_Types].xml`.
-- Format d'enquête : le changer impose d'augmenter `SURVEY_VERSION` et de savoir relire l'ancien (`core/survey.ts`).
+- Format d'enquête : le changer impose d'augmenter `SURVEY_VERSION` et de savoir relire l'ancien (`core/survey.ts`), une
+  fois par version publiée de l'outil. Tant que le numéro en cours n'est dans aucune version publiée, il accueille les
+  changements suivants ; `core/survey.ts` dit lequel.
 
 ## Pièges
 

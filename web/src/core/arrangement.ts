@@ -57,12 +57,15 @@ export function arrange(directory: Directory, survey: Survey, options: Arrangeme
 function unitGroups(directory: Directory, survey: Survey): Map<Guid, Group> {
   const ranks = ranksOf(survey.filters.businessUnits);
   const parents = new Map(directory.businessUnits.map((b) => [b.id, b.parentId]));
-  /** Une division venue avec sa parente la suit, au lieu de passer après toutes les divisions choisies. */
+  /**
+   * Une division venue avec sa parente la suit, au lieu de passer après toutes les divisions choisies. La distance qui
+   * les sépare départage leurs rangs : la parente d'abord, et toutes avant la division choisie suivante.
+   */
   const rank = (id: Guid): number => {
     const seen = new Set<Guid>();
     for (let current: Guid | null | undefined = id; current && !seen.has(current); current = parents.get(current)) {
       const own = ranks.get(current);
-      if (own !== undefined) return own;
+      if (own !== undefined) return own + seen.size / (parents.size + 1);
       seen.add(current);
     }
     return Infinity;
