@@ -6,7 +6,7 @@ namespace UserRolePrivilegeMapper
 {
     [Export(typeof(IXrmToolBoxPlugin)),
         ExportMetadata("Name", "User Role Privilege Mapper"),
-        ExportMetadata("Description", "Montre en graphe qui accède à quelles entités, et pourquoi : utilisateurs, équipes, rôles, privilèges, divisions et hiérarchie."),
+        ExportMetadata("Description", "Shows as a graph who can access which entities, and why: users, teams, roles, privileges, business units and hierarchy."),
         ExportMetadata("SmallImageBase64", Icons.Small),
         ExportMetadata("BigImageBase64", Icons.Big),
         ExportMetadata("BackgroundColor", "White"),

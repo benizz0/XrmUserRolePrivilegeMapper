@@ -1,3 +1,4 @@
+import { labels } from '../labels';
 import type { AccessGraph, GraphEdge, GraphNode, NodeKind } from './graph';
 import { COLUMNS } from './layout';
 import { escapeXml } from './xml';
@@ -16,7 +17,8 @@ export interface GraphStyle {
 type Writer = (graph: AccessGraph, style: GraphStyle) => string;
 
 /** Ces formats n'ont pas de légende : ce que l'écran montre par un contour est écrit dans le nom. */
-const nameOf = ({ label, rightsFrom }: GraphNode): string => (rightsFrom ? `${label} (droits de ${rightsFrom})` : label);
+const nameOf = ({ label, rightsFrom }: GraphNode): string => 
+  rightsFrom ? labels.export.withRightsFrom(label, rightsFrom) : label;
 
 const code = (char: string): number => char.codePointAt(0)!;
 const oneLine = (text: string): string => text.replace(/\p{Cc}+/gu, ' ');

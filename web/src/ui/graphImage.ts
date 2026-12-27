@@ -1,5 +1,6 @@
 import type cytoscape from 'cytoscape';
-import { DEPTH_COLORS, DEPTH_LABELS, DEPTH_WIDTHS, DEPTHS, MARKS, type Mark } from './labels';
+import { LabelError, labels } from '../labels';
+import { DEPTH_COLORS, DEPTH_WIDTHS, DEPTHS, MARKS, type Mark } from './labels';
 
 const MARGIN = 24;
 const HEADER = 44;
@@ -49,13 +50,13 @@ export async function graphImage(cy: cytoscape.Core, title: string, marks: reado
     context.fillText(label, x + 36, y);
     x += 36 + context.measureText(label).width + 24;
   };
-  for (const depth of DEPTHS) item(DEPTH_LABELS[depth], DEPTH_COLORS[depth], DEPTH_WIDTHS[depth]);
+  for (const depth of DEPTHS) item(labels.depths[depth], DEPTH_COLORS[depth], DEPTH_WIDTHS[depth]);
   for (const mark of marks) {
-    const { label, color, width: thickness, dash } = MARKS[mark];
-    item(label, color, thickness, dash, mark === 'rightsFrom');
+    const { color, width: thickness, dash } = MARKS[mark];
+    item(labels.marks[mark], color, thickness, dash, mark === 'rightsFrom');
   }
 
   return new Promise((resolve, reject) =>
-    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("L'image n'a pas pu être créée."))), 'image/png'),
+    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new LabelError(() => labels.errors.image))), 'image/png'),
   );
 }

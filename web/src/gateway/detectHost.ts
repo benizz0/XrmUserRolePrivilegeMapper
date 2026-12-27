@@ -1,7 +1,16 @@
-import { BrowserFiles, BrowserSurveyStore, warnBeforeUnload } from '../storage/browserStorage';
+import { LabelError, labels } from '../labels';
+import { BrowserFiles, BrowserLanguage, BrowserSurveyStore, warnBeforeUnload } from '../storage/browserStorage';
 import type { Host } from './types';
 import { WebApiGateway, type XrmGlobalContext } from './webApiGateway';
-import { WebViewBridge, WebViewFiles, WebViewGateway, WebViewSurveyStore, type WebViewChannel } from './webViewGateway';
+import {
+  setUnsaved,
+  WebViewBridge,
+  WebViewFiles,
+  WebViewGateway,
+  webViewLanguage,
+  WebViewSurveyStore,
+  type WebViewChannel,
+} from './webViewGateway';
 
 /** Hôte virtuel servi par le plugin (voir WebViewHost.cs). */
 const XRMTOOLBOX_HOST = 'urpm.xrmtoolbox.local';
@@ -22,7 +31,8 @@ export async function detectHost(): Promise<Host> {
       gateway: new WebViewGateway(bridge),
       surveys: new WebViewSurveyStore(bridge),
       files: new WebViewFiles(bridge),
-      setUnsaved: (unsaved) => void bridge.call('setUnsaved', { unsaved }),
+      language: await webViewLanguage(bridge),
+      setUnsaved: (unsaved) => setUnsaved(bridge, unsaved),
     };
   }
   const xrm = await findXrmContext(self);
@@ -32,11 +42,12 @@ export async function detectHost(): Promise<Host> {
       gateway: new WebApiGateway(xrm),
       surveys: new BrowserSurveyStore(xrm.getClientUrl()),
       files: new BrowserFiles(),
+      language: new BrowserLanguage(xrm.userSettings?.languageId),
       setUnsaved: warnBeforeUnload,
     };
   }
   if (import.meta.env.DEV) return (await import('./demoHost')).createDemoHost();
-  throw new Error("Contexte Dynamics introuvable. Ouvrez cette page depuis Dynamics 365 ou XrmToolBox.");
+  throw new LabelError(() => labels.errors.noContext);
 }
 
 async function findXrmContext(self: XrmWindow): Promise<XrmGlobalContext | null> {

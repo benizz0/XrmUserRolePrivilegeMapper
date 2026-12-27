@@ -1,4 +1,5 @@
 import { modeLimit, survivesReadOnly, type AccessEngine } from './access';
+import { labels } from '../labels';
 import type { EntityLink } from './entityLinks';
 import {
   Depth,
@@ -218,7 +219,7 @@ export function buildGraph(
     else profiles.set(signature, { users: [user], teams, roles });
   }
 
-  const unitName = (id: Guid) => engine.directory.businessUnits.find((b) => b.id === id)?.name ?? 'division inconnue';
+  const unitName = (id: Guid) => engine.directory.businessUnits.find((b) => b.id === id)?.name ?? labels.graph.unknownUnit;
   const userNodes = new Map<Guid, string>();
   for (const { users, teams, roles } of profiles.values()) {
     const first = users[0]!;
@@ -227,7 +228,7 @@ export function buildGraph(
     nodes.set(id, {
       id,
       kind: 'user',
-      label: users.length === 1 ? first.name : `${users.length} utilisateurs, ${unitName(first.businessUnitId)}`,
+      label: users.length === 1 ? first.name : labels.graph.users(users.length, unitName(first.businessUnitId)),
       members: users.map((u) => u.id),
       businessUnitId: first.businessUnitId,
     });

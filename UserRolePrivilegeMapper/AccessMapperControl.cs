@@ -17,23 +17,26 @@ namespace UserRolePrivilegeMapper
 {
     /// <summary>
     /// Relais entre l'interface web et XrmToolBox. Aucune règle de sécurité n'est calculée ici :
-    /// tout est dans web/, partagé avec la ressource web de la solution.
+    /// tout est dans web/, partagé avec la ressource web de la solution. Les textes aussi : la page envoie ceux des boîtes
+    /// de dialogue.
     /// </summary>
     public sealed class AccessMapperControl : PluginControlBase
     {
         private const string RuntimeDownload = "https://developer.microsoft.com/microsoft-edge/webview2/";
-
-        private const string JsonFilter = "Enquête (*.json)|*.json";
 
         private readonly WebViewHost web = new WebViewHost { Dock = DockStyle.Fill };
 
         private readonly SurveyFolder surveys =
             new SurveyFolder(Path.Combine(Paths.SettingsPath, "UserRolePrivilegeMapper", "Surveys"));
 
+        private readonly LanguageSetting language =
+            new LanguageSetting(Path.Combine(Paths.SettingsPath, "UserRolePrivilegeMapper", "language.txt"));
+
         /// <summary>La page lance des lectures en parallèle ; une connexion XrmToolBox n'en accepte qu'une à la fois.</summary>
         private readonly SemaphoreSlim serviceLock = new SemaphoreSlim(1);
 
-        private bool unsaved;
+        /// <summary>Question à poser avant de fermer ; null quand il n'y a rien à perdre.</summary>
+        private string closeQuestion;
 
         public AccessMapperControl()
         {
@@ -51,14 +54,14 @@ namespace UserRolePrivilegeMapper
 
         public override void ClosingPlugin(PluginCloseInfo info)
         {
-            if (!unsaved || info.Silent || info.FormReason == CloseReason.WindowsShutDown)
+            if (closeQuestion == null || info.Silent || info.FormReason == CloseReason.WindowsShutDown)
             {
                 base.ClosingPlugin(info);
                 return;
             }
 
             info.Cancel = MessageBox.Show(
-                this, "L'enquête en cours n'est pas enregistrée. Fermer quand même ?", ToolName,
+                this, closeQuestion, ToolName,
                 MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes;
         }
 
@@ -74,7 +77,8 @@ namespace UserRolePrivilegeMapper
             catch (Exception error)
             {
                 LogError("{0} : {1}", method, error);
-                web.Post(new { id, kind = "error", message = error.Message });
+                var code = error is NotConnectedException ? "notConnected" : null;
+                web.Post(new { id, kind = "error", code, message = error.Message });
             }
         }
 
@@ -115,11 +119,16 @@ namespace UserRolePrivilegeMapper
                     surveys.Remove(SurveyId(args));
                     return null;
                 case "files.export":
-                    return Export((string)args["fileName"], (string)args["text"], (string)args["base64"]);
+                    return Export((string)args["fileName"], (string)args["fileType"], (string)args["text"], (string)args["base64"]);
                 case "files.import":
-                    return new { json = Import() };
+                    return new { json = Import((string)args["fileType"]) };
+                case "language.get":
+                    return language.Get();
+                case "language.save":
+                    language.Save((int)args["lcid"]);
+                    return null;
                 case "setUnsaved":
-                    unsaved = (bool)args["unsaved"];
+                    closeQuestion = (string)args["question"];
                     return null;
                 default:
                     throw new NotSupportedException($"Appel inconnu : {method}");
@@ -149,7 +158,7 @@ namespace UserRolePrivilegeMapper
 
         private async Task<object> Read(Func<IOrganizationService, object> work)
         {
-            var service = Service ?? throw new InvalidOperationException("Aucune connexion Dataverse.");
+            var service = Service ?? throw new NotConnectedException();
             await serviceLock.WaitAsync();
             try
             {
@@ -162,10 +171,10 @@ namespace UserRolePrivilegeMapper
         }
 
         /// <summary>Un fichier texte arrive dans <paramref name="text"/>, une image dans <paramref name="base64"/>.</summary>
-        private bool Export(string fileName, string text, string base64)
+        private bool Export(string fileName, string fileType, string text, string base64)
         {
             var extension = Path.GetExtension(fileName);
-            var filter = $"Fichier {extension} (*{extension})|*{extension}";
+            var filter = $"{fileType} (*{extension})|*{extension}";
             using (var dialog = new SaveFileDialog { FileName = fileName, Filter = filter, DefaultExt = extension })
             {
                 if (dialog.ShowDialog(this) != DialogResult.OK) return false;
@@ -175,35 +184,49 @@ namespace UserRolePrivilegeMapper
             }
         }
 
-        private string Import()
+        private string Import(string fileType)
         {
-            using (var dialog = new OpenFileDialog { Filter = JsonFilter })
+            using (var dialog = new OpenFileDialog { Filter = $"{fileType} (*.json)|*.json" })
             {
                 return dialog.ShowDialog(this) == DialogResult.OK ? File.ReadAllText(dialog.FileName) : null;
             }
         }
 
+        /// <summary>Seul texte que la page ne peut pas fournir : elle n'a pas démarré. Français ou anglais seulement.</summary>
         private void ShowStartFailure(Exception error)
         {
             LogError("Démarrage de WebView2 : {0}", error);
             var missing = error is WebView2RuntimeNotFoundException;
+            var french = LanguageSetting.IsFrench(language.Get());
+            var install = french ? "L'installer" : "Install it";
+            var missingText = french
+                ? $"Le runtime Microsoft Edge WebView2 manque sur ce poste.\n{install}, puis rouvrir l'outil."
+                : $"The Microsoft Edge WebView2 runtime is missing on this computer.\n{install}, then open the tool again.";
+            var failedText = french ? "L'interface n'a pas pu démarrer :" : "The interface could not start:";
             var notice = new LinkLabel
             {
                 Dock = DockStyle.Fill,
                 TextAlign = ContentAlignment.MiddleCenter,
-                Text = missing
-                    ? "Le runtime Microsoft Edge WebView2 manque sur ce poste.\nL'installer, puis rouvrir l'outil."
-                    : $"L'interface n'a pas pu démarrer : {error.Message}",
+                Text = missing ? missingText : $"{failedText} {error.Message}",
                 LinkArea = new LinkArea(0, 0),
             };
             if (missing)
             {
-                notice.Links.Add(notice.Text.IndexOf("L'installer", StringComparison.Ordinal), "L'installer".Length, RuntimeDownload);
+                notice.Links.Add(notice.Text.IndexOf(install, StringComparison.Ordinal), install.Length, RuntimeDownload);
                 notice.LinkClicked += (sender, e) => Process.Start((string)e.Link.LinkData);
             }
 
             Controls.Add(notice);
             notice.BringToFront();
+        }
+
+        /// <summary>La page a son propre texte pour cette erreur : elle n'en reçoit que le code.</summary>
+        private sealed class NotConnectedException : InvalidOperationException
+        {
+            public NotConnectedException()
+                : base("Aucune connexion Dataverse.")
+            {
+            }
         }
     }
 }

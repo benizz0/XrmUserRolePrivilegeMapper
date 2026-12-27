@@ -153,8 +153,8 @@ it("envoie à l'hôte un texte tel quel et une image en base64", async () => {
   expect(await files.exportFile('a.puml', 'é')).toBe(true);
   expect(await files.exportFile('a.png', new Blob([new Uint8Array([0x89, 0x50, 0xff])]))).toBe(true);
   expect(sent.map((m) => m.args)).toEqual([
-    { fileName: 'a.puml', text: 'é' },
-    { fileName: 'a.png', base64: 'iVD/' },
+    { fileName: 'a.puml', fileType: 'Fichier .puml', text: 'é' },
+    { fileName: 'a.png', fileType: 'Fichier .png', base64: 'iVD/' },
   ]);
 });
 

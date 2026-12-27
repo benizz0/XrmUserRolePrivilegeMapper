@@ -1,3 +1,4 @@
+import { activeLanguage, labels } from '../labels';
 import type { SiteMapPlace } from './survey';
 
 /** Lecture des XML de personnalisation : sitemap, formulaires, vues. Fonctions pures. */
@@ -23,14 +24,12 @@ export interface SiteMapContent {
   dashboards: string[];
 }
 
-const FRENCH = '1036';
-
-/** Titre en français, comme l'interface ; à défaut, le premier. */
+/** Titre dans la langue de l'interface ; à défaut, le premier. */
 function siteMapTitle(element: Element | null): string {
   const list = Array.from(element?.children ?? []).find((c) => c.tagName === 'Titles');
   const titles = Array.from(list?.children ?? []);
-  const own = titles.find((t) => t.getAttribute('LCID') === FRENCH) ?? titles[0];
-  return own?.getAttribute('Title') || element?.getAttribute('Title') || element?.getAttribute('Id') || 'Sans titre';
+  const own = titles.find((t) => t.getAttribute('LCID') === String(activeLanguage())) ?? titles[0];
+  return own?.getAttribute('Title') || element?.getAttribute('Title') || element?.getAttribute('Id') || labels.graph.untitled;
 }
 
 export function parseSiteMap(xml: string): SiteMapContent {

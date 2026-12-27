@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSurvey, parseSurvey, serializeSurvey, type Survey } from '../src/core/survey';
 import { createDemoGateway } from '../src/gateway/demoHost';
 import type { DataverseGateway, Host } from '../src/gateway/types';
-import { BrowserSurveyStore } from '../src/storage/browserStorage';
+import { BrowserLanguage, BrowserSurveyStore } from '../src/storage/browserStorage';
 import { App } from '../src/ui/App';
 
 // jsdom ne dessine pas. Le dessin se vérifie à l'œil (npm run dev) ; ici, on teste tout ce qui l'entoure.
@@ -26,6 +26,7 @@ beforeEach(() => {
       exportFile: async (name, content) => Boolean(exported.push({ name, content: String(content) })),
       importJson,
     },
+    language: new BrowserLanguage(1036),
     setUnsaved: vi.fn(),
   };
 });

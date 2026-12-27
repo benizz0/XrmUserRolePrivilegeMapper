@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { moveItem } from '../core/arrangement';
 import type { Ref } from '../core/survey';
+import { labels } from '../labels';
 
 interface Props {
   label: string;
@@ -84,17 +85,17 @@ export function OrderList({ label, refs, onChange }: Props) {
             <span class="name">
               {i + 1}. {ref.label}
             </span>
-            <button type="button" disabled={i === 0} aria-label={`Monter ${ref.label}`} title="Monter" onClick={() => move(i, i - 1, true)}>
+            <button type="button" disabled={i === 0} aria-label={labels.order.moveUp(ref.label)} title={labels.order.up} onClick={() => move(i, i - 1, true)}>
               ↑
             </button>
-            <button type="button" disabled={i === last} aria-label={`Descendre ${ref.label}`} title="Descendre" onClick={() => move(i, i + 1, false)}>
+            <button type="button" disabled={i === last} aria-label={labels.order.moveDown(ref.label)} title={labels.order.down} onClick={() => move(i, i + 1, false)}>
               ↓
             </button>
           </li>
         ))}
       </ol>
       <p class="sr" role="status">
-        {place >= 0 && `${refs[place]!.label} : place ${place + 1} sur ${refs.length}`}
+        {place >= 0 && labels.order.place(refs[place]!.label, place + 1, refs.length)}
       </p>
     </>
   );

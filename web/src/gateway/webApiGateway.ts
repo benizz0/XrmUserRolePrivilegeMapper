@@ -1,5 +1,6 @@
 import { VERBS, type EntityInfo, type Verb } from '../core/model';
 import { escapeXml } from '../core/xml';
+import { LabelError, labels } from '../labels';
 import { mapLimit } from './fetchXml';
 import type {
   Cell,
@@ -17,7 +18,7 @@ export interface XrmGlobalContext {
   getClientUrl(): string;
   getVersion?(): string;
   organizationSettings?: { uniqueName?: string };
-  userSettings?: { userId?: string };
+  userSettings?: { userId?: string; languageId?: number };
 }
 
 const PAGE_SIZE = 5000;
@@ -32,7 +33,7 @@ export function endpointVersion(version: string | undefined): string {
   if (!match) return 'v9.1';
   const major = Number(match[1]);
   const minor = Number(match[2]);
-  if (major < 9) throw new Error(`Version ${version} non prise en charge : il faut Dynamics 365 9.0 ou plus.`);
+  if (major < 9) throw new LabelError(() => labels.errors.version(version!));
   if (major > 9 || minor >= 2) return 'v9.2';
   return minor === 1 ? 'v9.1' : 'v9.0';
 }
@@ -74,12 +75,12 @@ interface ODataError {
   error?: { message?: string };
 }
 
-export class WebApiError extends Error {
+export class WebApiError extends LabelError {
   constructor(
     readonly status: number,
-    message: string,
+    message: string | undefined,
   ) {
-    super(message);
+    super(() => message ?? labels.errors.http(status));
   }
 }
 
@@ -121,9 +122,9 @@ export class WebApiGateway implements DataverseGateway {
 
   async fetchAll(fetch: string): Promise<Row[]> {
     const entity = /<entity name="([^"]+)"/.exec(fetch)?.[1];
-    if (!entity) throw new Error('FetchXML sans entité.');
+    if (!entity) throw new LabelError(() => labels.errors.noEntityInFetch);
     const set = (await this.loadEntitySets()).get(entity);
-    if (!set) throw new Error(`La table « ${entity} » n'existe pas dans cet environnement.`);
+    if (!set) throw new LabelError(() => labels.errors.noTable(entity));
     const rows: Row[] = [];
     let cookie: string | null = null;
     for (let page = 1; ; page++) {
@@ -266,5 +267,5 @@ function readBody(status: number, text: string): Record<string, unknown> {
     // Une page HTML (session expirée, proxy) : seul le code HTTP est exploitable.
   }
   if (status >= 200 && status < 300 && body) return body;
-  throw new WebApiError(status, (body as ODataError | null)?.error?.message ?? `Réponse HTTP ${status} inattendue.`);
+  throw new WebApiError(status, (body as ODataError | null)?.error?.message);
 }

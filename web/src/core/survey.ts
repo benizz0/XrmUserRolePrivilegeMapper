@@ -1,3 +1,4 @@
+import { LabelError, labels } from '../labels';
 import type { EntityLink, LinkChanges } from './entityLinks';
 import type { Directory, Guid, Verb } from './model';
 import { VERBS } from './model';
@@ -187,17 +188,17 @@ export function readSurvey(json: string): ReadSurvey {
   try {
     raw = JSON.parse(json);
   } catch {
-    throw new Error("Ce fichier n'est pas un JSON valide.");
+    throw new LabelError(() => labels.errors.notJson);
   }
-  if (!isRecord(raw) || raw.schema !== SURVEY_SCHEMA) throw new Error("Ce fichier n'est pas une enquête d'accès.");
+  if (!isRecord(raw) || raw.schema !== SURVEY_SCHEMA) throw new LabelError(() => labels.errors.notSurvey);
   if (typeof raw.version !== 'number' || raw.version > SURVEY_VERSION) {
-    throw new Error("Cette enquête vient d'une version plus récente de l'outil.");
+    throw new LabelError(() => labels.errors.newerSurvey);
   }
   const origin = isRecord(raw.origin) ? raw.origin : {};
   const filters = isRecord(raw.filters) ? raw.filters : {};
   const options = isRecord(raw.options) ? raw.options : {};
   const links = isRecord(raw.links) ? raw.links : {};
-  const base = createSurvey(text(raw.name, 'Enquête importée'), text(origin.environment), text(origin.url));
+  const base = createSurvey(text(raw.name, labels.app.importedSurvey), text(origin.environment), text(origin.url));
   const verbs = Array.isArray(options.verbs) ? VERBS.filter((v) => (options.verbs as unknown[]).includes(v)) : [];
   const parsed = emptyFilters();
   const dropped: FilterItem[] = [];

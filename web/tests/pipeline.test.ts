@@ -22,6 +22,7 @@ import { buildCatalog, createSurvey, parseSurvey, resolveSurvey, serializeSurvey
 import { analyze, listSources } from '../src/data/analysis';
 import { loadAssignments, loadDirectory, readOrgSetting } from '../src/data/directory';
 import { createDemoGateway, runFetch } from '../src/gateway/demoHost';
+import { labels } from '../src/labels';
 import { edgeText } from '../src/ui/labels';
 
 const gateway = createDemoGateway();
@@ -256,7 +257,7 @@ describe('groupes d’entités', () => {
   });
 
   it('catégorie : celle de l’éditeur de rôles, sinon « Autres »', () => {
-    const labels = entityCategories([
+    const categories = entityCategories([
       // Avant la table de la liste : l'ordre des métadonnées n'est pas connu.
       table('task', 'activite'),
       table('activitypointer', 'activite'),
@@ -267,15 +268,15 @@ describe('groupes d’entités', () => {
       table('demo_flux', 'flux2', { processFlow: true, custom: true }),
       table('theme', 'theme'),
     ]);
-    expect(Object.fromEntries(labels)).toEqual({
-      task: 'Enregistrements principaux',
-      activitypointer: 'Enregistrements principaux',
-      demo_appel: 'Enregistrements principaux',
-      quote: 'Ventes',
-      demo_visite: 'Tables personnalisées',
-      leadtoopportunitysalesprocess: "Flux de processus d'entreprise",
-      demo_flux: "Flux de processus d'entreprise",
-      theme: 'Autres',
+    expect(Object.fromEntries(categories)).toEqual({
+      task: 'core',
+      activitypointer: 'core',
+      demo_appel: 'core',
+      quote: 'sales',
+      demo_visite: 'custom',
+      leadtoopportunitysalesprocess: 'processFlows',
+      demo_flux: 'processFlows',
+      theme: 'others',
     });
   });
 
@@ -294,7 +295,7 @@ describe('groupes d’entités', () => {
       ['Service', ['Incident']],
       ['Tables personnalisées', ['Visite commerciale']],
     ]);
-    expect(CATEGORIES.filter((c) => c in found)).toEqual(Object.keys(found));
+    expect(CATEGORIES.map((c) => labels.categories[c]).filter((c) => c in found)).toEqual(Object.keys(found));
   });
 
   it('selon le sitemap : zones et groupes dans l’ordre de la navigation, le reste à part', async () => {
@@ -448,7 +449,7 @@ describe('privilèges divers', () => {
     const loaded = await loadDirectory(broken);
     expect(loaded.privileges).toEqual([]);
     expect(loaded.users.length).toBe(directory.users.length);
-    expect(loaded.warnings[0]).toContain('interdit');
+    expect(loaded.warnings[0]!()).toContain('interdit');
   });
 });
 

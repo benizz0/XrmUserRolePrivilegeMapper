@@ -10,24 +10,12 @@ import { Depth, type Directory, type Verb } from '../core/model';
 import type { Survey } from '../core/survey';
 import { loadAssignments } from '../data/directory';
 import type { DataverseGateway } from '../gateway/types';
+import { errorText, formatDate, labels } from '../labels';
 import { DetailsPanel, type Question } from './DetailsPanel';
 import { ExportMenu } from './ExportMenu';
 import { GraphCanvas } from './GraphCanvas';
 import { graphImage } from './graphImage';
-import {
-  ACTION_LABELS,
-  DEPTH_COLORS,
-  DEPTH_LABELS,
-  DEPTH_WIDTHS,
-  DEPTHS,
-  edgeDepth,
-  edgeText,
-  errorText,
-  KIND_COLORS,
-  KIND_LABELS,
-  MARKS,
-  type Mark,
-} from './labels';
+import { DEPTH_COLORS, DEPTH_WIDTHS, DEPTHS, edgeDepth, edgeText, KIND_COLORS, MARKS, type Mark } from './labels';
 
 interface Props {
   gateway: DataverseGateway;
@@ -45,7 +33,7 @@ const GROUP_FROM = 20;
 export function GraphPage({ gateway, directory, survey, onEdit, onExport }: Props) {
   const cy = useRef<cytoscape.Core | null>(null);
   const [engine, setEngine] = useState<AccessEngine | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const [attempt, setAttempt] = useState(0);
   const [verb, setVerb] = useState<Verb | null>(null);
   const [grouping, setGrouping] = useState<boolean | null>(null);
@@ -67,7 +55,7 @@ export function GraphPage({ gateway, directory, survey, onEdit, onExport }: Prop
     const candidates = directory.users.filter((u) => scope.candidate(u)).map((u) => u.id);
     loadAssignments(gateway, directory, candidates, [...targets.entities, ...targets.privileges]).then(
       (assignments) => current && setEngine(new AccessEngine(directory, assignments)),
-      (e: unknown) => current && setError(errorText(e)),
+      (e: unknown) => current && setError(e),
     );
     return () => {
       current = false;
@@ -106,27 +94,23 @@ export function GraphPage({ gateway, directory, survey, onEdit, onExport }: Prop
     setTarget({ id });
   };
 
-  if (error) {
+  if (error !== null) {
     return (
       <div class="notice error" role="alert">
-        <p>{error}</p>
+        <p>{errorText(error)}</p>
         <button type="button" onClick={() => setAttempt((n) => n + 1)}>
-          Réessayer
+          {labels.common.retry}
         </button>
       </div>
     );
   }
-  if (!graph || !layout || !engine) return <p class="placeholder">Lecture des rôles et des privilèges…</p>;
+  if (!graph || !layout || !engine) return <p class="placeholder">{labels.graph.reading}</p>;
   if (graph.edges.length === 0) {
     return (
       <div class="placeholder">
-        <p>
-          {graph.usersInScope === 0
-            ? 'Aucun utilisateur ne correspond aux filtres.'
-            : `Aucun des ${graph.usersInScope} utilisateurs retenus n'a de droit affichable sur les entités et privilèges choisis.`}
-        </p>
+        <p>{graph.usersInScope === 0 ? labels.graph.noUser : labels.graph.noAccess(graph.usersInScope)}</p>
         <button type="button" onClick={onEdit}>
-          Modifier les filtres
+          {labels.graph.editFilters}
         </button>
       </div>
     );
@@ -134,15 +118,12 @@ export function GraphPage({ gateway, directory, survey, onEdit, onExport }: Prop
   if (graph.nodes.length > LARGE_GRAPH && !drawLarge) {
     return (
       <div class="placeholder">
-        <p>
-          Ce graphe compte {graph.nodes.length} éléments, dont {targets.entities.length} entités. Il sera long à dessiner et
-          difficile à lire.
-        </p>
+        <p>{labels.graph.large(graph.nodes.length, targets.entities.length)}</p>
         <button type="button" class="primary" onClick={onEdit}>
-          Réduire l'enquête
+          {labels.graph.reduce}
         </button>
         <button type="button" onClick={() => setDrawLarge(true)}>
-          Dessiner quand même
+          {labels.graph.drawAnyway}
         </button>
       </div>
     );
@@ -153,10 +134,10 @@ export function GraphPage({ gateway, directory, survey, onEdit, onExport }: Prop
     mark === 'rightsFrom' ? graph.nodes.some((n) => n.rightsFrom) : graph.edges.some((e) => e.kind === mark),
   );
   const hasSiteMap = survey.origin.siteMap.length > 0;
-  const title = [survey.name, directory.organization.name, new Date().toLocaleDateString('fr-FR')].filter(Boolean).join(' · ');
+  const title = [survey.name, directory.organization.name, formatDate(new Date())].filter(Boolean).join(' · ');
   const style: GraphStyle = {
     title,
-    kindLabels: KIND_LABELS,
+    kindLabels: labels.kinds,
     kindColors: KIND_COLORS,
     group: arrangement.group,
     edge: (edge) => {
@@ -173,15 +154,15 @@ export function GraphPage({ gateway, directory, survey, onEdit, onExport }: Prop
     edges: graph.edges.filter((e) => e.kind !== 'privilege' || edgeDepth(e, shownVerb) !== Depth.None),
   });
 
-  const options = graph.nodes.map((n) => ({ id: n.id, text: `${n.label} · ${KIND_LABELS[n.kind]}` }));
+  const options = graph.nodes.map((n) => ({ id: n.id, text: `${n.label} · ${labels.kinds[n.kind]}` }));
   return (
     <div class="graph-page">
       <div class="toolbar">
         <input
           type="search"
           list="graph-nodes"
-          placeholder="Trouver dans le graphe"
-          aria-label="Trouver dans le graphe"
+          placeholder={labels.graph.find}
+          aria-label={labels.graph.find}
           onInput={(e) => {
             const found = options.find((o) => o.text === e.currentTarget.value);
             if (found) open(found.id);
@@ -193,54 +174,54 @@ export function GraphPage({ gateway, directory, survey, onEdit, onExport }: Prop
           ))}
         </datalist>
         <label>
-          Action{' '}
+          {labels.graph.action}{' '}
           <select value={verb ?? ''} onChange={(e) => setVerb((e.currentTarget.value || null) as Verb | null)}>
-            <option value="">Toutes</option>
+            <option value="">{labels.graph.allActions}</option>
             {survey.options.verbs.map((v) => (
               <option key={v} value={v}>
-                {ACTION_LABELS[v]}
+                {labels.actions[v]}
               </option>
             ))}
           </select>
         </label>
         <label>
           <input type="checkbox" checked={byUnit} onChange={(e) => setByUnit(e.currentTarget.checked)} />
-          Par division
+          {labels.graph.byUnit}
         </label>
         <label>
           <input type="checkbox" checked={graphs!.grouped} onChange={(e) => setGrouping(e.currentTarget.checked)} />
-          Regrouper les accès identiques
+          {labels.graph.groupIdentical}
         </label>
         <label>
-          Entités{' '}
+          {labels.graph.entities}{' '}
           <select value={entities} onChange={(e) => setEntities(e.currentTarget.value as EntityGrouping)}>
-            <option value="none">Non groupées</option>
-            <option value="category">Groupées comme dans Dynamics</option>
+            <option value="none">{labels.graph.notGrouped}</option>
+            <option value="category">{labels.graph.likeDynamics}</option>
             <option value="siteMap" disabled={!hasSiteMap}>
-              {hasSiteMap ? 'Groupées selon le sitemap' : 'Selon le sitemap : enquête sans app ni sitemap'}
+              {hasSiteMap ? labels.graph.bySiteMap : labels.graph.noSiteMap}
             </option>
           </select>
         </label>
         <label>
           <input type="checkbox" checked={linked} onChange={(e) => setLinked(e.currentTarget.checked)} />
-          Garder proches les entités liées
+          {labels.graph.keepClose}
         </label>
         <ExportMenu
           onImage={() => onExport('png', () => graphImage(cy.current!, title, marks))}
           onText={(format) => onExport(format.extension, () => format.write(shownGraph(), style))}
         />
         <span class="spacer" />
-        <ul class="legend" aria-label="Légende">
+        <ul class="legend" aria-label={labels.graph.legend}>
           {DEPTHS.map((d, i) => (
             <li key={d}>
               <i style={{ background: DEPTH_COLORS[d], height: `${1.5 + i * 1.2}px` }} />
-              {DEPTH_LABELS[d]}
+              {labels.depths[d]}
             </li>
           ))}
           {marks.map((mark) => (
             <li key={mark}>
               <i class={mark} />
-              {MARKS[mark].label}
+              {labels.marks[mark]}
             </li>
           ))}
         </ul>
@@ -272,15 +253,16 @@ export function GraphPage({ gateway, directory, survey, onEdit, onExport }: Prop
         )}
       </div>
       <p class="status">
-        {graph.usersInScope} {graph.usersInScope > 1 ? 'utilisateurs retenus' : 'utilisateur retenu'}
+        {labels.graph.usersKept(graph.usersInScope)}
         {graph.usersWithoutAccess.length > 0 && (
           <span title={graph.usersWithoutAccess.map((u) => u.name).join('\n')}>
-            , dont {graph.usersWithoutAccess.length} sans accès affiché :{' '}
-            {graph.usersWithoutAccess.slice(0, 5).map((u) => u.name).join(', ')}
-            {graph.usersWithoutAccess.length > 5 && '…'}
+            {labels.graph.withoutAccess(
+              graph.usersWithoutAccess.length,
+              graph.usersWithoutAccess.slice(0, 5).map((u) => u.name).join(', ') + (graph.usersWithoutAccess.length > 5 ? '…' : ''),
+            )}
           </span>
         )}
-        . Partages d'enregistrements non pris en compte.
+        . {labels.graph.sharesIgnored}
       </p>
     </div>
   );
