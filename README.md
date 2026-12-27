@@ -98,8 +98,12 @@ L'outil lit avec les droits de la personne connectée. Pour un résultat complet
    où rien ne l'est. « Ordre dans le graphe : Manuel » fixe la place des éléments choisis.
 3. **Afficher le graphe**, puis cliquer une personne, un rôle, une entité ou un privilège pour ouvrir sa fiche.
 4. Dans la fiche, choisir une case du tableau : seuls restent les chemins qui donnent cet accès.
-5. **Enregistrer** pour retrouver l'enquête, ou « Exporter en JSON » pour la rejouer ailleurs. Dans un autre
-   environnement, les éléments sont retrouvés par leur nom, et ceux qui manquent sont signalés.
+5. **Enregistrer** pour retrouver l'enquête, ou « Exporter en JSON » pour la rejouer ailleurs.
+
+La liste montre les enquêtes de l'environnement connecté, reconnu à son GUID d'organisation. Les autres sont dans le
+volet « Autres environnements » : « Copier dans cet environnement » crée une enquête à part, sans toucher à
+l'originale. Un JSON importé d'ailleurs est copié de la même façon. Les éléments sont retrouvés par leur nom, et ceux qui
+manquent sont signalés. Le GUID d'un environnement est supposé unique : c'est à l'administrateur d'y veiller.
 
 Un graphe se lit bien jusqu'à une dizaine d'entités. Pour une question précise (« qui peut supprimer un compte ? »), une
 seule suffit.
@@ -126,7 +130,7 @@ L'outil ne fait que lire Dataverse et n'envoie rien ailleurs. Une enquête est u
 
 Le choix de langue est gardé au même endroit : `Settings\UserRolePrivilegeMapper\language.txt`, ou le navigateur.
 
-**Une enquête contient des noms, des logins et l'URL de l'environnement ; un graphe exporté contient des noms et les
+**Une enquête contient des noms, des logins, l'URL et le GUID de l'environnement ; un graphe exporté contient des noms et les
 droits de chacun.** Ne pas les publier, ni les joindre à un ticket, ni les ajouter à ce dépôt.
 
 ## Développer
