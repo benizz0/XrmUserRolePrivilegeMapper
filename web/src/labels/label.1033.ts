@@ -386,6 +386,7 @@ export default {
   },
 
   details: {
+    width: 'Width of the details panel',
     none: 'none',
     businessUnit: 'Business unit',
     account: 'Account',

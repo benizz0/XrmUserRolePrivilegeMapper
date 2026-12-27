@@ -884,6 +884,65 @@ describe('graphe', () => {
     await vi.waitFor(() => expect(drawn.layout).toEqual(compact));
   });
 
+  it('le panneau se règle à la souris et au clavier, dans ses limites, et garde sa largeur', async () => {
+    // jsdom ne met pas en page : 1000 px de large, dont 320 réservés au graphe.
+    const room = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(1000);
+    vi.spyOn(Element.prototype, 'setPointerCapture').mockReturnValue(undefined);
+    await store(choose);
+    start();
+    await click('Enquête test');
+    await sees('utilisateurs retenus');
+    expect(root.querySelector('[role=separator]')).toBeNull();
+    await find('Exporter vers Excel · Privilèges divers');
+    const separator = await vi.waitFor(() => root.querySelector<HTMLElement>('[role=separator]')!);
+    const value = (name: string) => Number(separator.getAttribute(`aria-value${name}`));
+    const width = (expected: number) => vi.waitFor(() => expect(value('now')).toBe(expected));
+    const key = (name: string, init: KeyboardEventInit = {}) =>
+      separator.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...init }));
+    const pointer = (type: string, clientX: number) => separator.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX }));
+    await vi.waitFor(() => expect([value('min'), value('now'), value('max')]).toEqual([320, 420, 680]));
+    expect(root.querySelector(`#${separator.getAttribute('aria-controls')}`)).toBe(root.querySelector('.details'));
+
+    key('ArrowLeft');
+    await width(440);
+    key('ArrowRight');
+    await width(420);
+    key('End');
+    await width(680);
+    key('ArrowLeft');
+    key('ArrowRight', { altKey: true });
+    key('Home');
+    await width(320);
+
+    pointer('pointermove', 100);
+    pointer('pointerdown', 700);
+    pointer('pointermove', 520);
+    await width(500);
+    pointer('pointermove', 0);
+    await width(680);
+    pointer('pointermove', 520);
+    await width(500);
+    pointer('pointerup', 520);
+    pointer('pointermove', 100);
+
+    await find('Compte · Entités');
+    await vi.waitFor(() => expect(root.querySelector('.details h2')!.textContent).toBe('Compte'));
+    expect(value('now')).toBe(500);
+    await click('Fermer');
+    await vi.waitFor(() => expect(root.querySelector('.details')).toBeNull());
+    await find('Exporter vers Excel · Privilèges divers');
+    const reopened = await vi.waitFor(() => root.querySelector('[role=separator]')!);
+    expect(reopened.getAttribute('aria-valuenow')).toBe('500');
+
+    // Une fenêtre étroite réduit le panneau, sans oublier la largeur choisie.
+    room.mockReturnValue(700);
+    window.dispatchEvent(new Event('resize'));
+    await vi.waitFor(() => expect(reopened.getAttribute('aria-valuenow')).toBe('380'));
+    room.mockReturnValue(1000);
+    window.dispatchEvent(new Event('resize'));
+    await vi.waitFor(() => expect(reopened.getAttribute('aria-valuenow')).toBe('500'));
+  });
+
   it('exporte ce qui est affiché, sous le nom de l’enquête', async () => {
     await store(choose);
     start();

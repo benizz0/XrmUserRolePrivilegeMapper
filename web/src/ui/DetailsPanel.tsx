@@ -24,6 +24,7 @@ export interface Question {
 }
 
 interface Props {
+  id: string;
   engine: AccessEngine;
   scope: SurveyScope;
   graph: AccessGraph;
@@ -74,10 +75,10 @@ export function DepthMeter({ depth }: { depth: Depth }) {
 }
 
 export function DetailsPanel(props: Props) {
-  const { engine, node, question, onClose } = props;
+  const { id, engine, node, question, onClose } = props;
   const directory = engine.directory;
   return (
-    <aside class="details">
+    <aside class="details" id={id}>
       <header>
         <div>
           <p class="kind">{labels.kind[node.kind]}</p>

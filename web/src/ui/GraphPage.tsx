@@ -16,6 +16,7 @@ import { ExportMenu } from './ExportMenu';
 import { GraphCanvas } from './GraphCanvas';
 import { graphImage } from './graphImage';
 import { DEPTH_COLORS, DEPTH_WIDTHS, DEPTHS, edgeDepth, edgeText, KIND_COLORS, MARKS, type Mark } from './labels';
+import { PANEL_WIDTH, PanelResizer, panelWidth } from './PanelResizer';
 
 interface Props {
   gateway: DataverseGateway;
@@ -45,6 +46,7 @@ export function GraphPage({ gateway, directory, survey, onEdit, onExport }: Prop
   const [question, setQuestion] = useState<Question | null>(null);
   const [target, setTarget] = useState<{ id: string } | null>(null);
   const [drawLarge, setDrawLarge] = useState(false);
+  const [width, setWidth] = useState(PANEL_WIDTH);
 
   const scope = useMemo(() => new SurveyScope(directory, survey), [directory, survey]);
   const targets = useMemo(() => scopedTargets(directory, scope), [directory, scope]);
@@ -231,7 +233,7 @@ export function GraphPage({ gateway, directory, survey, onEdit, onExport }: Prop
           ))}
         </ul>
       </div>
-      <div class="graph-body">
+      <div class="graph-body" style={{ '--panel-width': panelWidth(width) }}>
         <GraphCanvas
           cy={cy}
           graph={graph}
@@ -241,20 +243,25 @@ export function GraphPage({ gateway, directory, survey, onEdit, onExport }: Prop
           verb={shownVerb}
           highlight={highlight}
           target={target}
+          panelWidth={width}
           onSelect={select}
         />
         {node && (
-          <DetailsPanel
-            engine={engine}
-            scope={scope}
-            graph={graph}
-            targets={targets}
-            node={node}
-            question={question}
-            onAsk={setQuestion}
-            onOpen={open}
-            onClose={() => select(null)}
-          />
+          <>
+            <PanelResizer controls="details" width={width} onResize={setWidth} />
+            <DetailsPanel
+              id="details"
+              engine={engine}
+              scope={scope}
+              graph={graph}
+              targets={targets}
+              node={node}
+              question={question}
+              onAsk={setQuestion}
+              onOpen={open}
+              onClose={() => select(null)}
+            />
+          </>
         )}
       </div>
       <p class="status">

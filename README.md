@@ -101,7 +101,8 @@ L'outil lit avec les droits de la personne connectée. Pour un résultat complet
    inclure seulement les éléments choisis, ou les exclure. Sans choix, tout est retenu, sauf pour les privilèges divers,
    où rien ne l'est. « Ordre dans le graphe : Manuel » fixe la place des éléments choisis.
 3. **Afficher le graphe**, puis cliquer une personne, un rôle, une entité ou un privilège pour ouvrir sa fiche.
-4. Dans la fiche, choisir une case du tableau : seuls restent les chemins qui donnent cet accès.
+4. Dans la fiche, choisir une case du tableau : seuls restent les chemins qui donnent cet accès. Le bord gauche de la
+   fiche se tire pour changer sa largeur ; au clavier, flèches gauche et droite, Début et Fin.
 5. **Enregistrer** pour retrouver l'enquête, ou « Exporter en JSON » pour la rejouer ailleurs.
 
 La liste montre les enquêtes de l'environnement connecté, reconnu à son GUID d'organisation. Les autres sont dans le

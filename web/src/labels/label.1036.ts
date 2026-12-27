@@ -369,6 +369,7 @@ export default {
   },
 
   details: {
+    width: 'Largeur du panneau de détail',
     none: 'aucun',
     businessUnit: 'Division',
     account: 'Compte',

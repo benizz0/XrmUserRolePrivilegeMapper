@@ -700,11 +700,25 @@ main:has(.graph-page) {
   font-size: 13px;
 }
 
+/* À cheval sur le bord du panneau : assez large pour être attrapé, sans prendre de place. */
+.resizer {
+  z-index: 1;
+  width: 9px;
+  margin: 0 -5px 0 -4px;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.resizer:is(:hover, :active, :focus-visible) {
+  background: linear-gradient(var(--accent), var(--accent)) center / 3px 100% no-repeat;
+}
+
 .details {
   display: grid;
   gap: 18px;
   align-content: start;
-  width: 420px;
+  width: var(--panel-width);
   padding: 14px 16px;
   overflow: auto;
   background: var(--surface);
@@ -831,6 +845,10 @@ dd {
 
   .graph-body {
     flex-direction: column;
+  }
+
+  .resizer {
+    display: none;
   }
 
   .details {
