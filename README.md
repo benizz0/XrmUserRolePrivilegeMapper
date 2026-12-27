@@ -37,6 +37,8 @@ La même interface tourne dans XrmToolBox et dans Dynamics (ressource web), en l
   liste. « Choisir les N trouvés » prend tout son résultat.
 - **Utilisateurs d'application** : une case masque dans la liste les noms qui commencent par « # ». Un choix masqué, ou absent
   du graphe faute de l'option « Utilisateurs d'application », est signalé.
+- **Sans les équipes** : l'option « Ne pas afficher les équipes dans le graphe », enregistrée avec l'enquête, retire leur
+  colonne et les rôles reçus d'elles. Une personne sans rôle direct n'est plus dessinée ; elle reste comptée sous le graphe.
 - **Entités groupées** au choix : par catégorie, comme dans l'éditeur de rôles de Dynamics, ou par zone et groupe du
   sitemap quand l'enquête vient d'une app ou d'un sitemap. Une entité absente de la navigation rejoint alors le groupe de
   l'entité principale à laquelle elle est liée : les lignes de devis vont avec le devis. Liée à des groupes différents,
@@ -135,8 +137,8 @@ elles ne sont pas enregistrées avec elle.
 - **Disposition** : deux curseurs règlent l'espace entre les colonnes et le nombre d'éléments en hauteur avant qu'une
   colonne se replie. Avec des groupes, une colonne peut dépasser ce nombre : chaque groupe garde au moins une ligne. L'image
   PNG suit, les formats texte ne gardent que l'ordre.
-- **Chemin masqué** : un filtre change l'affichage, jamais le calcul. Si un rôle écarté donne aussi l'accès, la fiche le
-  signale.
+- **Chemin masqué** : un filtre change l'affichage, jamais le calcul. Si un rôle écarté ou une équipe masquée donne aussi
+  l'accès, la fiche le signale.
 
 ## Où vont les données
 

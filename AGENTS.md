@@ -48,6 +48,8 @@ Une interface, deux hôtes. `web/src/gateway/detectHost.ts` choisit l'hôte au d
   `webViewGateway.ts`, `demoHost.ts` et `AccessMapperControl.Answer`.
 - **Lecture seule.** L'outil n'écrit jamais dans Dataverse.
 - Les filtres d'une enquête changent l'affichage, jamais le calcul. Un chemin masqué par un filtre est signalé.
+- Masquer les équipes (`options.hideTeams`) passe par `SurveyScope.drawsTeam`. `SurveyScope.team` ignore l'option : une équipe
+  choisie désigne toujours ses membres. Les équipes masquées comptent encore pour regrouper les personnes identiques.
 - Entité et privilège divers sont deux `Securable` : le moteur ne connaît qu'une cible et une action (`Hold` pour un
   privilège divers). Pas de second calcul à côté.
 - La disposition ne change que le dessin et les exports. Dans une colonne passent d'abord les groupes, puis l'ordre
