@@ -406,6 +406,7 @@ export default {
   },
 
   warnings: {
+    languages: (reason) => `Langues de l'environnement illisibles, pas d'autre langue pour les noms : ${reason}`,
     positions: (reason) => `Postes illisibles, hiérarchie par poste ignorée : ${reason}`,
     privileges: (reason) => `Privilèges divers illisibles : ${reason}`,
     inheritance:

@@ -69,6 +69,11 @@ describe('Web API', () => {
 
   it('entités : sans les tables d’association, avec leur nature', async () => {
     const row = { EntitySetName: 'x', MetadataId: '{A}', ObjectTypeCode: 1, OwnershipType: 'UserOwned', DisplayName: null };
+    const french = { Label: 'Compte', LanguageCode: 1036 };
+    const DisplayName = {
+      UserLocalizedLabel: french,
+      LocalizedLabels: [french, { Label: 'Account', LanguageCode: 1033 }, { Label: null, LanguageCode: 1031 }],
+    };
     const http = vi.fn(async (_url: unknown) =>
       json({
         value: [
@@ -82,7 +87,7 @@ describe('Web API', () => {
               { PrivilegeId: 'Q', PrivilegeType: 'None' },
             ],
           },
-          { ...row, LogicalName: 'account', IsCustomEntity: false, IsBPFEntity: null, Privileges: [] },
+          { ...row, DisplayName, LogicalName: 'account', IsCustomEntity: false, IsBPFEntity: null, Privileges: [] },
           { ...row, LogicalName: 'accountleads', IsIntersect: true, Privileges: [] },
         ],
       }),
@@ -93,7 +98,17 @@ describe('Web API', () => {
       ['account', false, false],
     ]);
     expect(entities[0]!.privileges).toEqual([{ id: 'p', verb: 'Read' }]);
+    expect(entities.map((e) => [e.displayName, e.names])).toEqual([
+      ['demo_flux', {}],
+      ['Compte', { 1036: 'Compte', 1033: 'Account' }],
+    ]);
     expect(String(http.mock.calls[0]![0])).toContain('IsBPFEntity');
+  });
+
+  it('langues activées', async () => {
+    const http = vi.fn(async (_url: unknown) => json({ RetrieveProvisionedLanguages: [1036, 1033] }));
+    expect(await new WebApiGateway(xrm, http as unknown as typeof fetch).getLanguages()).toEqual([1036, 1033]);
+    expect(http.mock.calls[0]![0]).toBe('https://crm.local/org/api/data/v9.1/RetrieveProvisionedLanguages()');
   });
 
   it('une page HTML donne une erreur lisible', async () => {

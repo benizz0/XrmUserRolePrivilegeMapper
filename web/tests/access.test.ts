@@ -16,6 +16,7 @@ import {
 const account: EntityInfo = {
   logicalName: 'account',
   displayName: 'Compte',
+  names: {},
   metadataId: 'm1',
   entitySetName: 'accounts',
   objectTypeCode: 1,
@@ -79,6 +80,7 @@ const directory = (extra: Partial<Directory>, organization: Partial<Directory['o
   teams: [],
   roles: [],
   positions: [],
+  languages: { enabled: [], own: null, base: null, chosen: null },
   entities: [account, product],
   privileges: [],
   warnings: [],

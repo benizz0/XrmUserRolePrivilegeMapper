@@ -19,18 +19,21 @@ const UNIT_ROWS: [Unit, string, Unit | null][] = [
   ['belgique', 'Belgique', 'siege'],
 ];
 
-const ENTITIES: [logicalName: string, label: string, code: number, organizationOwned?: boolean][] = [
-  ['account', 'Compte', 1],
-  ['contact', 'Contact', 2],
-  ['opportunity', 'Opportunité', 3],
-  ['quote', 'Devis', 1084],
-  ['salesorder', 'Commande', 1088],
-  ['incident', 'Incident', 112],
-  ['task', 'Tâche', 4212],
-  ['product', 'Produit', 1024, true],
-  ['pricelevel', 'Tarif', 1022, true],
-  ['demo_visite', 'Visite commerciale', 10001],
-  ['demo_region', 'Région', 10002, true],
+/** Le français est la langue de base. Comme souvent, les tables personnalisées ne sont pas traduites. */
+const FRENCH = 1036;
+const ENGLISH = 1033;
+const ENTITIES: [logicalName: string, french: string, english: string | null, code: number, organizationOwned?: boolean][] = [
+  ['account', 'Compte', 'Account', 1],
+  ['contact', 'Contact', 'Contact', 2],
+  ['opportunity', 'Opportunité', 'Opportunity', 3],
+  ['quote', 'Devis', 'Quote', 1084],
+  ['salesorder', 'Commande', 'Order', 1088],
+  ['incident', 'Incident', 'Case', 112],
+  ['task', 'Tâche', 'Task', 4212],
+  ['product', 'Produit', 'Product', 1024, true],
+  ['pricelevel', 'Tarif', 'Price List', 1022, true],
+  ['demo_visite', 'Visite commerciale', null, 10001],
+  ['demo_region', 'Région', null, 10002, true],
 ];
 const entityIndex = (name: string) => ENTITIES.findIndex((e) => e[0] === name) + 1;
 const privilegeId = (entity: string, verb: Verb) => guid(6, entityIndex(entity) * 16 + VERBS.indexOf(verb));
@@ -40,6 +43,7 @@ const metadataId = (entity: string) => guid(5, entityIndex(entity));
 const LINES: EntityInfo = {
   logicalName: 'quotedetail',
   displayName: 'Ligne de devis',
+  names: { [FRENCH]: 'Ligne de devis', [ENGLISH]: 'Quote Product' },
   metadataId: guid(5, 100),
   entitySetName: 'quotedetails',
   objectTypeCode: 1085,
@@ -49,9 +53,10 @@ const LINES: EntityInfo = {
   privileges: [],
 };
 
-const ENTITY_INFOS: EntityInfo[] = ENTITIES.map(([logicalName, displayName, objectTypeCode, organizationOwned = false]) => ({
+const ENTITY_INFOS: EntityInfo[] = ENTITIES.map(([logicalName, french, english, objectTypeCode, organizationOwned = false]) => ({
   logicalName,
-  displayName,
+  displayName: french,
+  names: { [FRENCH]: french, ...(english && { [ENGLISH]: english }) },
   metadataId: metadataId(logicalName),
   entitySetName: `${logicalName}s`,
   objectTypeCode,
@@ -212,8 +217,10 @@ const TABLES: Record<string, Row[]> = {
       usepositionhierarchy: false,
       maxdepthforhierarchicalsecuritymodel: 3,
       orgdborgsettings: '<OrgSettings/>',
+      languagecode: FRENCH,
     },
   ],
+  usersettings: [{ systemuserid: userId('Nadia Ferrand'), uilanguageid: FRENCH }],
   businessunit: UNIT_ROWS.map(([unit, name, parent]) => ({
     businessunitid: UNITS[unit],
     name,
@@ -374,10 +381,12 @@ export function runFetch(fetch: string): Row[] {
       const parts = Array.from(c.children, (part) => holds(part, row));
       return c.getAttribute('type') === 'or' ? parts.some(Boolean) : parts.every(Boolean);
     }
+    // La table de démonstration n'a que les réglages de la personne connectée.
+    if (c.getAttribute('operator') === 'eq-userid') return true;
     const values = c.hasAttribute('value')
       ? [c.getAttribute('value')!]
       : Array.from(c.querySelectorAll('value'), (v) => v.textContent ?? '');
-    const names = values.map((v) => ENTITIES.find((e) => String(e[2]) === v)?.[0] ?? v);
+    const names = values.map((v) => ENTITIES.find((e) => String(e[3]) === v)?.[0] ?? v);
     // Une jointure de la démo est déjà faite : ses colonnes sont dans la ligne, préfixées par l'alias.
     const attribute = [c.getAttribute('entityname'), c.getAttribute('attribute')].filter(Boolean).join('.');
     return (/typecode$/.test(attribute) ? names : values).includes(raw(row[attribute]));
@@ -402,6 +411,7 @@ export function createDemoGateway(): DataverseGateway {
     }),
     fetchAll: async (fetch) => runFetch(fetch),
     getEntities: async () => [...ENTITY_INFOS, LINES],
+    getLanguages: async () => [FRENCH, ENGLISH],
     getLookups: async (entities) => LOOKUPS.filter((l) => entities.includes(l.entity)),
     getRequiredComponents: async (components: ComponentRef[], progress) => {
       progress?.(components.length, components.length);

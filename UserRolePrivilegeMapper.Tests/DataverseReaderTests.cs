@@ -99,7 +99,9 @@ namespace UserRolePrivilegeMapper.Tests
         public void GetEntities_ecarte_les_tables_d_intersection_et_garde_les_huit_actions()
         {
             var account = Table("account", OwnershipTypes.UserOwned);
-            account.DisplayName = new Label(new LocalizedLabel("Compte", 1036), new LocalizedLabel[0]);
+            var french = new LocalizedLabel("Compte", 1036);
+            account.DisplayName = new Label(
+                french, new[] { french, new LocalizedLabel("Account", 1033), new LocalizedLabel(null, 1031) });
             account.EntitySetName = "accounts";
             Set(account, "ObjectTypeCode", 1);
             Set(account, "Privileges", new[] { Privilege(PrivilegeType.Read), Privilege(PrivilegeType.None), Privilege(PrivilegeType.AppendTo) });
@@ -110,6 +112,7 @@ namespace UserRolePrivilegeMapper.Tests
 
             Assert.Equal("account", (string)entity["logicalName"]);
             Assert.Equal("Compte", (string)entity["displayName"]);
+            Assert.Equal("{\"1036\":\"Compte\",\"1033\":\"Account\"}", entity["names"].ToString(Newtonsoft.Json.Formatting.None));
             Assert.Equal("accounts", (string)entity["entitySetName"]);
             Assert.Equal(1, (int)entity["objectTypeCode"]);
             Assert.Equal(new[] { "Read", "AppendTo" }, entity["privileges"].Select(p => (string)p["verb"]));
@@ -121,6 +124,7 @@ namespace UserRolePrivilegeMapper.Tests
             var entity = (JObject)Json(DataverseReader.GetEntities(Metadata(Table("demo_visite", null)))).Single();
 
             Assert.Equal("demo_visite", (string)entity["displayName"]);
+            Assert.Empty(entity["names"]);
             Assert.Equal("", (string)entity["entitySetName"]);
             Assert.Equal(0, (int)entity["objectTypeCode"]);
             Assert.Empty(entity["privileges"]);
@@ -156,6 +160,17 @@ namespace UserRolePrivilegeMapper.Tests
             var entity = Json(DataverseReader.GetEntities(Metadata(Table("t", ownership)))).Single();
 
             Assert.Equal(expected, (bool)entity["organizationOwned"]);
+        }
+
+        [Fact]
+        public void GetLanguages_rend_les_langues_activees()
+        {
+            var response = new RetrieveProvisionedLanguagesResponse();
+            response.Results["RetrieveProvisionedLanguages"] = new[] { 1036, 1033 };
+            var service = new FakeService { OnExecute = _ => response };
+
+            Assert.Equal("[1036,1033]", Json(DataverseReader.GetLanguages(service)).ToString(Newtonsoft.Json.Formatting.None));
+            Assert.IsType<RetrieveProvisionedLanguagesRequest>(service.Requests.Single());
         }
 
         [Fact]

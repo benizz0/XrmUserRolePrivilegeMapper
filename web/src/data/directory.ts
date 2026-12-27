@@ -1,4 +1,5 @@
 import { depthFromMask } from '../core/access';
+import type { EnvironmentLanguages } from '../core/environmentLanguage';
 import { withLineTables } from '../core/lineTables';
 import { privilegeLabel } from '../core/privilegeLabels';
 import {
@@ -28,7 +29,7 @@ export function readOrgSetting(xml: string, name: string, fallback: boolean): bo
 
 export async function loadDirectory(gateway: DataverseGateway): Promise<Directory> {
   const warnings: Directory['warnings'] = [];
-  const [organizations, units, users, teams, roles, positions, entities, unbound] = await Promise.all([
+  const [organizations, units, users, teams, roles, positions, entities, unbound, preferences] = await Promise.all([
     gateway.fetchAll(
       fetchXml('organization', {
         attributes: [
@@ -37,6 +38,7 @@ export async function loadDirectory(gateway: DataverseGateway): Promise<Director
           'usepositionhierarchy',
           'maxdepthforhierarchicalsecuritymodel',
           'orgdborgsettings',
+          'languagecode',
         ],
         order: 'organizationid',
       }),
@@ -75,6 +77,10 @@ export async function loadDirectory(gateway: DataverseGateway): Promise<Director
       warnings.push(() => labels.warnings.privileges(errorText(error)));
       return [] as Row[];
     }),
+    Promise.all([gateway.getLanguages(), gateway.fetchAll(OWN_LANGUAGE)]).catch((error: unknown) => {
+      warnings.push(() => labels.warnings.languages(errorText(error)));
+      return null;
+    }),
   ]);
   const organization = organizations[0] ?? {};
   const settings = text(organization, 'orgdborgsettings');
@@ -112,10 +118,27 @@ export async function loadDirectory(gateway: DataverseGateway): Promise<Director
       name: text(r, 'name'),
       parentId: guid(r, 'parentpositionid'),
     })),
+    languages: readLanguages(organization, preferences),
     entities: withLineTables(entities),
     privileges: readTaskPrivileges(unbound, entities),
     warnings,
   };
+}
+
+const OWN_LANGUAGE = fetchXml('usersettings', {
+  attributes: ['uilanguageid'],
+  body: where('<condition attribute="systemuserid" operator="eq-userid"/>'),
+  order: 'systemuserid',
+});
+
+function readLanguages(organization: Row, preferences: [number[], Row[]] | null): EnvironmentLanguages {
+  const base = Number(organization.languagecode) || null;
+  if (!preferences) return { enabled: [], own: null, base, chosen: null };
+  const [provisioned, [settings]] = preferences;
+  const enabled = [...new Set(base === null ? provisioned : [base, ...provisioned])];
+  // 0 : jamais réglée. Une langue désactivée depuis ne compte plus. Dataverse prend alors celle de base.
+  const own = Number(settings?.uilanguageid);
+  return { enabled, own: enabled.includes(own) ? own : null, base, chosen: null };
 }
 
 /**

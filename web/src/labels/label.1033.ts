@@ -420,6 +420,7 @@ export default {
   },
 
   warnings: {
+    languages: (reason: string) => `The languages of the environment could not be read, no other language for names: ${reason}`,
     positions: (reason: string) => `Positions could not be read, hierarchy by position ignored: ${reason}`,
     privileges: (reason: string) => `Miscellaneous privileges could not be read: ${reason}`,
     inheritance:
