@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { entityLinks, isProvided, pairKey, type EntityLink, type LinkChanges } from '../core/entityLinks';
-import { parentalPairs, type ParentalPair } from '../core/parentalRelations';
+import { parentalPairs, type ParentalPair, type Relationship } from '../core/parentalRelations';
 import type { Ref } from '../core/survey';
 import type { DataverseGateway } from '../gateway/types';
 import { errorText, labels } from '../labels';
@@ -35,20 +35,27 @@ function toRow(pair: ParentalPair, byName: ReadonlyMap<string, Ref>): Row {
   return { key: pairKey(pair), pair, main, linked, text };
 }
 
+function toRows(relationships: readonly Relationship[], entities: readonly Ref[], hideNative: boolean): Row[] {
+  const byName = new Map(entities.map((r) => [r.id, r]));
+  return parentalPairs(relationships, new Set(byName.keys()), hideNative)
+    .map((pair) => toRow(pair, byName))
+    .sort((a, b) => a.main.label.localeCompare(b.main.label) || a.linked.label.localeCompare(b.linked.label));
+}
+
 export function RelationDialog({ gateway, entities, links, onAdd, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const alive = useRef(true);
-  const [pairs, setPairs] = useState<ParentalPair[] | null>(null);
+  const [relationships, setRelationships] = useState<Relationship[] | null>(null);
   const [error, setError] = useState<unknown>(null);
+  const [hideNative, setHideNative] = useState(false);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(0);
   const [checked, setChecked] = useState<ReadonlySet<string>>(new Set());
 
   const read = () => {
     setError(null);
-    const names = entities.map((r) => r.id);
-    gateway.getRelationships(names).then(
-      (found) => alive.current && setPairs(parentalPairs(found, new Set(names))),
+    gateway.getRelationships(entities.map((r) => r.id)).then(
+      (found) => alive.current && setRelationships(found),
       (e: unknown) => alive.current && setError(e),
     );
   };
@@ -60,12 +67,11 @@ export function RelationDialog({ gateway, entities, links, onAdd, onClose }: Pro
     };
   }, []);
 
-  const rows = useMemo(() => {
-    const byName = new Map(entities.map((r) => [r.id, r]));
-    return (pairs ?? [])
-      .map((pair) => toRow(pair, byName))
-      .sort((a, b) => a.main.label.localeCompare(b.main.label) || a.linked.label.localeCompare(b.linked.label));
-  }, [pairs, entities]);
+  const allRows = useMemo(() => toRows(relationships ?? [], entities, false), [relationships, entities]);
+  const rows = useMemo(
+    () => (hideNative ? toRows(relationships ?? [], entities, true) : allRows),
+    [relationships, entities, hideNative, allRows],
+  );
   const already = useMemo(() => new Set(entityLinks(links).map(pairKey)), [links]);
   const matches = useMemo(() => {
     const needle = search.trim().toLowerCase();
@@ -74,7 +80,7 @@ export function RelationDialog({ gateway, entities, links, onAdd, onClose }: Pro
   const free = matches.filter((r) => !already.has(r.key));
   const allChecked = free.length > 0 && free.every((r) => checked.has(r.key));
 
-  /** Une ligne cochée le reste quand la recherche la cache : le bouton d'ajout donne le total. */
+  /** Une ligne cochée le reste quand la recherche ou la case des natives la cache : le bouton d'ajout donne le total. */
   const mark = (some: Row[], on: boolean) =>
     // Depuis l'état du moment : deux clics peuvent se suivre avant un rendu.
     setChecked((current) => {
@@ -85,6 +91,15 @@ export function RelationDialog({ gateway, entities, links, onAdd, onClose }: Pro
       }
       return next;
     });
+
+  /** Une ligne affichée s'ajoute dans le sens affiché. Une ligne cachée n'est plus que dans `allRows`. */
+  const checkedLinks = (): EntityLink[] => {
+    const shown = new Map(rows.map((r) => [r.key, r]));
+    return allRows
+      .filter((r) => checked.has(r.key))
+      .map((r) => (shown.get(r.key) ?? r).pair)
+      .map(({ main, linked }) => ({ main, linked }));
+  };
 
   const status = ({ key, pair }: Row): string => {
     if (already.has(key)) return labels.links.linkedAlready;
@@ -110,10 +125,11 @@ export function RelationDialog({ gateway, entities, links, onAdd, onClose }: Pro
       )}
       {/* Toujours présent : un lecteur d'écran n'annonce que les changements d'une zone déjà dans la page. */}
       <p class="muted" role="status">
-        {!pairs && error === null && labels.links.readingRelations}
-        {pairs?.length === 0 && labels.links.noRelation}
+        {!relationships && error === null && labels.links.readingRelations}
+        {relationships && allRows.length === 0 && labels.links.noRelation}
+        {allRows.length > 0 && rows.length === 0 && labels.links.noCustomRelation}
       </p>
-      {rows.length > 0 && (
+      {allRows.length > 0 && (
         <>
           <div class="actions">
             <input
@@ -126,6 +142,17 @@ export function RelationDialog({ gateway, entities, links, onAdd, onClose }: Pro
                 setPage(0);
               }}
             />
+            <label>
+              <input
+                type="checkbox"
+                checked={hideNative}
+                onChange={(e) => {
+                  setHideNative(e.currentTarget.checked);
+                  setPage(0);
+                }}
+              />
+              {labels.links.hideNative}
+            </label>
             {free.length > 0 && (
               <button type="button" class="link" onClick={() => mark(free, !allChecked)}>
                 {allChecked ? labels.sources.uncheckAll : labels.sources.checkAll}
@@ -189,7 +216,7 @@ export function RelationDialog({ gateway, entities, links, onAdd, onClose }: Pro
               class="primary"
               disabled={checked.size === 0}
               onClick={() => {
-                onAdd(rows.filter((r) => checked.has(r.key)).map(({ pair: { main, linked } }) => ({ main, linked })));
+                onAdd(checkedLinks());
                 dialog.current!.close();
               }}
             >

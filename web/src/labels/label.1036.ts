@@ -290,6 +290,8 @@ export default {
       "Entre les entités retenues par l'enquête : attribuer, partager, changer de parent ou supprimer l'enregistrement principal s'applique aussi aux enregistrements liés. Les relations cochées deviennent des liens ajoutés.",
     readingRelations: 'Lecture des relations…',
     noRelation: "Aucune relation parentale entre les entités retenues par l'enquête.",
+    noCustomRelation: "Aucune relation parentale personnalisée entre les entités retenues par l'enquête.",
+    hideNative: 'Masquer les relations natives',
     searchRelations: 'Rechercher une relation',
     columns: 'Colonnes de recherche',
     status: 'État',
