@@ -12,6 +12,7 @@
     <projectUrl>https://github.com/benizz0/XrmUserRolePrivilegeMapper</projectUrl>
     <!-- GitHub Packages rattache le paquet au dépôt par cette adresse. -->
     <repository type="git" url="https://github.com/benizz0/XrmUserRolePrivilegeMapper.git" />
+    <readme>README.nuget.md</readme>
     <icon>icon.png</icon>
     <!-- XrmToolBox demande une adresse : celle où nuget.org sert l'icône embarquée. -->
     <iconUrl>https://api.nuget.org/v3-flatcontainer/benizz0.xrmuserroleprivilegemapper/{{VERSION}}/icon</iconUrl>
@@ -24,5 +25,6 @@
   <files>
     <file src="bin\Release\UserRolePrivilegeMapper.dll" target="lib\net48\Plugins" />
     <file src="icon.png" target="" />
+    <file src="..\README.nuget.md" target="" />
   </files>
 </package>

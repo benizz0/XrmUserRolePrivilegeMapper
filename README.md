@@ -24,12 +24,6 @@ The same interface runs in XrmToolBox and in Dynamics (web resource), online and
 - **Exports**: PNG image, PlantUML, Mermaid, Graphviz DOT or GraphML.
 - **In English or French.**
 
-> **Status**: first version. Queries and access calculation were compared with a Dataverse test environment: roles, teams,
-> business units and hierarchy by manager match. Managed solution imported online: the application and the configuration page
-> open the tool.
-> Still to be checked in real conditions: the plugin in XrmToolBox, the on-premises solutions (8.2 and 9.1), hierarchy by
-> position.
-
 **Contents**: [Install](#install) · [First survey](#first-survey) · [Read the graph](#read-the-graph) ·
 [Going further](#going-further) · [Where the data goes](#where-the-data-goes) · [Limitations](#limitations) ·
 [Develop](#develop)
