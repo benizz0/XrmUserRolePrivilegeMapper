@@ -15,6 +15,7 @@ dotnet build UserRolePrivilegeMapper.slnx -c Release
 dotnet test UserRolePrivilegeMapper.Tests
 powershell -ExecutionPolicy Bypass -File scripts\Invoke-Checks.ps1    # tous les contrôles de la CI
 powershell -ExecutionPolicy Bypass -File scripts\Build-Solution.ps1 -All   # zips Dynamics
+powershell -ExecutionPolicy Bypass -File scripts\Build-Package.ps1         # paquet NuGet, après une compilation Release
 ```
 
 `-p:SkipWebBuild=true` compile le C# sans refaire l'interface ; `web/dist/index.html` doit alors exister.
@@ -109,6 +110,20 @@ Une interface, deux hôtes. `web/src/gateway/detectHost.ts` choisit l'hôte au d
 - Métadonnées par la Web API : pas plus de 100 conditions dans un filtre, et aucune sur `CascadeConfiguration`
   (`0x80044183`). Au-delà, `getRelationships` lit toutes les relations en une requête : mesuré plus rapide que des lots.
 
+## Release
+
+Lancement et prérequis : « Publier une version » dans [README.md](README.md). À garder :
+
+- La CI ne laisse aucun artefact et reste en lecture seule. Seul `release.yml` écrit, avec des droits donnés par job.
+- Tout ce qui peut échouer passe avant le tag. Commit et tag partent en un seul push atomique.
+- Si la création de la release échoue après ce push, le tag existe et le workflow refuse de recommencer : supprimer le tag,
+  puis relancer avec la même version.
+- Le paquet dépend de `XrmToolBox`, absent de nuget.org : le magasin d'outils y lit la version minimale. Jamais
+  `XrmToolBoxPackage`. `scripts/release.mjs` prend cette version dans le csproj.
+- Version du paquet à trois nombres, celle de la DLL à quatre : XrmToolBox complète par un zéro avant de comparer
+  (`Simplify` dans `XrmToolBox.ToolLibrary`).
+- `iconUrl` vise la copie de l'icône embarquée que sert nuget.org. Pas encore essayé avec le magasin d'outils.
+
 ## Modèle de sécurité Dataverse
 
 Points vérifiés dans la documentation Microsoft, faciles à casser par une simplification :
@@ -148,7 +163,8 @@ s'accompagne d'un test qui vérifie la même forme que son équivalent Web API.
 - Version : `Properties/AssemblyInfo.cs`, `solution/solution.config.json`, `web/package.json`, `web/package-lock.json`. La
   changer avec `scripts\Set-Version.ps1`.
 - Icône : `solution/icon.svg` pour l'application Dynamics, PNG de 32 et 80 px en base64 dans `AccessMapperPlugin.cs` pour
-  XrmToolBox. Même dessin : changer l'un impose de refaire l'autre. `PluginTests.cs` compare les couleurs.
+  XrmToolBox, et `UserRolePrivilegeMapper/icon.png` pour NuGet, copie du PNG de 80 px. Même dessin : changer l'un impose de
+  refaire les autres. `PluginTests.cs` compare les couleurs, et les deux PNG de 80 px octet par octet.
 - Nature d'une table (`custom`, `processFlow`) : même liste de propriétés dans `webApiGateway.ts` et `DataverseReader.cs`.
 - Format d'enquête : le changer impose d'augmenter `SURVEY_VERSION` et de savoir relire l'ancien (`core/survey.ts`), une
   fois par version publiée de l'outil. Tant que le numéro en cours n'est dans aucune version publiée, il accueille les
