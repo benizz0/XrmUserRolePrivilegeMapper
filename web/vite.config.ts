@@ -6,5 +6,12 @@ export default defineConfig({
   base: './',
   plugins: [viteSingleFile()],
   build: { target: 'es2020', outDir: 'dist', emptyOutDir: true },
-  test: { environment: 'jsdom', include: ['tests/**/*.test.{ts,tsx}'], setupFiles: ['tests/setup.ts'] },
+  test: {
+    environment: 'jsdom',
+    include: ['tests/**/*.test.{ts,tsx}'],
+    setupFiles: ['tests/setup.ts'],
+    // Avec le cache, un fichier hors de web/ lu par `?raw` est refusé (« Denied ID ») dès qu'il change. À retirer une fois
+    // corrigé dans Vitest : https://github.com/vitest-dev/vitest/issues/12329
+    fsModuleCache: false,
+  },
 });
