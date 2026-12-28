@@ -67,23 +67,23 @@ La même interface tourne dans XrmToolBox et dans Dynamics (ressource web), en l
 | Le plugin | XrmToolBox 1.2026.9.78 ou plus récent, runtime Microsoft Edge WebView2 |
 | La ressource web | Dynamics 365 / Dataverse 8.2 ou plus récent, et un navigateur à jour (Edge, Chrome, Firefox). Pas Internet Explorer 11. |
 
-Il n'y a pas encore de version publiée. Les fichiers se compilent (voir [Développer](#développer)) ou se prennent dans
-une exécution de la [CI](https://github.com/benizz0/XrmUserRolePrivilegeMapper/actions/workflows/ci.yml), artefact
-`plugin-et-solution`, gardé 14 jours.
+Les fichiers sont dans les [releases](https://github.com/benizz0/XrmUserRolePrivilegeMapper/releases) : la DLL du plugin et
+une solution managée par version de Dynamics. Avant la première release, ou pour une solution non managée, les compiler (voir
+[Développer](#développer)).
 
-**XrmToolBox** : le fermer, copier `UserRolePrivilegeMapper.dll` dans `%AppData%\MscrmTools\XrmToolBox\Plugins`, puis le
-rouvrir.
+**XrmToolBox** : une fois l'outil inscrit à son magasin, l'installer depuis **Tool Library**. Sinon, fermer XrmToolBox,
+copier `UserRolePrivilegeMapper.dll` dans `%AppData%\MscrmTools\XrmToolBox\Plugins`, puis le rouvrir.
 
 **Dynamics** : importer le zip qui correspond à la version.
 
 | Environnement | Zip à prendre | Contient l'application |
 |---|---|---|
-| En ligne (Dataverse) | `…_crm92` | Oui |
-| On-premises 9.1 | `…_crm91` | Oui |
-| On-premises 8.2 ou 9.0 | `…_crm82` | Non |
+| En ligne (Dataverse) | `…_crm92_managed` | Oui |
+| On-premises 9.1 | `…_crm91_managed` | Oui |
+| On-premises 8.2 ou 9.0 | `…_crm82_managed` | Non |
 
-Avec le suffixe `_managed`, la solution est managée : à préférer hors d'un environnement de développement. L'interface est la
-même dans tous les zips. Dynamics refuse une solution d'une version plus récente que la sienne.
+Sans le suffixe `_managed`, la solution est non managée : seulement pour un environnement de développement. L'interface est
+la même dans tous les zips. Dynamics refuse une solution d'une version plus récente que la sienne.
 
 Trois façons d'ouvrir l'outil :
 
@@ -173,6 +173,7 @@ npm --prefix web run dev
 | `scripts\Invoke-Checks.ps1` | Tous les contrôles de la CI, en local. À lancer avant une pull request. |
 | `scripts\Build-Solution.ps1 -All` | Solutions Dynamics de toutes les versions visées, non managées et managées, dans `solution\bin`. |
 | `scripts\Build-Solution.ps1 -Target 8.2` | Seulement celles d'une version : 8.2, 9.1 ou 9.2. |
+| `scripts\Build-Package.ps1` | Paquet NuGet du plugin déjà compilé en Release, dans `UserRolePrivilegeMapper\bin\Package`. Ne publie rien. |
 | `scripts\Install-Plugin.ps1` | Compile le plugin et le copie dans XrmToolBox, qui doit être fermé. |
 | `scripts\Set-Version.ps1 1.2.0` | Change la version du plugin, de la solution et de l'interface. |
 
@@ -190,8 +191,30 @@ Pour compiler le plugin seul, interface comprise : `dotnet build UserRolePrivile
 Aucun test ne contacte un environnement réel. Le dessin du graphe et la fenêtre WebView2 ne sont pas couverts : les
 regarder à l'écran.
 
-La [CI](.github/workflows/ci.yml) lance ces contrôles à chaque pull request et à chaque arrivée sur `main`, puis garde le
-plugin et les solutions compilés.
+La [CI](.github/workflows/ci.yml) lance ces contrôles à chaque pull request et à chaque arrivée sur `main`. Elle assemble
+aussi les solutions et le paquet NuGet, sans rien garder.
+
+### Publier une version
+
+1. Dans [CHANGELOG.md](CHANGELOG.md), écrire la section `## [x.y.z]` et la fusionner dans `main`. Sans elle, GitHub génère les
+   notes.
+2. Actions > **Release** > **Run workflow**, sur `main`, avec la version `x.y.z`. Ne pas la changer avant à la main : le
+   workflow s'en charge.
+3. Cocher « Publier sur NuGet » pour mettre aussi le plugin sur nuget.org et dans GitHub Packages. **Un paquet publié sur
+   nuget.org est public et ne se supprime pas**, même si le dépôt est privé.
+
+Le workflow teste et compile tout, commite la version, crée le tag, puis la release. Si le job « Paquet NuGet » échoue, le
+relancer seul avec **Re-run failed jobs**. Une version sortie sans la case ne peut plus aller sur NuGet : en publier une autre.
+
+Avant la première publication sur NuGet :
+
+- Rendre publique la page du projet, donc le dépôt : le workflow refuse la case tant qu'elle ne l'est pas.
+- Sur nuget.org, ajouter une [publication de confiance](https://learn.microsoft.com/nuget/nuget-org/trusted-publishing) pour
+  ce dépôt et le fichier `release.yml`.
+- Dans le dépôt GitHub, créer la variable d'Actions `NUGET_USER` avec le nom du profil nuget.org.
+
+Après cette publication, inscrire `Bnz.XrmUserRolePrivilegeMapper` sur le
+[magasin d'outils](https://www.xrmtoolbox.com/plugins/new/) de XrmToolBox.
 
 ### Ajouter une langue
 
@@ -213,7 +236,7 @@ l'application Dynamics la reçoivent aussi à la prochaine compilation.
 | `UserRolePrivilegeMapper/` | Plugin XrmToolBox : affiche l'interface dans WebView2 et relaie vers `IOrganizationService`. |
 | `UserRolePrivilegeMapper.Tests/` | Tests du plugin. |
 | `solution/` | Modèles de la solution Dynamics et versions visées. |
-| `scripts/` | Compilation, installation, version et contrôles. |
+| `scripts/` | Compilation, paquet, installation, version, release et contrôles. |
 
 Règles d'architecture, modèle de sécurité et pièges connus : [AGENTS.md](AGENTS.md).
 

@@ -81,6 +81,18 @@ namespace UserRolePrivilegeMapper.Tests
             }
         }
 
+        /// <summary>NuGet veut un fichier, XrmToolBox du base64 : la même image est donc écrite deux fois.</summary>
+        [Fact]
+        public void Le_paquet_NuGet_a_la_grande_icone()
+        {
+            using (var png = typeof(PluginTests).Assembly.GetManifestResourceStream("icon.png"))
+            using (var copy = new MemoryStream())
+            {
+                png.CopyTo(copy);
+                Assert.Equal(Icons.Big, Convert.ToBase64String(copy.ToArray()));
+            }
+        }
+
         [Fact]
         public void L_interface_est_embarquee_et_sans_ressource_externe()
         {

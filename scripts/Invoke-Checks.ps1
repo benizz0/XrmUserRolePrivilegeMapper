@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-  Lance en local les mêmes contrôles que la CI : types, tests, compilation du plugin et de la solution.
+  Lance en local les mêmes contrôles que la CI : types, tests, compilation du plugin, de la solution et du paquet NuGet.
 .DESCRIPTION
   S'arrête au premier échec.
 #>
@@ -23,4 +23,5 @@ Invoke-Step 'Tests du plugin' {
     dotnet test (Join-Path $root 'UserRolePrivilegeMapper.Tests') -c Release --no-build --nologo
 }
 Invoke-Step 'Solutions Dynamics' { & (Join-Path $PSScriptRoot 'Build-Solution.ps1') -All -SkipWebBuild }
+Invoke-Step 'Paquet NuGet' { & (Join-Path $PSScriptRoot 'Build-Package.ps1') }
 Write-Host "`nTout est bon." -ForegroundColor Green

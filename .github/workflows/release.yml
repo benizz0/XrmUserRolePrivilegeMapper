@@ -1,0 +1,135 @@
+name: Release
+
+# À la main : Actions > Release > Run workflow, sur main. Voir « Publier une version » dans README.md.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version et tag, au format x.y.z (par exemple 1.2.0)'
+        required: true
+        type: string
+      nuget:
+        description: 'Publier sur NuGet (public et définitif)'
+        required: true
+        default: false
+        type: boolean
+
+# Chaque job demande ses droits.
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  VERSION: ${{ inputs.version }}
+
+# Les actions sont désignées par leur commit : une étiquette peut être déplacée, pas un commit.
+jobs:
+  release:
+    name: Release ${{ inputs.version }}
+    if: github.ref == 'refs/heads/main'
+    # .NET Framework 4.8 et Windows PowerShell : Windows obligatoire.
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      # Git pour Windows convertirait les fins de ligne : les fichiers livrés différeraient de ceux du dépôt.
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Tous les tags, pour refuser une version déjà publiée.
+          fetch-depth: 0
+          # Le jeton n'est donné qu'aux étapes qui publient, pas aux dépendances npm.
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Vérifier la version
+        shell: bash
+        env:
+          NUGET: ${{ inputs.nuget }}
+          NUGET_USER: ${{ vars.NUGET_USER }}
+        run: |
+          options=()
+          if [ "$NUGET" = true ]; then options+=(--nuget); fi
+          node scripts/release.mjs check "$VERSION" "${options[@]}"
+
+      - name: Changer la version
+        shell: powershell
+        run: .\scripts\Set-Version.ps1 $env:VERSION
+
+      - name: Tester, compiler le plugin, produire les solutions et le paquet
+        shell: powershell
+        run: .\scripts\Invoke-Checks.ps1
+
+      # Avant le tag : rien n'est publié si le paquet manque. Le job nuget le reprend, même relancé seul.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.nuget
+        with:
+          name: paquet-nuget
+          path: UserRolePrivilegeMapper/bin/Package/*.nupkg
+          if-no-files-found: error
+          retention-days: 30
+
+      # Commit et tag partent ensemble ou pas du tout : si main a avancé entre-temps, rien n'est poussé.
+      - name: Pousser la version et le tag
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet; then git commit -am "Version $VERSION"; fi
+          git tag -a "$VERSION" -m "User Role Privilege Mapper $VERSION"
+          git push --atomic "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" HEAD:refs/heads/main "refs/tags/$VERSION"
+
+      - name: Créer la release GitHub
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/release.mjs notes "$VERSION" > "$RUNNER_TEMP/notes.md"
+          if [ -s "$RUNNER_TEMP/notes.md" ]; then
+            notes=(--notes-file "$RUNNER_TEMP/notes.md")
+          else
+            echo "::warning::Pas de section $VERSION dans CHANGELOG.md : GitHub génère les notes."
+            notes=(--generate-notes)
+          fi
+          gh release create "$VERSION" \
+            solution/bin/*_managed.zip \
+            UserRolePrivilegeMapper/bin/Release/UserRolePrivilegeMapper.dll \
+            --title "User Role Privilege Mapper $VERSION" --verify-tag "${notes[@]}"
+
+  # À part : en cas d'échec, « Re-run failed jobs » le relance sans refaire la release.
+  nuget:
+    name: Paquet NuGet
+    needs: release
+    if: inputs.nuget
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+      packages: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: paquet-nuget
+      # Publication de confiance : nuget.org donne une clé d'une heure, le dépôt n'en garde aucune.
+      - uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        id: login
+        with:
+          user: ${{ vars.NUGET_USER }}
+      # --skip-duplicate : une relance passe ce qui est déjà publié.
+      - name: Publier sur nuget.org
+        env:
+          API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: dotnet nuget push ./*.nupkg --source https://api.nuget.org/v3/index.json --api-key "$API_KEY" --skip-duplicate
+      - name: Copier dans GitHub Packages
+        env:
+          API_KEY: ${{ github.token }}
+        run: dotnet nuget push ./*.nupkg --source "https://nuget.pkg.github.com/$GITHUB_REPOSITORY_OWNER/index.json" --api-key "$API_KEY" --skip-duplicate
