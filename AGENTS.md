@@ -215,10 +215,12 @@ s'accompagne d'un test qui vérifie la même forme que son équivalent Web API.
 
 ## Conventions
 
-- Commentaires, documentation et journaux techniques en français, sauf `README.md`, en anglais ; identifiants de code en
-  anglais. Un texte d'interface s'ajoute dans chaque `label.<LCID>.ts`.
+- Commentaires, documentation et journaux techniques en français, sauf `README.md` et `README.nuget.md`, en anglais ;
+  identifiants de code en anglais. Un texte d'interface s'ajoute dans chaque `label.<LCID>.ts`.
 - `README.md` et `README.fr.md` disent la même chose, dans le même ordre : toute modification de l'un se reporte dans l'autre.
   Les écrans et les boutons y portent les noms de `label.1033.ts` et de `label.1036.ts`.
+- `README.nuget.md` est la page du paquet sur nuget.org : un résumé de `README.md` pour XrmToolBox seulement, sans image, sans
+  la solution Dynamics, avec des liens complets. Elle ne change sur nuget.org qu'avec une nouvelle version.
 - `docs/graph.en.png` et `docs/graph.fr.png` montrent le même écran, chacun dans sa langue : si le graphe ou la fiche change,
   refaire les deux avec `npm run dev`.
 - Un commentaire explique une raison ou une contrainte, pas ce que fait la ligne.

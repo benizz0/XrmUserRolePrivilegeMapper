@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import project from '../../UserRolePrivilegeMapper/UserRolePrivilegeMapper.csproj?raw';
+import readme from '../../README.nuget.md?raw';
 import template from '../../UserRolePrivilegeMapper/UserRolePrivilegeMapper.nuspec?raw';
 // @ts-expect-error script Node sans types
 import { buildNuspec, checkVersion, releaseNotes } from '../../scripts/release.mjs';
@@ -66,12 +67,22 @@ describe('paquet NuGet', () => {
     expect(text(build(), 'tags')!.split(' ')).toContain('XrmToolBox');
   });
 
-  it('ne contient que la DLL du plugin et son icône', () => {
+  it('ne contient que la DLL du plugin, son icône et sa page', () => {
     const files = [...parse(build()).getElementsByTagName('file')].map((f) => [f.getAttribute('src'), f.getAttribute('target')]);
     expect(files).toEqual([
       ['bin\\Release\\UserRolePrivilegeMapper.dll', 'lib\\net48\\Plugins'],
       ['icon.png', ''],
+      ['..\\README.nuget.md', ''],
     ]);
+    expect(text(build(), 'readme')).toBe('README.nuget.md');
+  });
+
+  // nuget.org n'a pas les autres fichiers du dépôt : un lien relatif y serait mort.
+  it('a une page sans image, aux liens complets', () => {
+    expect(readme).not.toMatch(/!\[|<img/);
+    const links = [...readme.matchAll(/\]\(([^)]+)\)/g)].map((m) => m[1]!);
+    expect(links.length).toBeGreaterThan(0);
+    expect(links.filter((link) => !link.startsWith('https://'))).toEqual([]);
   });
 
   it('prend les notes de la version, ou renvoie à la release', () => {
