@@ -308,6 +308,8 @@ export default {
       'Between the entities kept by the survey: assigning, sharing, reparenting or deleting the main record also applies to the related records. Checked relationships become added links.',
     readingRelations: 'Reading relationships…',
     noRelation: 'No parental relationship between the entities kept by the survey.',
+    noCustomRelation: 'No custom parental relationship between the entities kept by the survey.',
+    hideNative: 'Hide native relationships',
     searchRelations: 'Search for a relationship',
     columns: 'Lookup columns',
     status: 'Status',

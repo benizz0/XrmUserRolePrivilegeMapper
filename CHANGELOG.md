@@ -6,6 +6,8 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
 ## [Non publié]
 
+- Import des relations : une case masque les relations natives, pour ne garder que les personnalisées.
+
 ## [1.0.2]
 
 - La page du paquet sur nuget.org présente l'outil, son installation et ses limites. L'outil ne change pas.

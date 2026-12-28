@@ -105,13 +105,15 @@ namespace UserRolePrivilegeMapper
             IOrganizationService service, string[] entities, Action<IReadOnlyList<object>> onRows)
         {
             if (entities.Length == 0) return;
-            var query = ManyToOne(entities, "ReferencingAttribute", "ReferencedEntity", "CascadeConfiguration");
+            var query = ManyToOne(
+                entities, "ReferencingAttribute", "ReferencedEntity", "IsCustomRelationship", "CascadeConfiguration");
             var relationships = Retrieve(service, query)
                 .SelectMany(e => e.ManyToOneRelationships.Select(r => (object)new
                 {
                     referencing = e.LogicalName,
                     attribute = r.ReferencingAttribute,
                     referenced = r.ReferencedEntity,
+                    custom = r.IsCustomRelationship == true,
                     cascade = new
                     {
                         assign = r.CascadeConfiguration?.Assign?.ToString(),

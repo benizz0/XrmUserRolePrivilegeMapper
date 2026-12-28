@@ -16,7 +16,7 @@ const relation = (
   referencing: string,
   attribute = 'parentid',
   cascade: Partial<Relationship['cascade']> = { delete: 'Cascade' },
-): Relationship => ({ referenced, referencing, attribute, cascade: { ...none, ...cascade } });
+): Relationship => ({ referenced, referencing, attribute, custom: false, cascade: { ...none, ...cascade } });
 
 describe('relation parentale', () => {
   it.each(['assign', 'reparent', 'share', 'unshare'] as const)('%s : tout réglage autre qu’aucun', (action) => {
@@ -67,6 +67,31 @@ describe('couples proposés', () => {
     const expected = [{ main: 'account', linked: 'contact', attributes: ['parentcustomerid'] }];
     expect(parentalPairs(both, all)).toEqual(expected);
     expect(parentalPairs([...both].reverse(), all)).toEqual(expected);
+  });
+
+  describe('sans les relations natives', () => {
+    const custom = (...args: Parameters<typeof relation>): Relationship => ({ ...relation(...args), custom: true });
+
+    it('un couple seulement natif disparaît, un couple mixte ne garde que ses colonnes personnalisées', () => {
+      const found = [
+        relation('contact', 'task', 'regardingobjectid'),
+        relation('account', 'contact', 'parentcustomerid'),
+        custom('account', 'contact', 'demo_parrainid'),
+        relation('account', 'demo_visite', 'ownerid'),
+      ];
+      expect(parentalPairs(found, all, true)).toEqual([{ main: 'account', linked: 'contact', attributes: ['demo_parrainid'] }]);
+      expect(parentalPairs(found, all)).toHaveLength(3);
+    });
+
+    it('une relation personnalisée doit quand même être parentale', () => {
+      expect(parentalPairs([custom('account', 'demo_visite', 'demo_simpleid', {})], all, true)).toEqual([]);
+    });
+
+    it('le couple prend le sens de sa relation personnalisée', () => {
+      const both = [relation('account', 'contact', 'parentcustomerid'), custom('contact', 'account', 'demo_parrainid')];
+      expect(parentalPairs(both, all)).toEqual([{ main: 'account', linked: 'contact', attributes: ['parentcustomerid'] }]);
+      expect(parentalPairs(both, all, true)).toEqual([{ main: 'contact', linked: 'account', attributes: ['demo_parrainid'] }]);
+    });
   });
 });
 

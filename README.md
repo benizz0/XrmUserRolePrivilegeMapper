@@ -124,7 +124,8 @@ place as long as the survey is open, even when going through the filters; they a
   received from them. A person without a direct role is no longer drawn; they are still counted below the graph.
 - **Order in the graph**: “Manual” sets the place of the chosen items.
 - **Links between entities**: the tab removes a default link or adds one. **Import relationships** suggests the parental
-  relationships of the environment, custom tables included, between the entities kept by the survey. A link changes no access.
+  relationships of the environment, custom tables included, between the entities kept by the survey. **Hide native
+  relationships** keeps only the custom ones; those of Microsoft apps (`msdyn_`) count as custom. A link changes no access.
 
 ### Move between environments
 

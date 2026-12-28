@@ -127,6 +127,7 @@ describe('Web API', () => {
       ReferencingEntity: 'contact',
       ReferencingAttribute: 'parentcustomerid',
       ReferencedEntity: 'account',
+      IsCustomRelationship: true,
       CascadeConfiguration: { Assign: 'Cascade', Delete: 'Cascade', Merge: 'Cascade', Reparent: 'Active', Share: 'UserOwned' },
     };
     const read = async (entities: string[], value: unknown[]) => {
@@ -136,12 +137,17 @@ describe('Web API', () => {
     };
 
     // La même forme est vérifiée pour le C# dans DataverseReaderTests.cs.
-    it('rend la cascade telle quelle, réduite aux actions utiles', async () => {
-      const { found, urls } = await read(['contact', 'task'], [contact, { ...contact, CascadeConfiguration: null }]);
+    it('rend la cascade telle quelle, réduite aux actions utiles, et dit si la relation est personnalisée', async () => {
+      const bare = { ...contact, IsCustomRelationship: null, CascadeConfiguration: null };
+      const { found, urls } = await read(['contact', 'task'], [contact, bare]);
       const cascade = { assign: 'Cascade', delete: 'Cascade', reparent: 'Active', share: 'UserOwned', unshare: null };
       const unknown = { assign: null, delete: null, reparent: null, share: null, unshare: null };
       const lookup = { referencing: 'contact', attribute: 'parentcustomerid', referenced: 'account' };
-      expect(found).toEqual([{ ...lookup, cascade }, { ...lookup, cascade: unknown }]);
+      expect(found).toEqual([
+        { ...lookup, custom: true, cascade },
+        { ...lookup, custom: false, cascade: unknown },
+      ]);
+      expect(urls[0]).toContain('IsCustomRelationship');
       expect(urls).toHaveLength(1);
       expect(urls[0]).toContain("$filter=ReferencingEntity eq 'contact' or ReferencingEntity eq 'task'");
     });

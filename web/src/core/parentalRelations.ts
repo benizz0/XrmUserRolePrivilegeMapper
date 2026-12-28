@@ -10,6 +10,8 @@ export interface Relationship {
   attribute: string;
   /** Table visée par la colonne. */
   referenced: string;
+  /** `IsCustomRelationship` : faux pour une relation native, même portée par une table personnalisée. */
+  custom: boolean;
   /** Valeurs de `CascadeType` : `NoCascade`, `Cascade`, `Active`, `UserOwned`, `RemoveLink`, `Restrict`. */
   cascade: Record<CascadeAction, string | null>;
 }
@@ -35,10 +37,18 @@ const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 /**
  * Trié avant de regrouper : le résultat ne dépend pas de l'ordre de lecture, qui peut changer d'un hôte à l'autre. Deux
  * entités parentales l'une de l'autre ne font qu'un couple, dans le premier sens par ordre alphabétique.
+ *
+ * Les relations natives s'écartent avant de regrouper : un couple ne garde que ses colonnes personnalisées, et prend leur
+ * sens, qui peut être l'inverse de celui du couple complet.
  */
-export function parentalPairs(relationships: readonly Relationship[], entities: ReadonlySet<string>): ParentalPair[] {
+export function parentalPairs(
+  relationships: readonly Relationship[],
+  entities: ReadonlySet<string>,
+  hideNative = false,
+): ParentalPair[] {
   const pairs = new Map<string, ParentalPair>();
   const kept = relationships
+    .filter((r) => !hideNative || r.custom)
     .filter((r) => r.referenced !== r.referencing && entities.has(r.referenced) && entities.has(r.referencing) && isParental(r))
     .map((r) => ({ main: r.referenced, linked: r.referencing, attribute: r.attribute }))
     .sort((a, b) => compare(a.main, b.main) || compare(a.linked, b.linked) || compare(a.attribute, b.attribute));

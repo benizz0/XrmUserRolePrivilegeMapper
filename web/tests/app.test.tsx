@@ -877,6 +877,68 @@ describe('liens entre entités', () => {
       await vi.waitFor(() => expect(named('Ajouter 0 lien')!.disabled).toBe(true));
     });
 
+    describe('relations natives', () => {
+      const HIDE = 'Masquer les relations natives';
+
+      it('la case les masque sans relire, et une ligne cochée puis cachée s’ajoute quand même', async () => {
+        const getRelationships = vi.fn(createDemoGateway().getRelationships);
+        const { id } = await open(undefined, { getRelationships });
+        await vi.waitFor(() => expect(offered()).toHaveLength(9));
+        expect(((await field(HIDE)) as HTMLInputElement).checked).toBe(false);
+        box('Lier Compte et Tâche')!.click();
+        await check(HIDE);
+        await vi.waitFor(() => expect(offered()).toEqual(['Compte et Visite commerciale']));
+        expect(named('Ajouter 1 lien')).toBeDefined();
+        await click('Tout cocher');
+        await click('Ajouter 2 liens');
+        await vi.waitFor(() => expect(dialog()).toBeNull());
+        expect(getRelationships).toHaveBeenCalledTimes(1);
+        await click('Enregistrer');
+        await vi.waitFor(async () =>
+          expect((await saved(id)).added).toEqual([
+            { main: 'account', linked: 'task' },
+            { main: 'account', linked: 'demo_visite' },
+          ]),
+        );
+
+        await click('Importer les relations');
+        await vi.waitFor(() => expect(offered()).toHaveLength(9));
+        expect(((await field(HIDE)) as HTMLInputElement).checked).toBe(false);
+      });
+
+      it('un couple mixte ne nomme que ses colonnes personnalisées, et s’ajoute dans le sens affiché', async () => {
+        const cascade = { assign: 'Cascade', delete: null, reparent: null, share: null, unshare: null };
+        const { id } = await open(undefined, {
+          getRelationships: async () => [
+            { referencing: 'contact', attribute: 'parentcustomerid', referenced: 'account', custom: false, cascade },
+            { referencing: 'account', attribute: 'demo_parrainid', referenced: 'contact', custom: true, cascade },
+          ],
+        });
+        await vi.waitFor(() => expect(offered()).toEqual(['Compte et Contact']));
+        box('Lier Compte et Contact')!.click();
+        await check(HIDE);
+        await vi.waitFor(() => expect(offered()).toEqual(['Contact et Compte']));
+        const line = box('Lier Contact et Compte')!;
+        expect(line.checked).toBe(true);
+        expect(line.closest('tr')!.textContent).toContain('demo_parrainid');
+        expect(line.closest('tr')!.textContent).not.toContain('parentcustomerid');
+        await click('Ajouter 1 lien');
+        await click('Enregistrer');
+        await vi.waitFor(async () => expect((await saved(id)).added).toEqual([{ main: 'contact', linked: 'account' }]));
+      });
+
+      it('dit quand il n’en reste aucune, et la case reste là', async () => {
+        await open(entities('include', 'account', 'task'));
+        await vi.waitFor(() => expect(offered()).toEqual(['Compte et Tâche']));
+        await check(HIDE);
+        await sees('Aucune relation parentale personnalisée');
+        expect(offered()).toEqual([]);
+        await check(HIDE);
+        await vi.waitFor(() => expect(offered()).toEqual(['Compte et Tâche']));
+        expect(root.textContent).not.toContain('Aucune relation parentale personnalisée');
+      });
+    });
+
     it('dit quand il n’y a aucune relation', async () => {
       await open(entities('include', 'product', 'demo_region'));
       await sees('Aucune relation parentale entre les entités retenues');
@@ -903,11 +965,15 @@ describe('liens entre entités', () => {
         ],
         getRelationships: async () => {
           const cascade = { assign: 'Cascade', delete: null, reparent: null, share: null, unshare: null };
-          return extra.map((referencing) => ({ referencing, attribute: 'x', referenced: 'account', cascade }));
+          return extra.map((referencing) => ({ referencing, attribute: 'x', referenced: 'account', custom: true, cascade }));
         },
       });
       await sees('Page 1 sur 3 · 120 résultats');
       expect(boxes()).toHaveLength(50);
+      await click('Page suivante');
+      await sees('Page 2 sur 3');
+      await check('Masquer les relations natives');
+      await sees('Page 1 sur 3 · 120 résultats');
       await click('Tout cocher');
       await click('Ajouter 120 liens');
       await vi.waitFor(() => expect(dialog()).toBeNull());
