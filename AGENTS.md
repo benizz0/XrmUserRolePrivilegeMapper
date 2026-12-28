@@ -110,6 +110,8 @@ Une interface, deux hôtes. `web/src/gateway/detectHost.ts` choisit l'hôte au d
   la pagination peut répéter ou sauter des lignes.
 - On-premises peut être en HTTP : pas d'API réservée aux contextes sécurisés (`crypto.randomUUID`, etc.) sans repli.
 - Une URL trop longue passe par `$batch`.
+- `roleprivileges` : en ligne, seuls les rôles racines ont des lignes (mesuré : aucune pour 1 052 copies). Les copies
+  attribuées restent interrogées, faute d'avoir vérifié on-premises.
 - Métadonnées par la Web API : pas plus de 100 conditions dans un filtre, et aucune sur `CascadeConfiguration`
   (`0x80044183`). Au-delà, `getRelationships` lit toutes les relations en une requête : mesuré plus rapide que des lots.
 

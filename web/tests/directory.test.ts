@@ -106,6 +106,28 @@ describe("lecture de l'annuaire", () => {
     expect(lots.asked[0]).not.toContain('<filter');
     expect(lots.userRoles).toHaveLength(few.userRoles.length);
   });
+
+  it('beaucoup de privilèges : lit tous ceux des rôles, et n’en garde que les demandés', async () => {
+    const directory = await loadDirectory(demo);
+    const [first, second] = directory.entities;
+    const run = async (count: number) => {
+      const queries: string[] = [];
+      const gateway = altered((fetch, rows) => (queries.push(fetch), rows));
+      const extra = Array.from({ length: count }, (_, i) => ({ id: `x${i}`, verb: 'Read' as const }));
+      const targets = [first!, { ...second!, privileges: [...second!.privileges, ...extra] }];
+      const { rolePrivileges } = await loadAssignments(gateway, directory, directory.users.map((u) => u.id), targets);
+      return { rolePrivileges, asked: queries.filter((q) => q.includes('"roleprivileges"')) };
+    };
+    const few = await run(300);
+    const lots = await run(2000);
+    expect(few.asked).toHaveLength(2);
+    expect(few.asked.every((q) => q.includes('attribute="privilegeid" operator="in"'))).toBe(true);
+    expect(lots.asked).toHaveLength(1);
+    expect(lots.asked[0]).toContain('attribute="roleid" operator="in"');
+    expect(lots.asked[0]).not.toContain('attribute="privilegeid" operator');
+    expect(few.rolePrivileges.size).toBeGreaterThan(0);
+    expect(lots.rolePrivileges).toEqual(few.rolePrivileges);
+  });
 });
 
 describe('noms dans la langue choisie', () => {
