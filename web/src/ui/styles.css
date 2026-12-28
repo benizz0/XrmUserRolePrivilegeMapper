@@ -380,6 +380,11 @@ table.list td.actions {
   font-weight: 400;
 }
 
+/* Élargi à la main, le champ passerait sous la colonne voisine. */
+.field textarea {
+  resize: vertical;
+}
+
 fieldset {
   display: grid;
   gap: 6px;
