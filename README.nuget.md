@@ -13,10 +13,6 @@ record.
 - **Exports**: PNG image, PlantUML, Mermaid, Graphviz DOT or GraphML.
 - **In English or French.**
 
-> **Status**: first version. Queries and access calculation were compared with a Dataverse test environment: roles, teams,
-> business units and hierarchy by manager match. Still to be checked in real conditions: the plugin in XrmToolBox, on-premises
-> environments, hierarchy by position.
-
 ## Install
 
 Requires XrmToolBox 1.2026.9.78 or later, and the Microsoft Edge WebView2 runtime. Works with Dynamics 365 / Dataverse 8.2 or

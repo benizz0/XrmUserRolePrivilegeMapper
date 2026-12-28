@@ -25,12 +25,6 @@ inventées.*
 - **Des exports** : image PNG, PlantUML, Mermaid, Graphviz DOT ou GraphML.
 - **En français ou en anglais.**
 
-> **État** : première version. Requêtes et calcul des accès comparés à un environnement Dataverse de test : rôles,
-> équipes, divisions et hiérarchie par manager concordent. Solution managée importée en ligne : l'application et la page de
-> configuration ouvrent l'outil.
-> Restent à vérifier en conditions réelles : le plugin dans XrmToolBox, les solutions on-premises (8.2 et 9.1), la hiérarchie
-> par poste.
-
 **Sommaire** : [Installer](#installer) · [Première enquête](#première-enquête) · [Lire le graphe](#lire-le-graphe) ·
 [Aller plus loin](#aller-plus-loin) · [Où vont les données](#où-vont-les-données) · [Limites](#limites) ·
 [Développer](#développer)
