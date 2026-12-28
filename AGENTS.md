@@ -1,6 +1,6 @@
 # Consignes pour les agents de code
 
-Outil qui montre qui accède à quelles entités Dataverse, et pourquoi. Voir [README.md](README.md) pour l'usage.
+Outil qui montre qui accède à quelles entités Dataverse, et pourquoi. Voir [README.fr.md](README.fr.md) pour l'usage.
 
 ## Commandes
 
@@ -112,7 +112,7 @@ Une interface, deux hôtes. `web/src/gateway/detectHost.ts` choisit l'hôte au d
 
 ## Release
 
-Lancement et prérequis : « Publier une version » dans [README.md](README.md). À garder :
+Lancement et prérequis : « Publier une version » dans [README.fr.md](README.fr.md). À garder :
 
 - La CI ne laisse aucun artefact et reste en lecture seule. Seul `release.yml` écrit, avec des droits donnés par job.
 - Tout ce qui peut échouer passe avant le tag. Commit et tag partent en un seul push atomique.
@@ -196,8 +196,12 @@ s'accompagne d'un test qui vérifie la même forme que son équivalent Web API.
 
 ## Conventions
 
-- Commentaires, documentation et journaux techniques en français ; identifiants de code en anglais. Un texte d'interface
-  s'ajoute dans chaque `label.<LCID>.ts`.
+- Commentaires, documentation et journaux techniques en français, sauf `README.md`, en anglais ; identifiants de code en
+  anglais. Un texte d'interface s'ajoute dans chaque `label.<LCID>.ts`.
+- `README.md` et `README.fr.md` disent la même chose, dans le même ordre : toute modification de l'un se reporte dans l'autre.
+  Les écrans et les boutons y portent les noms de `label.1033.ts` et de `label.1036.ts`.
+- `docs/graph.en.png` et `docs/graph.fr.png` montrent le même écran, chacun dans sa langue : si le graphe ou la fiche change,
+  refaire les deux avec `npm run dev`.
 - Un commentaire explique une raison ou une contrainte, pas ce que fait la ligne.
 - Couleurs du graphe : `web/src/ui/labels.ts`. Une couleur n'est jamais la seule information.
 
@@ -205,6 +209,6 @@ s'accompagne d'un test qui vérifie la même forme que son équivalent Web API.
 
 Ne jamais ajouter au dépôt : enquête ou graphe exporté, réponse d'un environnement réel, URL d'organisation, nom ou
 login de personne réelle, chaîne de connexion, jeton. Tests et démonstration utilisent des données inventées et le domaine
-`demo.example`. L'image `docs/graphe.png` vient de l'environnement fictif.
+`demo.example`. Les images de `docs/` viennent de l'environnement fictif.
 
 Aucun contrôle automatique ne le vérifie : relire le diff avant chaque commit. L'historique Git garde tout ce qui y est entré.
