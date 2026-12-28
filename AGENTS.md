@@ -121,7 +121,8 @@ Publier une version :
 3. Cocher « Publier sur NuGet » pour mettre aussi le plugin sur nuget.org et dans GitHub Packages. **Un paquet publié sur
    nuget.org est public et ne se supprime pas.** Une version sortie sans la case ne peut plus y aller : en publier une autre.
 
-Si le job « Paquet NuGet » échoue, le relancer seul avec **Re-run failed jobs**.
+Si le job « Paquet NuGet » ou « Copie dans GitHub Packages » échoue, lire son message, puis le relancer seul avec
+**Re-run failed jobs**. Relancer ne sert à rien si nuget.org répond « conflit » : version déjà publiée, ou identifiant réservé.
 
 Avant la première publication sur NuGet : ajouter sur nuget.org une
 [publication de confiance](https://learn.microsoft.com/nuget/nuget-org/trusted-publishing) pour ce dépôt et `release.yml`, et
