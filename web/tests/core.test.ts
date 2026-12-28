@@ -5,6 +5,7 @@ import { leftOutAsApplication, SurveyScope, type AccessGraph, type GraphNode, ty
 import { DEFAULT_SPACING, layoutColumns, NODE_HEIGHT, NODE_WIDTH, SPACING_LIMITS } from '../src/core/layout';
 import { AccessMode, Depth, type Directory, type User } from '../src/core/model';
 import { privilegeLabel } from '../src/core/privilegeLabels';
+import { refEntries, refText, searchRefs } from '../src/core/refSearch';
 import {
   copySurvey,
   createSurvey,
@@ -43,6 +44,27 @@ describe('noms de privilèges', () => {
     ['prvUseAIBuilder', 'Use AI Builder'],
     ['prvdemo_Approve2Steps', 'demo Approve2 Steps'],
   ])('%s : %s', (name, label) => expect(privilegeLabel(name)).toBe(label));
+});
+
+describe("recherche d'un élément", () => {
+  const ref = (key: string, label: string): Ref => ({ id: key, key, label });
+  const refs = [ref('account', 'Compte'), ref('demo_step', 'Étape'), ref('msdyn_step', 'Étape'), ref('quote', 'Devis')];
+  const found = (search: string) => searchRefs(refEntries(refs), search).map((r) => r.key);
+
+  it.each([
+    ['', ['account', 'demo_step', 'msdyn_step', 'quote']],
+    ['  ', ['account', 'demo_step', 'msdyn_step', 'quote']],
+    ['OMPT', ['account']],
+    ['etape', ['demo_step', 'msdyn_step']],
+    ['e\u0301tape', ['demo_step', 'msdyn_step']],
+    ['msdyn', ['msdyn_step']],
+    [' Quot ', ['quote']],
+    ['inconnue', []],
+  ])('« %s »', (search, expected) => expect(found(search)).toEqual(expected));
+
+  it('retrouve un élément par le texte affiché une fois choisi', () => {
+    for (const r of refs) expect(found(refText(r))).toEqual([r.key]);
+  });
 });
 
 describe('disposition', () => {
