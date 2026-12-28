@@ -594,6 +594,66 @@ dialog .notice {
   font-size: 13px;
 }
 
+/* Champ avec liste de recherche */
+.combobox {
+  display: flex;
+  flex: 0 1 300px;
+  gap: 6px;
+  align-items: center;
+}
+
+.combobox > div {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.combobox input {
+  width: 100%;
+}
+
+/* Hors du flux : la liste passe au-dessus du tableau sans le déplacer. */
+.combobox .popup {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 20;
+}
+
+.combobox ul,
+.combobox p:not(:empty) {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.16);
+}
+
+.combobox ul {
+  max-height: 320px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.combobox li,
+.combobox p:not(:empty) {
+  padding: 5px 10px;
+}
+
+.combobox li {
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.combobox li:hover {
+  background: var(--plane);
+}
+
+.combobox [aria-selected='true'] {
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 var(--accent);
+}
+
 /* Menu */
 .menu {
   position: relative;

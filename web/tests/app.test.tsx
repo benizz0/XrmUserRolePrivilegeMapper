@@ -738,6 +738,8 @@ describe('utilisateurs d’application', () => {
 });
 
 describe('liens entre entités', () => {
+  // Absent de jsdom, qui n'a pas de mise en page.
+  beforeEach(() => void (Element.prototype.scrollIntoView ??= () => undefined));
   const type = async (label: string, value: string) => {
     const input = await field(label);
     input.value = value;
@@ -745,6 +747,18 @@ describe('liens entre entités', () => {
   };
   const rows = () => [...root.querySelectorAll('.picker tbody tr')].map((r) => r.textContent!);
   const saved = async (id: string) => parseSurvey(await host.surveys.load(id)).links;
+  const options = () => [...root.querySelectorAll<HTMLElement>('[role=option]')];
+  /** Cherche dans le champ, puis clique la ligne de ce nom logique. */
+  const choose = async (label: string, key: string, search = key) => {
+    await type(label, search);
+    const option = await vi.waitFor(() => {
+      const found = options().find((o) => o.querySelector('small')!.textContent === key);
+      if (!found) throw new Error(`Entité « ${key} » absente de la liste`);
+      return found;
+    });
+    option.click();
+    await vi.waitFor(() => expect(options()).toEqual([]));
+  };
 
   it('se retirent, se remettent, s’ajoutent, et s’enregistrent par nom logique', async () => {
     const { id } = await store((s) => void (s.links.added = [{ main: 'account', linked: 'absente_ici' }]));
@@ -756,10 +770,12 @@ describe('liens entre entités', () => {
 
     await click('Retirer le lien entre Devis et Ligne de devis');
     await vi.waitFor(() => expect(rows()[0]).toContain('Par défaut, retiré'));
-    await type('Principale', 'Compte (account)');
-    await type('Liée', 'demo_visite');
+    await choose('Principale', 'account', 'COMPT');
+    await choose('Liée', 'demo_visite');
+    expect((await field('Liée')).value).toBe('Visite commerciale (demo_visite)');
     await click('Lier');
     await vi.waitFor(() => expect(rows().join()).toContain('Visite commerciale demo_visiteAjouté'));
+    expect([(await field('Principale')).value, (await field('Liée')).value]).toEqual(['Compte (account)', '']);
     await click('Enregistrer');
     await vi.waitFor(async () =>
       expect(await saved(id)).toEqual({
@@ -784,14 +800,110 @@ describe('liens entre entités', () => {
     start();
     await click('Modifier');
     await click('Liens entre entités');
-    await type('Principale', 'quotedetail');
-    await type('Liée', 'quote');
+    await choose('Principale', 'quotedetail');
+    await choose('Liée', 'quote');
     await sees('déjà liées');
     expect(named('Lier')!.disabled).toBe(true);
-    await type('Liée', 'quotedetail');
+    await choose('Liée', 'quotedetail');
     await sees('liée à elle-même');
     await type('Liée', 'inconnue');
     await sees('Choisir deux entités');
+    await sees('Aucun résultat');
+  });
+
+  describe('liste de recherche', () => {
+    const openTab = async (gateway: Partial<DataverseGateway> = {}) => {
+      await store();
+      start(gateway);
+      await click('Modifier');
+      await click('Liens entre entités');
+      return field('Principale');
+    };
+    /** Rend faux si la page a gardé la touche pour elle : Entrée ne valide alors pas le formulaire. */
+    const press = (input: HTMLElement, key: string) =>
+      input.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    const activeKey = (input: HTMLElement) =>
+      document.getElementById(input.getAttribute('aria-activedescendant') ?? '')?.querySelector('small')!.textContent;
+
+    it('un clic montre toutes les entités, un clic ailleurs la ferme', async () => {
+      const input = await openTab();
+      expect(root.querySelector('.picker datalist')).toBeNull();
+      expect(input.getAttribute('aria-expanded')).toBe('false');
+      input.focus();
+      expect(options()).toEqual([]);
+      input.click();
+      await vi.waitFor(() => expect(options().length).toBeGreaterThan(5));
+      expect(input.getAttribute('aria-expanded')).toBe('true');
+      expect(document.getElementById(input.getAttribute('aria-controls')!)!.getAttribute('role')).toBe('listbox');
+      const names = options().map((o) => o.firstChild!.textContent!);
+      expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)));
+      input.blur();
+      await vi.waitFor(() => expect(options()).toEqual([]));
+    });
+
+    it('appuyer sur la liste laisse le focus au champ', async () => {
+      const input = await openTab();
+      input.focus();
+      input.click();
+      await vi.waitFor(() => expect(options()).not.toEqual([]));
+      expect(options()[0]!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))).toBe(false);
+    });
+
+    it('se parcourt au clavier, sans boucler, et Entrée choisit sans valider le formulaire', async () => {
+      const input = await openTab();
+      input.focus();
+      press(input, 'ArrowDown');
+      await vi.waitFor(() => expect(activeKey(input)).toBeTruthy());
+      const keys = options().map((o) => o.querySelector('small')!.textContent);
+      expect(activeKey(input)).toBe(keys[0]);
+      press(input, 'ArrowDown');
+      await vi.waitFor(() => expect(activeKey(input)).toBe(keys[1]));
+      press(input, 'ArrowUp');
+      await vi.waitFor(() => expect(activeKey(input)).toBe(keys[0]));
+      press(input, 'ArrowUp');
+      press(input, 'ArrowDown');
+      await vi.waitFor(() => expect(activeKey(input)).toBe(keys[1]));
+
+      await type('Principale', 'devis');
+      await vi.waitFor(() => expect(activeKey(input)).toBe('quote'));
+      expect(press(input, 'Enter')).toBe(false);
+      await vi.waitFor(() => expect(input.value).toBe('Devis (quote)'));
+      expect(options()).toEqual([]);
+      // Le nom est sélectionné : reprendre la saisie le remplace.
+      expect([input.selectionStart, input.selectionEnd]).toEqual([0, input.value.length]);
+      // Liste fermée, Entrée revient au formulaire.
+      expect(press(input, 'Enter')).toBe(true);
+    });
+
+    it('Échap ferme la liste et garde la saisie', async () => {
+      const input = await openTab();
+      await type('Principale', 'devis');
+      await vi.waitFor(() => expect(options()).not.toEqual([]));
+      press(input, 'Escape');
+      await vi.waitFor(() => expect(options()).toEqual([]));
+      expect(input.value).toBe('devis');
+    });
+
+    it('dessine une longue liste par morceaux, et cherche dans toute la liste', async () => {
+      const directory = await host.gateway.getEntities();
+      const model = directory.find((e) => e.logicalName === 'account')!;
+      const many = Array.from({ length: 120 }, (_, i) => ({ ...model, logicalName: `demo_t${i}`, displayName: 'Copie' }));
+      const input = await openTab({ getEntities: async () => [...directory, ...many] });
+      input.click();
+      await vi.waitFor(() => expect(options()).toHaveLength(50));
+      expect(Number(options()[0]!.getAttribute('aria-setsize'))).toBeGreaterThan(120);
+      for (let i = 0; i <= 50; i++) {
+        press(input, 'ArrowDown');
+        const reached = () => expect(input.getAttribute('aria-activedescendant')).toMatch(new RegExp(`-${i}$`));
+        await vi.waitFor(reached, { interval: 1 });
+      }
+      expect(options()).toHaveLength(100);
+      // jsdom donne zéro à toutes les hauteurs : la fin de la liste est toujours proche.
+      root.querySelector('[role=listbox]')!.dispatchEvent(new Event('scroll'));
+      await vi.waitFor(() => expect(options().length).toBeGreaterThan(100));
+      await choose('Principale', 'demo_t119');
+      expect(input.value).toBe('Copie (demo_t119)');
+    });
   });
 
   describe('import des relations', () => {
