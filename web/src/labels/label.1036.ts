@@ -361,8 +361,8 @@ export default {
     gone: (name) => `« ${name} » n'existe plus dans l'environnement.`,
     noLongerShown: (name) => `« ${name} » existe toujours, mais n'a plus d'accès à montrer dans ce graphe.`,
     editFilters: 'Modifier les filtres',
-    large: (nodes, entities) =>
-      `Ce graphe compte ${number(nodes)} éléments, dont ${number(entities)} ${plural(entities, 'entité', 'entités')}. Il sera long à dessiner et difficile à lire.`,
+    large: (nodes, entities, edges) =>
+      `Ce graphe compte ${number(nodes)} éléments, dont ${number(entities)} ${plural(entities, 'entité', 'entités')}, et ${number(edges)} ${plural(edges, 'trait', 'traits')}. Il sera long à dessiner et difficile à lire.`,
     reduce: "Réduire l'enquête",
     drawAnyway: 'Dessiner quand même',
     find: 'Trouver dans le graphe',
