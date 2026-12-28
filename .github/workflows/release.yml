@@ -1,6 +1,6 @@
 name: Release
 
-# À la main : Actions > Release > Run workflow, sur main. Voir « Publier une version » dans README.fr.md.
+# À la main : Actions > Release > Run workflow, sur main. Voir « Release » dans AGENTS.md.
 on:
   workflow_dispatch:
     inputs:

@@ -3,6 +3,7 @@
 **FR** - [EN](README.md)
 
 [![CI](https://github.com/benizz0/XrmUserRolePrivilegeMapper/actions/workflows/ci.yml/badge.svg)](https://github.com/benizz0/XrmUserRolePrivilegeMapper/actions/workflows/ci.yml)
+[![Release](https://github.com/benizz0/XrmUserRolePrivilegeMapper/actions/workflows/release.yml/badge.svg)](https://github.com/benizz0/XrmUserRolePrivilegeMapper/actions/workflows/release.yml)
 
 Montre en graphe qui accède à quelles entités Dataverse / Dynamics 365, et pourquoi.
 
@@ -254,29 +255,6 @@ regarder à l'écran.
 
 La [CI](.github/workflows/ci.yml) lance ces contrôles à chaque pull request et à chaque arrivée sur `main`. Elle assemble
 aussi les solutions et le paquet NuGet, sans rien garder.
-
-### Publier une version
-
-1. Dans [CHANGELOG.md](CHANGELOG.md), en français, écrire la section `## [x.y.z]` et la fusionner dans `main`. Sans elle, GitHub
-   génère les notes.
-2. Actions > **Release** > **Run workflow**, sur `main`, avec la version `x.y.z`. Ne pas la changer avant à la main : le
-   workflow s'en charge.
-3. Cocher « Publier sur NuGet » pour mettre aussi le plugin sur nuget.org et dans GitHub Packages. **Un paquet publié sur
-   nuget.org est public et ne se supprime pas.**
-
-Le workflow teste et compile tout, commite la version, crée le tag, puis la release. Si le job « Paquet NuGet » échoue, le
-relancer seul avec **Re-run failed jobs**. Une version sortie sans la case ne peut plus aller sur NuGet : en publier une autre.
-
-Avant la première publication sur NuGet :
-
-- Sur nuget.org, ajouter une [publication de confiance](https://learn.microsoft.com/nuget/nuget-org/trusted-publishing) pour
-  ce dépôt et le fichier `release.yml`.
-- Dans le dépôt GitHub, créer la variable d'Actions `NUGET_USER` avec le nom du profil nuget.org.
-
-Le dépôt doit rester public : le workflow refuse la case si la page du projet ne l'est pas.
-
-Après cette publication, inscrire `Bnz.XrmUserRolePrivilegeMapper` sur le
-[magasin d'outils](https://www.xrmtoolbox.com/plugins/new/) de XrmToolBox.
 
 ### Ajouter une langue
 

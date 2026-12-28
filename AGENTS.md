@@ -112,7 +112,24 @@ Une interface, deux hôtes. `web/src/gateway/detectHost.ts` choisit l'hôte au d
 
 ## Release
 
-Lancement et prérequis : « Publier une version » dans [README.fr.md](README.fr.md). À garder :
+Publier une version :
+
+1. Dans [CHANGELOG.md](CHANGELOG.md), écrire la section `## [x.y.z]` et la fusionner dans `main`. Sans elle, GitHub génère les
+   notes.
+2. Actions > **Release** > **Run workflow**, sur `main`, avec la version `x.y.z`. Ne pas la changer avant à la main : le
+   workflow s'en charge.
+3. Cocher « Publier sur NuGet » pour mettre aussi le plugin sur nuget.org et dans GitHub Packages. **Un paquet publié sur
+   nuget.org est public et ne se supprime pas.** Une version sortie sans la case ne peut plus y aller : en publier une autre.
+
+Si le job « Paquet NuGet » échoue, le relancer seul avec **Re-run failed jobs**.
+
+Avant la première publication sur NuGet : ajouter sur nuget.org une
+[publication de confiance](https://learn.microsoft.com/nuget/nuget-org/trusted-publishing) pour ce dépôt et `release.yml`, et
+créer dans GitHub la variable d'Actions `NUGET_USER` avec le nom du profil nuget.org. Le dépôt doit rester public : le workflow
+refuse la case si la page du projet ne l'est pas. Ensuite, inscrire `Bnz.XrmUserRolePrivilegeMapper` sur le
+[magasin d'outils](https://www.xrmtoolbox.com/plugins/new/) de XrmToolBox.
+
+À garder :
 
 - La CI ne laisse aucun artefact et reste en lecture seule. Seul `release.yml` écrit, avec des droits donnés par job.
 - Tout ce qui peut échouer passe avant le tag. Commit et tag partent en un seul push atomique.

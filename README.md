@@ -3,6 +3,7 @@
 [FR](README.fr.md) - **EN**
 
 [![CI](https://github.com/benizz0/XrmUserRolePrivilegeMapper/actions/workflows/ci.yml/badge.svg)](https://github.com/benizz0/XrmUserRolePrivilegeMapper/actions/workflows/ci.yml)
+[![Release](https://github.com/benizz0/XrmUserRolePrivilegeMapper/actions/workflows/release.yml/badge.svg)](https://github.com/benizz0/XrmUserRolePrivilegeMapper/actions/workflows/release.yml)
 
 Shows as a graph who can access which Dataverse / Dynamics 365 entities, and why.
 
@@ -244,30 +245,6 @@ No test contacts a real environment. The drawing of the graph and the WebView2 w
 
 The [CI](.github/workflows/ci.yml) runs these checks on every pull request and every push to `main`. It also builds the solutions
 and the NuGet package, without keeping anything.
-
-### Release a version
-
-1. In [CHANGELOG.md](CHANGELOG.md), in French, write the `## [x.y.z]` section and merge it into `main`. Without it, GitHub
-   generates the notes.
-2. Actions > **Release** > **Run workflow**, on `main`, with version `x.y.z`. Do not change it by hand beforehand: the workflow
-   takes care of it.
-3. Check “Publier sur NuGet” (publish on NuGet) to also put the plugin on nuget.org and in GitHub Packages. **A package published
-   on nuget.org is public and cannot be deleted.**
-
-The workflow tests and builds everything, commits the version, creates the tag, then the release. If the “Paquet NuGet” job
-fails, run it again alone with **Re-run failed jobs**. A version released without the box checked can no longer go to NuGet:
-release another one.
-
-Before the first publication on NuGet:
-
-- On nuget.org, add a [trusted publishing](https://learn.microsoft.com/nuget/nuget-org/trusted-publishing) policy for this
-  repository and the `release.yml` file.
-- In the GitHub repository, create the `NUGET_USER` Actions variable with the nuget.org profile name.
-
-The repository must stay public: the workflow refuses the box if the project page is not.
-
-After this publication, register `Bnz.XrmUserRolePrivilegeMapper` in the XrmToolBox
-[tool store](https://www.xrmtoolbox.com/plugins/new/).
 
 ### Add a language
 
