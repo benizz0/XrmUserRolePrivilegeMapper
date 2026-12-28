@@ -126,7 +126,7 @@ Si le job « Paquet NuGet » échoue, le relancer seul avec **Re-run failed jobs
 Avant la première publication sur NuGet : ajouter sur nuget.org une
 [publication de confiance](https://learn.microsoft.com/nuget/nuget-org/trusted-publishing) pour ce dépôt et `release.yml`, et
 créer dans GitHub la variable d'Actions `NUGET_USER` avec le nom du profil nuget.org. Le dépôt doit rester public : le workflow
-refuse la case si la page du projet ne l'est pas. Ensuite, inscrire `Bnz.XrmUserRolePrivilegeMapper` sur le
+refuse la case si la page du projet ne l'est pas. Ensuite, inscrire `Benizz0.XrmUserRolePrivilegeMapper` sur le
 [magasin d'outils](https://www.xrmtoolbox.com/plugins/new/) de XrmToolBox.
 
 À garder :
@@ -137,8 +137,9 @@ refuse la case si la page du projet ne l'est pas. Ensuite, inscrire `Bnz.XrmUser
   puis relancer avec la même version.
 - Le paquet dépend de `XrmToolBox`, absent de nuget.org : le magasin d'outils y lit la version minimale. Jamais
   `XrmToolBoxPackage`. `scripts/release.mjs` prend cette version dans le csproj.
-- Le paquet s'appelle `Bnz.XrmUserRolePrivilegeMapper`, la DLL garde `UserRolePrivilegeMapper` : le dossier des enquêtes de
+- Le paquet s'appelle `Benizz0.XrmUserRolePrivilegeMapper`, la DLL garde `UserRolePrivilegeMapper` : le dossier des enquêtes de
   XrmToolBox porte son nom. Une fois publié, l'identifiant ne change plus.
+  `Bnz.XrmUserRolePrivilegeMapper` est refusé : identifiant réservé sur nuget.org.
 - Version du paquet à trois nombres, celle de la DLL à quatre : XrmToolBox complète par un zéro avant de comparer
   (`Simplify` dans `XrmToolBox.ToolLibrary`).
 - `iconUrl` vise la copie de l'icône embarquée que sert nuget.org. Pas encore essayé avec le magasin d'outils.
