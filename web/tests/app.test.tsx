@@ -903,7 +903,7 @@ describe('liens entre entités', () => {
         ],
         getRelationships: async () => {
           const cascade = { assign: 'Cascade', delete: null, reparent: null, share: null, unshare: null };
-          return extra.map((referencing) => ({ referencing, attribute: 'x', referenced: 'account', cascade }));
+          return extra.map((referencing) => ({ referencing, attribute: 'x', referenced: 'account', custom: true, cascade }));
         },
       });
       await sees('Page 1 sur 3 · 120 résultats');

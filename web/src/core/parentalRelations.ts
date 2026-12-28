@@ -10,6 +10,8 @@ export interface Relationship {
   attribute: string;
   /** Table visée par la colonne. */
   referenced: string;
+  /** `IsCustomRelationship` : faux pour une relation native, même portée par une table personnalisée. */
+  custom: boolean;
   /** Valeurs de `CascadeType` : `NoCascade`, `Cascade`, `Active`, `UserOwned`, `RemoveLink`, `Restrict`. */
   cascade: Record<CascadeAction, string | null>;
 }

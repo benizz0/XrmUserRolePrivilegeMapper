@@ -426,7 +426,13 @@ const relationship = (
   referencing: string,
   attribute: string,
   cascade: Partial<Relationship['cascade']> = {},
-): Relationship => ({ referencing, attribute, referenced, cascade: { ...NO_CASCADE, ...cascade } });
+): Relationship => ({
+  referencing,
+  attribute,
+  referenced,
+  custom: attribute.startsWith('demo_'),
+  cascade: { ...NO_CASCADE, ...cascade },
+});
 const RELATIONSHIPS: Relationship[] = [
   relationship('account', 'account', 'parentaccountid', FULL_CASCADE),
   relationship('account', 'contact', 'parentcustomerid', FULL_CASCADE),

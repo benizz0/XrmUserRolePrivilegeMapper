@@ -114,6 +114,7 @@ interface RelationshipDefinition {
   ReferencingEntity: string;
   ReferencingAttribute: string;
   ReferencedEntity: string;
+  IsCustomRelationship: boolean | null;
   CascadeConfiguration: Partial<Record<'Assign' | 'Delete' | 'Reparent' | 'Share' | 'Unshare', string | null>> | null;
 }
 
@@ -211,7 +212,7 @@ export class WebApiGateway implements DataverseGateway {
     const filter = entities.length <= MAX_METADATA_CONDITIONS ? `&$filter=${encodeURIComponent(conditions.join(' or '))}` : '';
     const body = await this.get(
       'RelationshipDefinitions/Microsoft.Dynamics.CRM.OneToManyRelationshipMetadata' +
-        `?$select=ReferencingEntity,ReferencingAttribute,ReferencedEntity,CascadeConfiguration${filter}`,
+        `?$select=ReferencingEntity,ReferencingAttribute,ReferencedEntity,IsCustomRelationship,CascadeConfiguration${filter}`,
     );
     const wanted = new Set(entities);
     return (body.value as RelationshipDefinition[])
@@ -220,6 +221,7 @@ export class WebApiGateway implements DataverseGateway {
         referencing: r.ReferencingEntity,
         attribute: r.ReferencingAttribute,
         referenced: r.ReferencedEntity,
+        custom: r.IsCustomRelationship === true,
         cascade: {
           assign: r.CascadeConfiguration?.Assign ?? null,
           delete: r.CascadeConfiguration?.Delete ?? null,

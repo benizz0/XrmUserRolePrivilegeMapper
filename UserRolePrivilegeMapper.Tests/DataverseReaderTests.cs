@@ -202,6 +202,7 @@ namespace UserRolePrivilegeMapper.Tests
                 {
                     ReferencingAttribute = "parentcustomerid",
                     ReferencedEntity = "account",
+                    IsCustomRelationship = true,
                     CascadeConfiguration = new CascadeConfiguration
                     {
                         Assign = CascadeType.Cascade, Delete = CascadeType.RemoveLink,
@@ -221,15 +222,16 @@ namespace UserRolePrivilegeMapper.Tests
             Assert.Equal(
                 new[]
                 {
-                    "{\"referencing\":\"contact\",\"attribute\":\"parentcustomerid\",\"referenced\":\"account\",\"cascade\":"
+                    "{\"referencing\":\"contact\",\"attribute\":\"parentcustomerid\",\"referenced\":\"account\",\"custom\":true,\"cascade\":"
                         + "{\"assign\":\"Cascade\",\"delete\":\"RemoveLink\",\"reparent\":\"Active\",\"share\":\"UserOwned\",\"unshare\":null}}",
-                    "{\"referencing\":\"contact\",\"attribute\":\"ownerid\",\"referenced\":\"owner\",\"cascade\":"
+                    "{\"referencing\":\"contact\",\"attribute\":\"ownerid\",\"referenced\":\"owner\",\"custom\":false,\"cascade\":"
                         + "{\"assign\":null,\"delete\":null,\"reparent\":null,\"share\":null,\"unshare\":null}}",
                 },
                 Json(rows).Select(r => r.ToString(Newtonsoft.Json.Formatting.None)));
             var query = ((RetrieveMetadataChangesRequest)service.Requests.Single()).Query;
             Assert.Equal(new[] { "contact" }, (string[])query.Criteria.Conditions.Single().Value);
             Assert.Contains("CascadeConfiguration", query.RelationshipQuery.Properties.PropertyNames);
+            Assert.Contains("IsCustomRelationship", query.RelationshipQuery.Properties.PropertyNames);
         }
 
         [Fact]

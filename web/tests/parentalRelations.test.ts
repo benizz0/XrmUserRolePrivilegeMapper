@@ -16,7 +16,7 @@ const relation = (
   referencing: string,
   attribute = 'parentid',
   cascade: Partial<Relationship['cascade']> = { delete: 'Cascade' },
-): Relationship => ({ referenced, referencing, attribute, cascade: { ...none, ...cascade } });
+): Relationship => ({ referenced, referencing, attribute, custom: false, cascade: { ...none, ...cascade } });
 
 describe('relation parentale', () => {
   it.each(['assign', 'reparent', 'share', 'unshare'] as const)('%s : tout réglage autre qu’aucun', (action) => {
