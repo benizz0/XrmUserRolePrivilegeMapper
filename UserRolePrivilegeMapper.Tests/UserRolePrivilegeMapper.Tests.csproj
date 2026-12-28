@@ -20,4 +20,8 @@
     <Reference Include="System.ComponentModel.Composition" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="..\solution\icon.svg" LogicalName="icon.svg" />
+  </ItemGroup>
+
 </Project>

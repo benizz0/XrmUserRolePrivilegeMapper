@@ -97,7 +97,7 @@ Une interface, deux hôtes. `web/src/gateway/detectHost.ts` choisit l'hôte au d
 - Application (`solution/templates/AppModule.xml`) : son seul composant est son sitemap, qui n'affiche que la ressource web.
   Absente de la cible 8.2, icône comprise : Unified Interface et les ressources web SVG arrivent avec la 9.0. Ses rôles sont
   désignés par leur modèle de rôle, identique dans tous les environnements. Paquet managé importé en ligne ; pas d'essai
-  on-premises. Son icône doit se lire sur la tuile bleu nuit de la liste des applications et sur la navigation gris clair.
+  on-premises.
 - Ancien client web : l'outil s'ouvre par la page de configuration de la solution (`ConfigurationPage`). Pas de bouton dans la
   liste des solutions : cet écran a sa propre barre (importer, exporter, cloner) et n'affiche pas les commandes du ruban
   `Mscrm.HomepageGrid.solution`. Vérifié en ligne seulement.
@@ -147,6 +147,8 @@ s'accompagne d'un test qui vérifie la même forme que son équivalent Web API.
 - Hôte virtuel `urpm.xrmtoolbox.local` : `WebViewHost.cs` et `detectHost.ts`.
 - Version : `Properties/AssemblyInfo.cs`, `solution/solution.config.json`, `web/package.json`, `web/package-lock.json`. La
   changer avec `scripts\Set-Version.ps1`.
+- Icône : `solution/icon.svg` pour l'application Dynamics, PNG de 32 et 80 px en base64 dans `AccessMapperPlugin.cs` pour
+  XrmToolBox. Même dessin : changer l'un impose de refaire l'autre. `PluginTests.cs` compare les couleurs.
 - Nature d'une table (`custom`, `processFlow`) : même liste de propriétés dans `webApiGateway.ts` et `DataverseReader.cs`.
 - Format d'enquête : le changer impose d'augmenter `SURVEY_VERSION` et de savoir relire l'ancien (`core/survey.ts`), une
   fois par version publiée de l'outil. Tant que le numéro en cours n'est dans aucune version publiée, il accueille les

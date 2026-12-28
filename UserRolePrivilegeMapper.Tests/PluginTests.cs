@@ -1,8 +1,10 @@
 using System;
 using System.ComponentModel.Composition.Hosting;
 using System.Drawing;
+using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Xml.Linq;
 using XrmToolBox.Extensibility.Interfaces;
 using Xunit;
 
@@ -35,6 +37,47 @@ namespace UserRolePrivilegeMapper.Tests
             using (var image = Image.FromStream(new MemoryStream(Convert.FromBase64String(base64))))
             {
                 Assert.Equal(new Size(size, size), image.Size);
+            }
+        }
+
+        /// <summary>L'application Dynamics prend le SVG, XrmToolBox les PNG : rien d'autre ne relie les deux dessins.</summary>
+        [Theory]
+        [InlineData(Icons.Small)]
+        [InlineData(Icons.Big)]
+        public void Les_icones_reprennent_le_dessin_de_l_application_Dynamics(string base64)
+        {
+            using (var svg = typeof(PluginTests).Assembly.GetManifestResourceStream("icon.svg"))
+            using (var image = new Bitmap(new MemoryStream(Convert.FromBase64String(base64))))
+            {
+                var root = XDocument.Load(svg).Root;
+                var scale = image.Width / double.Parse(root.Attribute("viewBox").Value.Split(' ')[2], CultureInfo.InvariantCulture);
+                double Read(XElement shape, string name) => double.Parse(shape.Attribute(name).Value, CultureInfo.InvariantCulture);
+                Color PixelAt(double x, double y) => image.GetPixel((int)(x * scale), (int)(y * scale));
+
+                var circles = root.Elements().Where(e => e.Name.LocalName == "circle").ToList();
+                Assert.Equal(4, circles.Count);
+                foreach (var circle in circles)
+                {
+                    double x = Read(circle, "cx"), y = Read(circle, "cy"), inside = Read(circle, "r") * 0.7;
+                    var fill = ColorTranslator.FromHtml(circle.Attribute("fill").Value);
+                    foreach (var (dx, dy) in new[] { (0.0, 0.0), (inside, 0.0), (-inside, 0.0), (0.0, inside), (0.0, -inside) })
+                    {
+                        Assert.Equal(fill.ToArgb(), PixelAt(x + dx, y + dy).ToArgb());
+                    }
+                }
+
+                var lines = root.Descendants().Where(e => e.Name.LocalName == "line").ToList();
+                Assert.Equal(4, lines.Count);
+                foreach (var line in lines)
+                {
+                    var middle = PixelAt((Read(line, "x1") + Read(line, "x2")) / 2, (Read(line, "y1") + Read(line, "y2")) / 2);
+                    var stroke = ColorTranslator.FromHtml(line.Attribute("stroke").Value);
+                    // À 32 px, un trait est trop fin pour échapper au lissage des bords.
+                    foreach (var gap in new[] { middle.A - stroke.A, middle.R - stroke.R, middle.G - stroke.G, middle.B - stroke.B })
+                    {
+                        Assert.InRange(gap, -20, 20);
+                    }
+                }
             }
         }
 
