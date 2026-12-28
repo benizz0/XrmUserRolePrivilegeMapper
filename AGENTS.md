@@ -64,6 +64,9 @@ Une interface, deux hôtes. `web/src/gateway/detectHost.ts` choisit l'hôte au d
   lignes viennent d'une autre liste, `core/lineTables.ts`, que l'enquête ne change pas.
 - Import des relations : la passerelle rend la cascade brute, `core/parentalRelations.ts` décide laquelle est parentale. Les
   liens importés sont des liens ajoutés comme les autres.
+- Relation native : `IsCustomRelationship` à faux, sans regarder ses tables. Mesuré en ligne : faux pour presque toutes les
+  relations créées avec une table personnalisée (propriétaire, créé par, activités, notes), vrai pour celles propres aux
+  applications Microsoft (`msdyn_`). `IsManaged` ne les départage pas : il est vrai aussi pour une solution managée du client.
 - Une règle de droits non vérifiée s'affiche « ? », jamais comme un refus ni comme un accès.
 - **Aucun texte affiché hors de `web/src/labels`**, boîtes de dialogue de XrmToolBox comprises : la page envoie leurs
   textes. La solution et l'application Dynamics aussi : `scripts/build.mjs` y écrit la section `solution` et `app.title`

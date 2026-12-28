@@ -132,8 +132,9 @@ restent en place tant que l'enquête est ouverte, même en passant par les filtr
   colonne et les rôles reçus d'elles. Une personne sans rôle direct n'est plus dessinée ; elle reste comptée sous le graphe.
 - **Ordre dans le graphe** : « Manuel » fixe la place des éléments choisis.
 - **Liens entre entités** : l'onglet retire un lien fourni ou en ajoute un. **Importer les relations** y propose les relations
-  parentales de l'environnement, tables personnalisées comprises, entre les entités que retient l'enquête. Un lien ne change
-  aucun accès.
+  parentales de l'environnement, tables personnalisées comprises, entre les entités que retient l'enquête. **Masquer les
+  relations natives** n'y laisse que les personnalisées ; celles des applications Microsoft (`msdyn_`) en font partie. Un lien
+  ne change aucun accès.
 
 ### Passer d'un environnement à l'autre
 
