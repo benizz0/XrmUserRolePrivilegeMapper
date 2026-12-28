@@ -48,7 +48,7 @@ describe('paquet NuGet', () => {
 
   it("vise l'icône que nuget.org sert pour ce paquet et cette version", () => {
     const nuspec = build();
-    expect(text(nuspec, 'id')).toBe('Bnz.XrmUserRolePrivilegeMapper');
+    expect(text(nuspec, 'id')).toBe('Benizz0.XrmUserRolePrivilegeMapper');
     // Dans cette adresse, nuget.org n'accepte que l'identifiant en minuscules.
     expect(text(nuspec, 'iconUrl')).toContain(`/${text(nuspec, 'id')!.toLowerCase()}/1.2.0/`);
   });

@@ -6,6 +6,10 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
 ## [Non publié]
 
+## [1.0.1]
+
+- Première version publiée sur NuGet, sous le nom `Benizz0.XrmUserRolePrivilegeMapper`. L'outil ne change pas.
+
 ## [1.0.0]
 
 Première version.
