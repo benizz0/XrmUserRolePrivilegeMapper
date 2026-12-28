@@ -3,6 +3,7 @@ import { addLink, addLinks, entityLinks, isProvided, removeLink, type EntityLink
 import type { Ref } from '../core/survey';
 import type { DataverseGateway } from '../gateway/types';
 import { labels } from '../labels';
+import { Combobox } from './Combobox';
 import { Pager } from './Pager';
 import { PAGE_ROWS, RelationDialog } from './RelationDialog';
 
@@ -16,18 +17,12 @@ interface Props {
   onChange(links: LinkChanges): void;
 }
 
-const optionText = (ref: Ref): string => `${ref.label} (${ref.key})`;
-
 export function LinkEditor({ gateway, links, entities, surveyed, onChange }: Props) {
-  const [main, setMain] = useState('');
-  const [linked, setLinked] = useState('');
+  const [main, setMain] = useState<Ref | string>('');
+  const [linked, setLinked] = useState<Ref | string>('');
   const [importing, setImporting] = useState(false);
   const [wantedPage, setPage] = useState(0);
   const byName = useMemo(() => new Map(entities.map((r) => [r.id, r])), [entities]);
-  const byText = useMemo(
-    () => new Map(entities.flatMap((r) => [[optionText(r).toLowerCase(), r.id], [r.key.toLowerCase(), r.id]])),
-    [entities],
-  );
   const present = (link: EntityLink) => byName.has(link.main) && byName.has(link.linked);
   const active = useMemo(() => entityLinks(links), [links]);
   // Un import peut ajouter des milliers de liens : pas de tri à chaque lettre saisie.
@@ -40,7 +35,9 @@ export function LinkEditor({ gateway, links, entities, surveyed, onChange }: Pro
   const page = Math.min(wantedPage, pageCount - 1);
   const elsewhere = links.added.filter((l) => !present(l)).length;
 
-  const wanted = { main: byText.get(main.trim().toLowerCase()), linked: byText.get(linked.trim().toLowerCase()) };
+  // Une actualisation peut retirer l'entité choisie de l'environnement.
+  const known = (choice: Ref | string) => (typeof choice === 'string' ? undefined : byName.get(choice.id)?.id);
+  const wanted = { main: known(main), linked: known(linked) };
   const problem = (() => {
     if (!wanted.main || !wanted.linked) return main && linked ? labels.links.chooseTwo : '';
     if (wanted.main === wanted.linked) return labels.links.same;
@@ -60,19 +57,8 @@ export function LinkEditor({ gateway, links, entities, surveyed, onChange }: Pro
           setLinked('');
         }}
       >
-        <label>
-          {labels.links.main}{' '}
-          <input list="link-entities" value={main} onInput={(e) => setMain(e.currentTarget.value)} />
-        </label>
-        <label>
-          {labels.links.linked}{' '}
-          <input list="link-entities" value={linked} onInput={(e) => setLinked(e.currentTarget.value)} />
-        </label>
-        <datalist id="link-entities">
-          {entities.map((r) => (
-            <option key={r.id} value={optionText(r)} />
-          ))}
-        </datalist>
+        <Combobox label={labels.links.main} refs={entities} value={main} onChange={setMain} />
+        <Combobox label={labels.links.linked} refs={entities} value={linked} onChange={setLinked} />
         <button type="submit" disabled={!wanted.main || !wanted.linked || problem !== ''}>
           {labels.links.add}
         </button>
