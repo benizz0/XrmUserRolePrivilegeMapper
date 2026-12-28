@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Modèle rempli par scripts/release.mjs. Écrit à la main : « dotnet pack » seul déclarerait les dépendances de compilation. -->
+<package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
+  <metadata>
+    <id>UserRolePrivilegeMapper</id>
+    <version>{{VERSION}}</version>
+    <title>User Role Privilege Mapper</title>
+    <authors>Benizz0</authors>
+    <description>Shows as a graph who can access which entities, and why: users, teams, roles, privileges, business units and hierarchy.</description>
+    <releaseNotes>{{RELEASE_NOTES}}</releaseNotes>
+    <license type="expression">MIT</license>
+    <projectUrl>https://github.com/benizz0/XrmUserRolePrivilegeMapper</projectUrl>
+    <!-- GitHub Packages rattache le paquet au dépôt par cette adresse. -->
+    <repository type="git" url="https://github.com/benizz0/XrmUserRolePrivilegeMapper.git" />
+    <icon>icon.png</icon>
+    <!-- XrmToolBox demande une adresse : celle où nuget.org sert l'icône embarquée. -->
+    <iconUrl>https://api.nuget.org/v3-flatcontainer/userroleprivilegemapper/{{VERSION}}/icon</iconUrl>
+    <tags>XrmToolBox Plugin Dataverse Dynamics365 Security Roles Privileges</tags>
+    <dependencies>
+      <!-- Lue par le magasin d'outils pour la compatibilité. Ce paquet n'existe pas sur nuget.org, c'est voulu. -->
+      <dependency id="XrmToolBox" version="{{XRMTOOLBOX_VERSION}}" />
+    </dependencies>
+  </metadata>
+  <files>
+    <file src="bin\Release\UserRolePrivilegeMapper.dll" target="lib\net48\Plugins" />
+    <file src="icon.png" target="" />
+  </files>
+</package>
