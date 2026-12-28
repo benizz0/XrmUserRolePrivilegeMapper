@@ -120,6 +120,8 @@ Lancement et prérequis : « Publier une version » dans [README.md](README.md).
   puis relancer avec la même version.
 - Le paquet dépend de `XrmToolBox`, absent de nuget.org : le magasin d'outils y lit la version minimale. Jamais
   `XrmToolBoxPackage`. `scripts/release.mjs` prend cette version dans le csproj.
+- Le paquet s'appelle `Bnz.XrmUserRolePrivilegeMapper`, la DLL garde `UserRolePrivilegeMapper` : le dossier des enquêtes de
+  XrmToolBox porte son nom. Une fois publié, l'identifiant ne change plus.
 - Version du paquet à trois nombres, celle de la DLL à quatre : XrmToolBox complète par un zéro avant de comparer
   (`Simplify` dans `XrmToolBox.ToolLibrary`).
 - `iconUrl` vise la copie de l'icône embarquée que sert nuget.org. Pas encore essayé avec le magasin d'outils.

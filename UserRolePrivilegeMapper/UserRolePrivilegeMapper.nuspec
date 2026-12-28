@@ -2,7 +2,7 @@
 <!-- Modèle rempli par scripts/release.mjs. Écrit à la main : « dotnet pack » seul déclarerait les dépendances de compilation. -->
 <package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
   <metadata>
-    <id>UserRolePrivilegeMapper</id>
+    <id>Bnz.XrmUserRolePrivilegeMapper</id>
     <version>{{VERSION}}</version>
     <title>User Role Privilege Mapper</title>
     <authors>Benizz0</authors>
@@ -14,7 +14,7 @@
     <repository type="git" url="https://github.com/benizz0/XrmUserRolePrivilegeMapper.git" />
     <icon>icon.png</icon>
     <!-- XrmToolBox demande une adresse : celle où nuget.org sert l'icône embarquée. -->
-    <iconUrl>https://api.nuget.org/v3-flatcontainer/userroleprivilegemapper/{{VERSION}}/icon</iconUrl>
+    <iconUrl>https://api.nuget.org/v3-flatcontainer/bnz.xrmuserroleprivilegemapper/{{VERSION}}/icon</iconUrl>
     <tags>XrmToolBox Plugin Dataverse Dynamics365 Security Roles Privileges</tags>
     <dependencies>
       <!-- Lue par le magasin d'outils pour la compatibilité. Ce paquet n'existe pas sur nuget.org, c'est voulu. -->

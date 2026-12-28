@@ -44,7 +44,13 @@ describe('paquet NuGet', () => {
     const nuspec = build();
     expect(nuspec).not.toContain('{{');
     expect(text(nuspec, 'version')).toBe('1.2.0');
-    expect(text(nuspec, 'iconUrl')).toContain('/userroleprivilegemapper/1.2.0/');
+  });
+
+  it("vise l'icône que nuget.org sert pour ce paquet et cette version", () => {
+    const nuspec = build();
+    expect(text(nuspec, 'id')).toBe('Bnz.XrmUserRolePrivilegeMapper');
+    // Dans cette adresse, nuget.org n'accepte que l'identifiant en minuscules.
+    expect(text(nuspec, 'iconUrl')).toContain(`/${text(nuspec, 'id')!.toLowerCase()}/1.2.0/`);
   });
 
   it('ne dépend que de XrmToolBox, à la version de compilation', () => {

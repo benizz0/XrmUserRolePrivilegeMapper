@@ -71,8 +71,8 @@ Les fichiers sont dans les [releases](https://github.com/benizz0/XrmUserRolePriv
 une solution managée par version de Dynamics. Avant la première release, ou pour une solution non managée, les compiler (voir
 [Développer](#développer)).
 
-**XrmToolBox** : une fois l'outil inscrit à son magasin, l'installer depuis **Tool Library**. Sinon, fermer XrmToolBox, copier `UserRolePrivilegeMapper.dll` dans `%AppData%\MscrmTools\XrmToolBox\Plugins`, puis le
-rouvrir.
+**XrmToolBox** : une fois l'outil inscrit à son magasin, l'installer depuis **Tool Library**. Sinon, fermer XrmToolBox,
+copier `UserRolePrivilegeMapper.dll` dans `%AppData%\MscrmTools\XrmToolBox\Plugins`, puis le rouvrir.
 
 **Dynamics** : importer le zip qui correspond à la version.
 
@@ -213,7 +213,7 @@ Avant la première publication sur NuGet :
   ce dépôt et le fichier `release.yml`.
 - Dans le dépôt GitHub, créer la variable d'Actions `NUGET_USER` avec le nom du profil nuget.org.
 
-Après cette publication, inscrire `UserRolePrivilegeMapper` sur le
+Après cette publication, inscrire `Bnz.XrmUserRolePrivilegeMapper` sur le
 [magasin d'outils](https://www.xrmtoolbox.com/plugins/new/) de XrmToolBox.
 
 ### Ajouter une langue
