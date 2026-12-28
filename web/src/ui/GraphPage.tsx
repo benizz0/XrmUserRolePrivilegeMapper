@@ -38,8 +38,8 @@ interface Props {
   onExport(extension: string, content: () => string | Promise<Blob>): void;
 }
 
-/** Au-delà, dessiner prend du temps et le résultat ne se lit pas : on demande d'abord. */
-const LARGE_GRAPH = 1500;
+/** Au-delà de l'un ou de l'autre, dessiner prend du temps et le résultat ne se lit pas : on demande d'abord. */
+const LARGE_GRAPH = { nodes: 1500, edges: 10_000 };
 /** À partir de ce nombre d'utilisateurs, ceux aux accès identiques sont regroupés d'office. */
 const GROUP_FROM = 20;
 
@@ -154,10 +154,10 @@ function Graph({ access, options, onOptions, onEdit, onExport }: Props & { acces
       </>
     );
   }
-  if (graph.nodes.length > LARGE_GRAPH && !drawLarge) {
+  if ((graph.nodes.length > LARGE_GRAPH.nodes || graph.edges.length > LARGE_GRAPH.edges) && !drawLarge) {
     return (
       <div class="placeholder">
-        <p>{labels.graph.large(graph.nodes.length, targets.entities.length)}</p>
+        <p>{labels.graph.large(graph.nodes.length, targets.entities.length, graph.edges.length)}</p>
         <button type="button" class="primary" onClick={onEdit}>
           {labels.graph.reduce}
         </button>

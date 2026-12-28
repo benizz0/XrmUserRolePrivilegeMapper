@@ -5,6 +5,7 @@ import type { AccessGraph, Highlight } from '../core/graph';
 import { NODE_HEIGHT, NODE_WIDTH, type Layout } from '../core/layout';
 import { Depth, type Directory, type Verb } from '../core/model';
 import { labels } from '../labels';
+import { lowestZoom } from './graphZoom';
 import { DEPTH_COLORS, DEPTH_WIDTHS, edgeDepth, edgeTooltip, KIND_COLORS, MARKS } from './labels';
 
 interface Props {
@@ -28,6 +29,16 @@ const HIERARCHY_BEND = 80;
 /** Deux entités voisines sont reliées de près ; plus loin, l'arc s'écarte pour contourner celles d'entre elles. */
 const linkBend = (distance: number): number => Math.min(HIERARCHY_BEND, distance / 2 + 8);
 const FIT_PADDING = 30;
+
+/** À appeler avant de cadrer tout le graphe : Cytoscape s'arrête au zoom minimal, même si une partie dépasse. */
+function allowWholeGraph(instance: cytoscape.Core): void {
+  const frame = { w: instance.width() - 2 * FIT_PADDING, h: instance.height() - 2 * FIT_PADDING };
+  instance.minZoom(lowestZoom(instance.elements().boundingBox(), frame));
+}
+function fitWholeGraph(instance: cytoscape.Core): void {
+  allowWholeGraph(instance);
+  instance.fit(undefined, FIT_PADDING);
+}
 
 const STYLE: cytoscape.StylesheetJson = [
   {
@@ -168,7 +179,6 @@ export function GraphCanvas(props: Props) {
     const instance = cytoscape({
       container: container.current,
       style: STYLE,
-      minZoom: 0.05,
       maxZoom: 2.5,
       autoungrabify: false,
       boxSelectionEnabled: false,
@@ -192,7 +202,7 @@ export function GraphCanvas(props: Props) {
     instance.on('dragpan scrollzoom pinchzoom', () => (fitted.current = false));
     const observer = new ResizeObserver(() => {
       instance.resize();
-      if (fitted.current) instance.fit(undefined, FIT_PADDING);
+      if (fitted.current) fitWholeGraph(instance);
     });
     observer.observe(container.current!);
     return () => {
@@ -263,7 +273,7 @@ export function GraphCanvas(props: Props) {
     const refreshed = drawn.current !== directory;
     drawn.current = directory;
     if (refreshed && !fitted.current) return;
-    instance.fit(undefined, FIT_PADDING);
+    fitWholeGraph(instance);
     fitted.current = true;
   }, [graph, arrangement, layout, unitNames]);
 
@@ -316,6 +326,7 @@ export function GraphCanvas(props: Props) {
   };
   const showAll = () => {
     fitted.current = true;
+    allowWholeGraph(cy.current!);
     cy.current!.animate({ fit: { eles: cy.current!.elements(), padding: FIT_PADDING }, duration: 250 });
   };
 

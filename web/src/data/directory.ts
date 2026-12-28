@@ -286,6 +286,9 @@ export async function loadAssignments(
 /**
  * Les copies d'un rôle partagent les privilèges de la racine. La racine et les copies attribuées sont
  * interrogées ensemble, pour ne pas dépendre de l'endroit où l'environnement range les lignes.
+ *
+ * Au-delà de `FILTER_LIMIT` privilèges, tous ceux des rôles sont lus puis triés ici. Mesuré en ligne pour 200 rôles et
+ * 8 600 privilèges : 6 pages, contre 44 requêtes filtrées, que XrmToolBox ferait une par une.
  */
 async function loadRolePrivileges(
   gateway: DataverseGateway,
@@ -297,12 +300,14 @@ async function loadRolePrivileges(
     rootOf.set(role.id, role.rootId);
     rootOf.set(role.rootId, role.rootId);
   }
-  const privilegeIds = [...new Set(targets.flatMap((t) => t.privileges.map((p) => p.id)))];
+  const wanted = new Set(targets.flatMap((t) => t.privileges.map((p) => p.id)));
+  const privilegeFilters =
+    wanted.size > FILTER_LIMIT ? [[]] : chunk([...wanted], ID_CHUNK).map((ids) => [isIn('privilegeid', ids)]);
   const queries = chunk([...rootOf.keys()], ID_CHUNK).flatMap((roleIds) =>
-    chunk(privilegeIds, ID_CHUNK).map((ids) =>
+    privilegeFilters.map((filter) =>
       fetchXml('roleprivileges', {
         attributes: ['roleid', 'privilegeid', 'privilegedepthmask'],
-        body: where(isIn('roleid', roleIds), isIn('privilegeid', ids)),
+        body: where(isIn('roleid', roleIds), ...filter),
         order: 'roleprivilegeid',
       }),
     ),
@@ -311,11 +316,11 @@ async function loadRolePrivileges(
   for (const rows of await mapLimit(queries, 4, (q) => gateway.fetchAll(q))) {
     for (const row of rows) {
       const root = rootOf.get(text(row, 'roleid'));
+      const id = text(row, 'privilegeid');
       const depth = depthFromMask(Number(row.privilegedepthmask));
-      if (!root || depth === Depth.None) continue;
+      if (!root || !wanted.has(id) || depth === Depth.None) continue;
       const privileges = result.get(root) ?? new Map<Guid, Depth>();
       result.set(root, privileges);
-      const id = text(row, 'privilegeid');
       if (depth > (privileges.get(id) ?? Depth.None)) privileges.set(id, depth);
     }
   }

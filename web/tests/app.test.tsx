@@ -1460,6 +1460,32 @@ describe('graphe', () => {
     await click('Modifier les filtres');
     await sees('Actions étudiées');
   });
+
+  it('prévient avant de dessiner peu d’éléments mais beaucoup de traits', async () => {
+    const demo = createDemoGateway();
+    const [model] = await demo.getEntities();
+    const [person] = await demo.fetchAll('<fetch><entity name="systemuser"><attribute name="systemuserid"/></entity></fetch>');
+    const roles = Array.from({ length: 12 }, (_, i) => `role${i}`);
+    const added: Record<string, Row[]> = {
+      role: roles.map((id) => ({ roleid: id, name: id, businessunitid: '', parentrootroleid: id, isinherited: 1 })),
+      systemuserroles: roles.map((id) => ({ systemuserid: person!.systemuserid!, roleid: id })),
+      roleprivileges: roles.map((id) => ({ roleid: id, privilegeid: model!.privileges[0]!.id, privilegedepthmask: 8 })),
+    };
+    await store();
+    start({
+      getEntities: async () => Array.from({ length: 900 }, (_, i) => ({ ...model!, logicalName: `demo_t${i}`, metadataId: `${i}` })),
+      fetchAll: async (fetch) => [...(await demo.fetchAll(fetch)), ...(added[/entity name="(\w+)"/.exec(fetch)![1]!] ?? [])],
+    });
+    drawn.layout = null;
+    await click('Enquête test');
+    await sees('Il sera long à dessiner');
+    const [, items, lines] = /compte (.+?) éléments.*? et (.+?) traits/.exec(root.textContent!)!.map((n) => Number(n.replace(/\D/g, '')));
+    expect(items).toBeLessThan(1500);
+    expect(lines).toBeGreaterThan(10_000);
+    expect(drawn.layout).toBeNull();
+    await click('Dessiner quand même');
+    await vi.waitFor(() => expect(drawn.layout).not.toBeNull());
+  });
 });
 
 describe('choix des langues', () => {

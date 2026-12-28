@@ -378,8 +378,8 @@ export default {
     gone: (name: string) => `“${name}” no longer exists in the environment.`,
     noLongerShown: (name: string) => `“${name}” still exists, but has no access left to show in this graph.`,
     editFilters: 'Edit the filters',
-    large: (nodes: number, entities: number) =>
-      `This graph has ${number(nodes)} items, including ${number(entities)} ${plural(entities, 'entity', 'entities')}. It will be slow to draw and hard to read.`,
+    large: (nodes: number, entities: number, edges: number) =>
+      `This graph has ${number(nodes)} items, including ${number(entities)} ${plural(entities, 'entity', 'entities')}, and ${number(edges)} ${plural(edges, 'line', 'lines')}. It will be slow to draw and hard to read.`,
     reduce: 'Reduce the survey',
     drawAnyway: 'Draw anyway',
     find: 'Find in the graph',

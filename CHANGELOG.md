@@ -9,6 +9,9 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 - Import des relations : une case masque les relations natives, pour ne garder que les personnalisées.
 - Filtres : la description d'une enquête s'agrandit seulement en hauteur et ne passe plus sous la liste.
 - Liens entre entités : chaque entité se choisit dans une liste avec recherche, par nom d'affichage ou nom logique.
+- Grands environnements : bien moins de requêtes pour lire les droits quand une enquête porte sur beaucoup d'entités.
+- Graphe : « Tout voir » montre aussi un très grand graphe en entier, et l'avertissement avant de dessiner tient compte du
+  nombre de traits.
 
 ## [1.0.2]
 
