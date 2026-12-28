@@ -1,4 +1,5 @@
 import type { EntityInfo, Guid } from '../core/model';
+import type { Relationship } from '../core/parentalRelations';
 
 export type Cell = string | number | boolean | null;
 /**
@@ -64,6 +65,8 @@ export interface DataverseGateway {
   getLanguages(): Promise<number[]>;
   /** Colonnes de recherche des tables données, avec leurs cibles. */
   getLookups(entities: string[]): Promise<LookupTarget[]>;
+  /** Relations un-à-plusieurs portées par les tables données, avec leur comportement en cascade. */
+  getRelationships(entities: string[]): Promise<Relationship[]>;
   /** Message `RetrieveRequiredComponents`, pour chaque composant donné. */
   getRequiredComponents(components: ComponentRef[], progress?: Progress): Promise<RequiredComponent[]>;
 }

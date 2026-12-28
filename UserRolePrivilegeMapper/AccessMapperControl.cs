@@ -103,6 +103,13 @@ namespace UserRolePrivilegeMapper
                 case "getLookups":
                     var entities = args["entities"].ToObject<string[]>();
                     return await Read(service => DataverseReader.GetLookups(service, entities));
+                case "getRelationships":
+                    var tables = args["entities"].ToObject<string[]>();
+                    return await Read(service =>
+                    {
+                        DataverseReader.GetRelationships(service, tables, rows => web.Post(new { id, kind = "rows", rows }));
+                        return null;
+                    });
                 case "getRequiredComponents":
                     var components = args["components"].ToObject<List<ComponentRef>>();
                     return await Read(service => DataverseReader.GetRequiredComponents(

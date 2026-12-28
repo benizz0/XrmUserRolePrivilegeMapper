@@ -44,7 +44,8 @@ La même interface tourne dans XrmToolBox et dans Dynamics (ressource web), en l
   l'entité principale à laquelle elle est liée : les lignes de devis vont avec le devis. Liée à des groupes différents,
   elle reste « Hors du sitemap ».
 - **Entités liées côte à côte** : un devis et ses lignes, une opportunité et sa clôture. L'onglet « Liens entre entités »
-  retire un lien fourni ou en ajoute un. Un lien ne change aucun accès.
+  retire un lien fourni ou en ajoute un. **Importer les relations** y propose les relations parentales de l'environnement,
+  tables personnalisées comprises, entre les entités que retient l'enquête. Un lien ne change aucun accès.
 - **Création assistée** : partir d'une app, d'un sitemap ou d'une solution. Depuis une app, l'outil lit aussi les
   formulaires, les vues et les dépendances Dynamics, et propose les entités liées avec la raison de chacune.
 - **Export du graphe** : image PNG, PlantUML, Mermaid, Graphviz DOT ou GraphML. L'export suit les filtres, le

@@ -1,4 +1,5 @@
 import type { EntityInfo } from '../core/model';
+import type { Relationship } from '../core/parentalRelations';
 import { LabelError, labels } from '../labels';
 import type {
   ComponentRef,
@@ -95,6 +96,7 @@ export class WebViewGateway implements DataverseGateway {
   getEntities = () => this.bridge.call<EntityInfo[]>('getEntities');
   getLanguages = () => this.bridge.call<number[]>('getLanguages');
   getLookups = (entities: string[]) => this.bridge.call<LookupTarget[]>('getLookups', { entities });
+  getRelationships = (entities: string[]) => this.bridge.call<Relationship[]>('getRelationships', { entities });
   getRequiredComponents = (components: ComponentRef[], progress?: Progress) =>
     this.bridge.call<RequiredComponent[]>('getRequiredComponents', { components }, progress);
 }

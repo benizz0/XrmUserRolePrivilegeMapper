@@ -284,6 +284,18 @@ export default {
     restore: 'Remettre',
     removeLink: (main, linked) => `Retirer le lien entre ${main} et ${linked}`,
     restoreLink: (main, linked) => `Remettre le lien entre ${main} et ${linked}`,
+    importRelations: 'Importer les relations',
+    parental: 'Relations parentales',
+    parentalHint:
+      "Entre les entités retenues par l'enquête : attribuer, partager, changer de parent ou supprimer l'enregistrement principal s'applique aussi aux enregistrements liés. Les relations cochées deviennent des liens ajoutés.",
+    readingRelations: 'Lecture des relations…',
+    noRelation: "Aucune relation parentale entre les entités retenues par l'enquête.",
+    searchRelations: 'Rechercher une relation',
+    columns: 'Colonnes de recherche',
+    status: 'État',
+    linkedAlready: 'Déjà liées',
+    pair: (main, linked) => `Lier ${main} et ${linked}`,
+    addChecked: (count) => plural(count, `Ajouter ${number(count)} lien`, `Ajouter ${number(count)} liens`),
     elsewhere: (count) =>
       plural(
         count,

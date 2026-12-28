@@ -1,4 +1,5 @@
 import { AccessMode, VERBS, type EntityInfo, type Verb } from '../core/model';
+import type { Relationship } from '../core/parentalRelations';
 import { BrowserFiles, BrowserLanguage, BrowserSurveyStore, warnBeforeUnload } from '../storage/browserStorage';
 import type { ComponentRef, DataverseGateway, Host, LookupTarget, RequiredComponent, Row } from './types';
 
@@ -406,6 +407,40 @@ const LOOKUPS: LookupTarget[] = [
   { entity: 'account', attribute: 'ownerid', target: 'systemuser' },
   { entity: 'opportunity', attribute: 'pricelevelid', target: 'pricelevel' },
 ];
+const NO_CASCADE: Relationship['cascade'] = {
+  assign: 'NoCascade',
+  delete: 'RemoveLink',
+  reparent: 'NoCascade',
+  share: 'NoCascade',
+  unshare: 'NoCascade',
+};
+const FULL_CASCADE: Relationship['cascade'] = {
+  assign: 'Cascade',
+  delete: 'Cascade',
+  reparent: 'Cascade',
+  share: 'Cascade',
+  unshare: 'Cascade',
+};
+const relationship = (
+  referenced: string,
+  referencing: string,
+  attribute: string,
+  cascade: Partial<Relationship['cascade']> = {},
+): Relationship => ({ referencing, attribute, referenced, cascade: { ...NO_CASCADE, ...cascade } });
+const RELATIONSHIPS: Relationship[] = [
+  relationship('account', 'account', 'parentaccountid', FULL_CASCADE),
+  relationship('account', 'contact', 'parentcustomerid', FULL_CASCADE),
+  relationship('contact', 'account', 'primarycontactid'),
+  relationship('opportunity', 'quote', 'opportunityid'),
+  relationship('quote', 'quotedetail', 'quoteid', { assign: 'Cascade', delete: 'Cascade' }),
+  relationship('product', 'quotedetail', 'productid', { delete: 'Restrict' }),
+  ...['account', 'contact', 'opportunity', 'quote', 'salesorder', 'incident'].map((main) =>
+    relationship(main, 'task', 'regardingobjectid', FULL_CASCADE),
+  ),
+  relationship('account', 'demo_visite', 'demo_compteid', { assign: 'UserOwned' }),
+  relationship('account', 'demo_visite', 'demo_comptefactureid', { delete: 'Cascade' }),
+  relationship('demo_region', 'demo_visite', 'demo_regionid', { delete: 'Restrict' }),
+];
 const DEPENDENCIES: RequiredComponent[] = [
   { source: { id: FORMS.opportunity, type: 60 }, required: { id: guid(13, 1), type: 2 }, requiredParentId: metadataId('product') },
   { source: { id: VIEWS.accounts, type: 26 }, required: { id: metadataId('account'), type: 1 }, requiredParentId: null },
@@ -455,6 +490,7 @@ export function createDemoGateway(): DataverseGateway {
     getEntities: async () => [...ENTITY_INFOS, LINES],
     getLanguages: async () => [FRENCH, ENGLISH],
     getLookups: async (entities) => LOOKUPS.filter((l) => entities.includes(l.entity)),
+    getRelationships: async (entities) => RELATIONSHIPS.filter((r) => entities.includes(r.referencing)),
     getRequiredComponents: async (components: ComponentRef[], progress) => {
       progress?.(components.length, components.length);
       return DEPENDENCIES.filter((d) => components.some((c) => c.id === d.source.id));

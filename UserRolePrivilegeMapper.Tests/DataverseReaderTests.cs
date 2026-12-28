@@ -191,6 +191,71 @@ namespace UserRolePrivilegeMapper.Tests
             Assert.Equal(new[] { "contact" }, (string[])condition.Value);
         }
 
+        /// <summary>La même forme est vérifiée pour la Web API dans web/tests/gateway.test.ts.</summary>
+        [Fact]
+        public void GetRelationships_rend_la_cascade_telle_quelle()
+        {
+            var contact = Table("contact", OwnershipTypes.UserOwned);
+            Set(contact, "ManyToOneRelationships", new[]
+            {
+                new OneToManyRelationshipMetadata
+                {
+                    ReferencingAttribute = "parentcustomerid",
+                    ReferencedEntity = "account",
+                    CascadeConfiguration = new CascadeConfiguration
+                    {
+                        Assign = CascadeType.Cascade, Delete = CascadeType.RemoveLink,
+                        Reparent = CascadeType.Active, Share = CascadeType.UserOwned,
+                    },
+                },
+                new OneToManyRelationshipMetadata
+                {
+                    ReferencingAttribute = "ownerid", ReferencedEntity = "owner", CascadeConfiguration = null,
+                },
+            });
+            var service = Metadata(contact);
+            var rows = new List<object>();
+
+            DataverseReader.GetRelationships(service, new[] { "contact" }, rows.AddRange);
+
+            Assert.Equal(
+                new[]
+                {
+                    "{\"referencing\":\"contact\",\"attribute\":\"parentcustomerid\",\"referenced\":\"account\",\"cascade\":"
+                        + "{\"assign\":\"Cascade\",\"delete\":\"RemoveLink\",\"reparent\":\"Active\",\"share\":\"UserOwned\",\"unshare\":null}}",
+                    "{\"referencing\":\"contact\",\"attribute\":\"ownerid\",\"referenced\":\"owner\",\"cascade\":"
+                        + "{\"assign\":null,\"delete\":null,\"reparent\":null,\"share\":null,\"unshare\":null}}",
+                },
+                Json(rows).Select(r => r.ToString(Newtonsoft.Json.Formatting.None)));
+            var query = ((RetrieveMetadataChangesRequest)service.Requests.Single()).Query;
+            Assert.Equal(new[] { "contact" }, (string[])query.Criteria.Conditions.Single().Value);
+            Assert.Contains("CascadeConfiguration", query.RelationshipQuery.Properties.PropertyNames);
+        }
+
+        [Fact]
+        public void GetRelationships_decoupe_les_grosses_reponses_en_messages()
+        {
+            var note = Table("annotation", OwnershipTypes.UserOwned);
+            Set(note, "ManyToOneRelationships", Enumerable.Range(0, 2500)
+                .Select(i => new OneToManyRelationshipMetadata { ReferencingAttribute = "objectid", ReferencedEntity = "t" + i })
+                .ToArray());
+            var sizes = new List<int>();
+
+            DataverseReader.GetRelationships(Metadata(note), new[] { "annotation" }, rows => sizes.Add(rows.Count));
+
+            Assert.Equal(new[] { 1000, 1000, 500 }, sizes);
+        }
+
+        [Fact]
+        public void GetRelationships_sans_table_ne_demande_rien()
+        {
+            var service = Metadata();
+
+            DataverseReader.GetRelationships(service, new string[0], _ => { });
+
+            Assert.Empty(service.Requests);
+        }
+
         [Fact]
         public void GetRequiredComponents_groupe_les_demandes_et_annonce_l_avancement()
         {

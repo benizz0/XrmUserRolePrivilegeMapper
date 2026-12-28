@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { canOrder } from '../core/arrangement';
 import { leftOutAsApplication } from '../core/graph';
 import { VERBS, type Guid, type HierarchySettings, type User } from '../core/model';
+import { surveyedEntities } from '../core/parentalRelations';
 import {
   DIMENSIONS,
   type Catalog,
@@ -75,6 +76,10 @@ export function SurveyEditor(props: Props) {
   const leftOut = useMemo(
     () => new Set(users.filter((u) => leftOutAsApplication(u, options)).map((u) => u.id)),
     [users, options],
+  );
+  const surveyed = useMemo(
+    () => surveyedEntities(survey.filters.entities, catalog.entities),
+    [survey.filters.entities, catalog.entities],
   );
   const setOption = (change: Partial<Survey['options']>) =>
     onChange({ ...survey, options: { ...options, ...change } });
@@ -172,7 +177,13 @@ export function SurveyEditor(props: Props) {
           </button>
         </div>
         {tab === 'links' ? (
-          <LinkEditor links={links} entities={catalog.entities} onChange={(next) => onChange({ ...survey, links: next })} />
+          <LinkEditor
+            gateway={gateway}
+            links={links}
+            entities={catalog.entities}
+            surveyed={surveyed}
+            onChange={(next) => onChange({ ...survey, links: next })}
+          />
         ) : (
           <FilterPicker
             key={tab}

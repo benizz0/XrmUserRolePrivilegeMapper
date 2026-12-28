@@ -1,4 +1,5 @@
 import { VERBS, type EntityInfo, type Verb } from '../core/model';
+import type { Relationship } from '../core/parentalRelations';
 import { escapeXml } from '../core/xml';
 import { LabelError, labels } from '../labels';
 import { mapLimit } from './fetchXml';
@@ -27,6 +28,8 @@ export interface XrmGlobalContext {
 
 const PAGE_SIZE = 5000;
 const CONCURRENCY = 6;
+/** Au-delà, Dataverse refuse le filtre des métadonnées (0x80044183). */
+const MAX_METADATA_CONDITIONS = 100;
 /** Au-delà, la requête passe par $batch : IIS et Dataverse refusent les URL trop longues. */
 const MAX_URL_LENGTH = 1800;
 const GUID = /^\{?[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\}?$/i;
@@ -105,6 +108,13 @@ interface EntityDefinition {
   IsIntersect: boolean;
   DisplayName: { UserLocalizedLabel: LocalizedLabel | null; LocalizedLabels?: LocalizedLabel[] } | null;
   Privileges: { PrivilegeId: string; PrivilegeType: string }[];
+}
+
+interface RelationshipDefinition {
+  ReferencingEntity: string;
+  ReferencingAttribute: string;
+  ReferencedEntity: string;
+  CascadeConfiguration: Partial<Record<'Assign' | 'Delete' | 'Reparent' | 'Share' | 'Unshare', string | null>> | null;
 }
 
 const readTranslations = (labels: LocalizedLabel[]): Record<string, string> =>
@@ -191,6 +201,33 @@ export class WebApiGateway implements DataverseGateway {
       }));
     });
     return lists.flat();
+  }
+
+  async getRelationships(entities: string[]): Promise<Relationship[]> {
+    if (entities.length === 0) return [];
+    // Au-delà de la limite, tout l'environnement en une requête est plus rapide que des lots : 4 s contre 15 s mesurées
+    // pour 28 000 relations. Dataverse refuse aussi de filtrer sur CascadeConfiguration.
+    const conditions = entities.map((entity) => `ReferencingEntity eq '${entity}'`);
+    const filter = entities.length <= MAX_METADATA_CONDITIONS ? `&$filter=${encodeURIComponent(conditions.join(' or '))}` : '';
+    const body = await this.get(
+      'RelationshipDefinitions/Microsoft.Dynamics.CRM.OneToManyRelationshipMetadata' +
+        `?$select=ReferencingEntity,ReferencingAttribute,ReferencedEntity,CascadeConfiguration${filter}`,
+    );
+    const wanted = new Set(entities);
+    return (body.value as RelationshipDefinition[])
+      .filter((r) => wanted.has(r.ReferencingEntity))
+      .map((r) => ({
+        referencing: r.ReferencingEntity,
+        attribute: r.ReferencingAttribute,
+        referenced: r.ReferencedEntity,
+        cascade: {
+          assign: r.CascadeConfiguration?.Assign ?? null,
+          delete: r.CascadeConfiguration?.Delete ?? null,
+          reparent: r.CascadeConfiguration?.Reparent ?? null,
+          share: r.CascadeConfiguration?.Share ?? null,
+          unshare: r.CascadeConfiguration?.Unshare ?? null,
+        },
+      }));
   }
 
   async getRequiredComponents(components: ComponentRef[], progress?: Progress): Promise<RequiredComponent[]> {

@@ -90,18 +90,7 @@ namespace UserRolePrivilegeMapper
 
         public static object GetLookups(IOrganizationService service, string[] entities)
         {
-            var filter = new MetadataFilterExpression(LogicalOperator.And);
-            filter.Conditions.Add(new MetadataConditionExpression("LogicalName", MetadataConditionOperator.In, entities));
-            var query = new EntityQueryExpression
-            {
-                Criteria = filter,
-                Properties = new MetadataPropertiesExpression("LogicalName", "ManyToOneRelationships"),
-                RelationshipQuery = new RelationshipQueryExpression
-                {
-                    Properties = new MetadataPropertiesExpression("ReferencingAttribute", "ReferencedEntity"),
-                },
-            };
-            return Retrieve(service, query)
+            return Retrieve(service, ManyToOne(entities, "ReferencingAttribute", "ReferencedEntity"))
                 .SelectMany(e => e.ManyToOneRelationships.Select(r => new
                 {
                     entity = e.LogicalName,
@@ -109,6 +98,31 @@ namespace UserRolePrivilegeMapper
                     target = r.ReferencedEntity,
                 }))
                 .ToList();
+        }
+
+        /// <summary>La cascade est rendue telle quelle : l'interface décide quelle relation est parentale.</summary>
+        public static void GetRelationships(
+            IOrganizationService service, string[] entities, Action<IReadOnlyList<object>> onRows)
+        {
+            if (entities.Length == 0) return;
+            var query = ManyToOne(entities, "ReferencingAttribute", "ReferencedEntity", "CascadeConfiguration");
+            var relationships = Retrieve(service, query)
+                .SelectMany(e => e.ManyToOneRelationships.Select(r => (object)new
+                {
+                    referencing = e.LogicalName,
+                    attribute = r.ReferencingAttribute,
+                    referenced = r.ReferencedEntity,
+                    cascade = new
+                    {
+                        assign = r.CascadeConfiguration?.Assign?.ToString(),
+                        delete = r.CascadeConfiguration?.Delete?.ToString(),
+                        reparent = r.CascadeConfiguration?.Reparent?.ToString(),
+                        share = r.CascadeConfiguration?.Share?.ToString(),
+                        unshare = r.CascadeConfiguration?.Unshare?.ToString(),
+                    },
+                }))
+                .ToList();
+            foreach (var part in Chunk(relationships, RowsPerMessage)) onRows(part);
         }
 
         public static object GetRequiredComponents(
@@ -148,6 +162,22 @@ namespace UserRolePrivilegeMapper
             }
 
             return required;
+        }
+
+        /// <summary>Relations portées par les tables données, avec ces seules propriétés.</summary>
+        private static EntityQueryExpression ManyToOne(string[] entities, params string[] properties)
+        {
+            var filter = new MetadataFilterExpression(LogicalOperator.And);
+            filter.Conditions.Add(new MetadataConditionExpression("LogicalName", MetadataConditionOperator.In, entities));
+            return new EntityQueryExpression
+            {
+                Criteria = filter,
+                Properties = new MetadataPropertiesExpression("LogicalName", "ManyToOneRelationships"),
+                RelationshipQuery = new RelationshipQueryExpression
+                {
+                    Properties = new MetadataPropertiesExpression(properties),
+                },
+            };
         }
 
         private static Guid? ParentId(Entity dependency)

@@ -302,6 +302,18 @@ export default {
     restore: 'Restore',
     removeLink: (main: string, linked: string) => `Remove the link between ${main} and ${linked}`,
     restoreLink: (main: string, linked: string) => `Restore the link between ${main} and ${linked}`,
+    importRelations: 'Import relationships',
+    parental: 'Parental relationships',
+    parentalHint:
+      'Between the entities kept by the survey: assigning, sharing, reparenting or deleting the main record also applies to the related records. Checked relationships become added links.',
+    readingRelations: 'Reading relationships…',
+    noRelation: 'No parental relationship between the entities kept by the survey.',
+    searchRelations: 'Search for a relationship',
+    columns: 'Lookup columns',
+    status: 'Status',
+    linkedAlready: 'Already linked',
+    pair: (main: string, linked: string) => `Link ${main} and ${linked}`,
+    addChecked: (count: number) => plural(count, 'Add 1 link', `Add ${number(count)} links`),
     elsewhere: (count: number) =>
       plural(
         count,
