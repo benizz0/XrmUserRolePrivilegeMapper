@@ -296,7 +296,12 @@ export class AccessEngine {
   }
 }
 
-function scopesOf(role: Role, team: Team | null, depth: Depth, target: Securable): Scope[] {
+export function scopesOf(
+  role: Pick<Role, 'businessUnitId' | 'memberInheritance'>,
+  team: Pick<Team, 'id'> | null,
+  depth: Depth,
+  target: Pick<Securable, 'organizationOwned'>,
+): Scope[] {
   // Une table sans propriétaire n'a que deux états : accès à tout, ou à rien.
   if (depth === Depth.Global || target.organizationOwned) return [{ kind: 'organization' }];
   if (depth === Depth.Deep) return [{ kind: 'businessUnit', id: role.businessUnitId, children: true }];

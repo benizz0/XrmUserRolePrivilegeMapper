@@ -10,7 +10,21 @@ export interface PowerBiStyle {
   depthWidths: Record<Depth, number>;
 }
 
-const DEPTHS = [Depth.Basic, Depth.Local, Depth.Deep, Depth.Global] as const;
+/**
+ * Portées du rapport, de la plus étroite à la plus large ; leur rang commence à 1. Le niveau Utilisateur a deux lignes : reçu
+ * d'un rôle « privilèges d'équipe seulement », il ne couvre aucun enregistrement du membre.
+ */
+export const SCOPES = [
+  { depth: Depth.Basic, teamOnly: true },
+  { depth: Depth.Basic, teamOnly: false },
+  { depth: Depth.Local, teamOnly: false },
+  { depth: Depth.Deep, teamOnly: false },
+  { depth: Depth.Global, teamOnly: false },
+] as const;
+export const scopeLabel = ({ depth, teamOnly }: (typeof SCOPES)[number]): string =>
+  teamOnly ? labels.powerBi.teamOnly : labels.depths[depth];
+/** Pointillés : la couleur est celle du niveau Utilisateur, le trait doit dire la différence. */
+const DASHES = SCOPES.map(({ teamOnly }) => (teamOnly ? [6, 4] : [1, 0]));
 /** Colonnes, dans l'ordre des chemins. Un privilège divers partage celle des entités. */
 const COLUMNS: readonly NodeKind[] = ['user', 'team', 'role', 'entity'];
 const LAST = COLUMNS.length - 1;
@@ -90,9 +104,8 @@ export function graphSpec({ kindColors, depthColors, depthWidths }: PowerBiStyle
     values: ['place'],
     as: [as],
   });
-  const pick = (values: Record<Depth, string | number>) => JSON.stringify(values);
-  const color = `datum.Kind === 3 ? ${pick(depthColors)}[datum.Depth] : '${PLAIN}'`;
-  const width = `datum.Kind === 3 ? ${pick(depthWidths)}[datum.Depth] : 1.25`;
+  const byRank = (values: readonly unknown[], other: string) =>
+    `datum.Kind === 3 ? ${JSON.stringify(values)}[datum.Rank - 1] : ${other}`;
   const linksWhere = (name: string, expr: string) => ({ name, source: 'dataset', transform: [{ type: 'filter', expr }] });
   const headers = COLUMNS.map((kind, i) => ({
     text: kind === 'entity' ? labels.powerBi.targets : labels.kinds[kind],
@@ -160,7 +173,7 @@ export function graphSpec({ kindColors, depthColors, depthWidths }: PowerBiStyle
       linksWhere('before2', "indata('before1', 'SourceKey', datum.TargetKey)"),
       linksWhere('path', ON_PATH),
       { name: 'headers', values: headers },
-      { name: 'legend', values: DEPTHS.map((d, i) => ({ i, text: labels.depths[d], color: depthColors[d], width: depthWidths[d] })) },
+      { name: 'legend', values: SCOPES.map((s, i) => ({ i, text: scopeLabel(s), color: depthColors[s.depth], width: depthWidths[s.depth], dash: DASHES[i] })) },
     ],
     marks: [
       {
@@ -169,8 +182,9 @@ export function graphSpec({ kindColors, depthColors, depthWidths }: PowerBiStyle
         encode: {
           update: {
             path: { field: 'path' },
-            stroke: { signal: color },
-            strokeWidth: { signal: width },
+            stroke: { signal: byRank(SCOPES.map((s) => depthColors[s.depth]), `'${PLAIN}'`) },
+            strokeWidth: { signal: byRank(SCOPES.map((s) => depthWidths[s.depth]), '1.25') },
+            strokeDash: { signal: byRank(DASHES, '[1, 0]') },
             strokeOpacity: { signal: `${LIT_LINK} ? 0.85 : 0.08` },
             tooltip: { signal: "datum.SourceName + ' > ' + datum.TargetName + (datum.Rights ? ' : ' + datum.Rights : '')" },
           },
@@ -241,6 +255,7 @@ export function graphSpec({ kindColors, depthColors, depthWidths }: PowerBiStyle
             y: { signal: 'height - 12' },
             stroke: { field: 'color' },
             strokeWidth: { field: 'width' },
+            strokeDash: { field: 'dash' },
           },
         },
       },

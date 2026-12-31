@@ -161,14 +161,27 @@ ending in `dynamics.com` and the TDS endpoint enabled, as it is by default.
 
 1. Extract the archive, then open `Access.pbip`.
 2. Click **Refresh now** and sign in to Dataverse. If Power BI then reports pending changes, click **Apply changes**.
-3. Filter with the lists on the left. Pointing at an item highlights everything that leads to it and everything it opens.
+3. Filter with the lists on the left.
+
+Two pages:
+
+- **Access map**: a graph close to the one in the tool. Pointing at an item highlights everything that leads to it and everything
+  it opens.
+- **Who can access what**: a table of users by business unit, with the widest scope each one has for the chosen action. "–" means no
+  right found, "?" an undetermined right. Right-clicking a cell, then **Drill through**, shows the roles and teams that give this
+  right.
+
+"Team only" marks a role which, when received from a team, covers at User level only the records owned by that team. Two items with
+the same name are completed, for example with a login or a business unit. The environment and the date of the last read are at the
+top of each page.
 
 The report reads Dataverse again each time it is refreshed, with queries already written. It covers the entities, privileges, roles
 and actions of the survey, as they were when exporting. Three differences with the tool:
 
 - the filters on users, teams and business units are not included, nor are the options of the graph;
 - it does not show hierarchy security, record ownership across business units, or which path prevails;
-- the graph uses Deneb, a visual that Power BI downloads from AppSource: the organization must allow it.
+- the graph uses Deneb, a visual that Power BI downloads from AppSource: the organization must allow it. The table does not need
+  it.
 
 ## Where the data goes
 

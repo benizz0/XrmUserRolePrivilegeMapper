@@ -69,6 +69,12 @@ Une interface, deux hôtes. `web/src/gateway/detectHost.ts` choisit l'hôte au d
   applications Microsoft (`msdyn_`). `IsManaged` ne les départage pas : il est vrai aussi pour une solution managée du client.
 - Projet Power BI (`core/powerBi.ts`, `core/powerBiGraph.ts`) : il décrit l'enquête, pas le graphe affiché. Aucune règle de droits
   en M ni en DAX : `core` la calcule à l'export et le projet reçoit des tables fixes. Ce que le rapport ne montre pas, il le dit.
+  - `Scopes` donne la portée de chaque niveau, « équipe seulement » comprise. `GrantId` relie une attribution à ses droits : le
+    rôle, plus `:team` quand un rôle « privilèges d'équipe seulement » vient d'une équipe.
+  - `Examined` liste les actions étudiées de chaque cible : sans elle, « aucun droit », « indéterminé » et « action inexistante »
+    donneraient la même case vide.
+  - Power BI regroupe par nom, sans tenir compte de la casse. Tout nom affiché passe donc par `Unique` (M) ou `uniqueNames`.
+  - La page d'extraction reste à part de la première : Power BI y garde les filtres de la dernière case choisie.
 - Une règle de droits non vérifiée s'affiche « ? », jamais comme un refus ni comme un accès.
 - **Aucun texte affiché hors de `web/src/labels`**, boîtes de dialogue de XrmToolBox comprises : la page envoie leurs
   textes. La solution et l'application Dynamics aussi : `scripts/build.mjs` y écrit la section `solution` et `app.title`
@@ -218,6 +224,8 @@ s'accompagne d'un test qui vérifie la même forme que son équivalent Web API.
 - Projet Power BI : fichiers en UTF-8 sans BOM, schémas de Power BI Desktop 2.148 (octobre 2025). Aucun test ne l'ouvre : après un
   changement, l'essayer dans Power BI Desktop, et garder le projet généré hors du dépôt. Après la première actualisation, Power BI
   annonce des modifications en attente ; cause inconnue.
+- Visuel Power BI : deux champs de même `nativeQueryRef` le mettent en erreur, ce que ni les schémas ni le validateur de Microsoft ne
+  signalent. Dans une mesure lue trait par trait, pas de `FILTER(ALL(...))` : 28 secondes au lieu de 2 pour 3 000 personnes.
 - Déplacer une ligne passe par les événements de pointeur, pas par le glisser-déposer du navigateur : il dépend de
   l'hôte et ne marche pas au doigt.
 - PlantUML refuse une épaisseur de trait décimale et lit le fichier dans l'encodage du poste : accents et signes spéciaux

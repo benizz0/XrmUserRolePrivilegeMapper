@@ -431,7 +431,13 @@ export default {
   /** Projet Power BI : noms des tables et des colonnes, textes de la page. */
   powerBi: {
     page: 'Access map',
+    matrix: 'Who can access what',
+    /** Page ouverte depuis une case de la matrice. */
+    detail: 'Where these rights come from',
     targets: 'Entities and privileges',
+    actions: 'Actions',
+    examined: 'Rights studied',
+    reading: 'Data read',
     held: 'Assignments',
     opened: 'Rights',
     edges: 'Graph links',
@@ -443,18 +449,37 @@ export default {
     action: 'Action',
     scope: 'Scope',
     widest: 'Widest scope',
-    rights: 'Rights detail',
     direct: 'Assigned directly',
     limited: 'Restricted',
     /** Après le nom d'un compte dont le mode d'accès retire des droits. */
     unsure: '(?)',
-    notes: [
-      'Shows which role each person holds, through which team, and what it opens.',
-      'Not included: hierarchy security, matrix ownership, record sharing, and which path is really useful. Use the tool for that.',
-      '(?): restricted access mode. This account has fewer rights than shown.',
-      'Survey filters on users, teams and business units are not applied: use the lists below.',
-      'Anyone who opens this report sees everything the refresh account can read.',
-    ],
+    /** Portée d'un rôle « privilèges d'équipe seulement » reçu d'une équipe, au niveau Utilisateur. */
+    teamOnly: 'Team only',
+    /** Cases de la matrice sans portée. */
+    nothing: '–',
+    unknown: '?',
+    result: (choices: string, right: string) => `${choices}: ${right}`,
+    noRight: 'no right found',
+    unknownRight: 'undetermined right',
+    /** Titre d'une page, recalculé à chaque choix. */
+    summary: (holders: string, people: string) => `Users with at least one right among these choices: ${holders} of ${people}`,
+    nobody: (people: string) => `No right found for these choices. Users in scope: ${people}.`,
+    undecided: 'Undetermined rights for these choices: this does not mean access is denied.',
+    partlyUnknown: 'Some of these rights are undetermined.',
+    context: (environment: string, readOn: string) => `Environment: ${environment}. Last read: ${readOn}.`,
+    back: 'Back',
+    notes: {
+      graph: 'Shows which role each person holds, through which team, and what it opens.',
+      matrix: 'Widest scope given by the roles of each person, held directly or through a team, for the chosen action.',
+      cells: '–: no right found. ?: undetermined right, which does not mean access is denied.',
+      paths: 'Right-click a cell, then Drill through: the roles and teams that give this right.',
+      detail: 'Roles and teams that give the rights chosen on the previous page, with the same filters.',
+      teamOnly: 'Team only: the User level covers records owned by the team, not those of the person.',
+      missing: 'Not included: hierarchy security, matrix ownership, record sharing, and which path is really useful. Use the tool for that.',
+      unsure: '(?): restricted access mode. This account has fewer rights than shown.',
+      filters: 'Survey filters on users, teams and business units are not applied: use the lists below.',
+      readers: 'Anyone who opens this report sees everything the refresh account can read.',
+    },
     /** Actions dont la règle demande plusieurs droits ou n'est pas vérifiée : ni accès, ni refus. */
     undetermined: (actions: string, targets: string) => `Undetermined, so not drawn: ${actions} on ${targets}. This does not mean access is denied.`,
   },
