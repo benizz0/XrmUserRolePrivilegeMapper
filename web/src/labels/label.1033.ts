@@ -425,6 +425,37 @@ export default {
     withRightsFrom: (name: string, table: string) => `${name} (rights of ${table})`,
   },
 
+  /** Projet Power BI, en prototype : noms des tables et des colonnes, textes de la page. */
+  powerBi: {
+    page: 'Access map',
+    targets: 'Entities and privileges',
+    held: 'Assignments',
+    opened: 'Rights',
+    edges: 'Graph links',
+    name: 'Name',
+    login: 'Login',
+    unit: 'Business unit',
+    mode: 'Access mode',
+    kind: 'Type',
+    action: 'Action',
+    scope: 'Scope',
+    widest: 'Widest scope',
+    rights: 'Rights detail',
+    direct: 'Assigned directly',
+    limited: 'Restricted',
+    /** Après le nom d'un compte dont le mode d'accès retire des droits. */
+    unsure: '(?)',
+    notes: [
+      'Shows which role each person holds, through which team, and what it opens.',
+      'Not included: hierarchy security, matrix ownership, record sharing, and which path is really useful. Use the tool for that.',
+      '(?): restricted access mode. This account has fewer rights than shown.',
+      'Survey filters on users, teams and business units are not applied: use the lists below.',
+      'Anyone who opens this report sees everything the refresh account can read.',
+    ],
+    /** Actions dont la règle demande plusieurs droits ou n'est pas vérifiée : ni accès, ni refus. */
+    undetermined: (actions: string, targets: string) => `Undetermined, so not drawn: ${actions} on ${targets}. This does not mean access is denied.`,
+  },
+
   details: {
     width: 'Width of the details panel',
     none: 'none',

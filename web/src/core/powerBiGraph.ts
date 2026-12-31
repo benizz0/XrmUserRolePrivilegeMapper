@@ -1,0 +1,264 @@
+import { labels } from '../labels';
+import type { NodeKind } from './graph';
+import { NODE_HEIGHT, NODE_WIDTH } from './layout';
+import { Depth } from './model';
+
+/** Couleurs et épaisseurs viennent de l'interface, comme pour les autres exports. */
+export interface PowerBiStyle {
+  kindColors: Record<NodeKind, string>;
+  depthColors: Record<Depth, string>;
+  depthWidths: Record<Depth, number>;
+}
+
+const DEPTHS = [Depth.Basic, Depth.Local, Depth.Deep, Depth.Global] as const;
+/** Colonnes, dans l'ordre des chemins. Un privilège divers partage celle des entités. */
+const COLUMNS: readonly NodeKind[] = ['user', 'team', 'role', 'entity'];
+const LAST = COLUMNS.length - 1;
+/** Attribution d'un rôle, appartenance à une équipe : aucune portée à montrer. */
+const PLAIN = '#b5b5b5';
+const HEADER = 40;
+const LEGEND = 36;
+const ROW = NODE_HEIGHT + 10;
+
+/**
+ * Trait sur un chemin qui passe par le nœud survolé : il part de ce nœud ou d'un nœud qui le suit, ou il arrive à ce nœud ou à
+ * un nœud qui le précède. Vega n'a pas de parcours récursif ; un chemin a trois traits au plus, donc deux pas de chaque côté
+ * suffisent.
+ */
+const ON_PATH = [
+  'datum.SourceKey === hovered',
+  'datum.TargetKey === hovered',
+  ...['after1', 'after2'].map((links) => `indata('${links}', 'TargetKey', datum.SourceKey)`),
+  ...['before1', 'before2'].map((links) => `indata('${links}', 'SourceKey', datum.TargetKey)`),
+].join(' || ');
+const LIT_LINK = `!hovered || ${ON_PATH}`;
+const LIT_NODE = "!hovered || indata('path', 'SourceKey', datum.key) || indata('path', 'TargetKey', datum.key)";
+
+/** `Kind` d'un trait vers la colonne de chaque bout : personne-rôle, personne-équipe, équipe-rôle, rôle-entité. */
+const SOURCE_COLUMN = '[0, 0, 1, 2][datum.Kind]';
+const TARGET_COLUMN = '[2, 1, 2, 3][datum.Kind]';
+
+/**
+ * Description Vega du graphe, pour le visuel Deneb. Les données arrivent sous le nom `dataset`, un trait par ligne ; les
+ * nœuds sont déduits des bouts de traits, donc un segment qui retire les traits d'un nœud le retire aussi.
+ *
+ * Disposition simplifiée : les entités suivent leur ordre d'export, puis chaque colonne se range en face de ce qu'elle
+ * ouvre. `layout.ts` fait mieux, mais ne tourne pas dans Power BI.
+ */
+export function graphSpec({ kindColors, depthColors, depthWidths }: PowerBiStyle): object {
+  const ends = (name: string, end: 'Source' | 'Target', column: string) => ({
+    name,
+    source: 'dataset',
+    transform: [
+      { type: 'formula', as: 'key', expr: `datum.${end}Key` },
+      { type: 'formula', as: 'label', expr: `datum.${end}Name` },
+      { type: 'formula', as: 'column', expr: column },
+      { type: 'project', fields: ['key', 'label', 'column', 'TargetOrder'] },
+    ],
+  });
+  /** Place de chaque nœud d'une colonne, entre 0 et 1, d'après la moyenne de ce qu'il ouvre dans `placed`. */
+  const column = (index: number, placed: string | null) => ({
+    name: `column${index}`,
+    source: 'nodes',
+    transform: [
+      { type: 'filter', expr: `datum.column === ${index}` },
+      ...(placed
+        ? [
+            { type: 'lookup', from: `aims${index}`, key: 'SourceKey', fields: ['key'], values: ['aim'], as: ['aim'] },
+            { type: 'formula', as: 'sort', expr: 'isValid(datum.aim) ? datum.aim : 1' },
+          ]
+        : [{ type: 'formula', as: 'sort', expr: 'datum.order' }]),
+      { type: 'window', sort: { field: ['sort', 'label', 'key'], order: ['ascending', 'ascending', 'ascending'] }, ops: ['row_number'], as: ['row'] },
+      { type: 'joinaggregate', ops: ['count'], as: ['rows'] },
+      { type: 'formula', as: 'place', expr: '(datum.row - 0.5) / datum.rows' },
+    ],
+  });
+  const aims = (index: number, placed: string) => ({
+    name: `aims${index}`,
+    source: 'dataset',
+    transform: [
+      { type: 'filter', expr: `${SOURCE_COLUMN} === ${index}` },
+      { type: 'lookup', from: placed, key: 'key', fields: ['TargetKey'], values: ['place'], as: ['place'] },
+      { type: 'aggregate', groupby: ['SourceKey'], fields: ['place'], ops: ['mean'], as: ['aim'] },
+    ],
+  });
+  const place = (end: 'Source' | 'Target', as: string) => ({
+    type: 'lookup',
+    from: 'placed',
+    key: 'key',
+    fields: [`${end}Key`],
+    values: ['place'],
+    as: [as],
+  });
+  const pick = (values: Record<Depth, string | number>) => JSON.stringify(values);
+  const color = `datum.Kind === 3 ? ${pick(depthColors)}[datum.Depth] : '${PLAIN}'`;
+  const width = `datum.Kind === 3 ? ${pick(depthWidths)}[datum.Depth] : 1.25`;
+  const linksWhere = (name: string, expr: string) => ({ name, source: 'dataset', transform: [{ type: 'filter', expr }] });
+  const headers = COLUMNS.map((kind, i) => ({
+    text: kind === 'entity' ? labels.powerBi.targets : labels.kinds[kind],
+    column: i,
+    color: kindColors[kind],
+  }));
+  return {
+    $schema: 'https://vega.github.io/schema/vega/v5.json',
+    padding: 8,
+    autosize: 'none',
+    signals: [
+      { name: 'tallest', value: 1, update: "data('tallest').length ? data('tallest')[0].rows : 1" },
+      { name: 'width', value: 1000, update: `max(pbiContainerWidth - 30, ${COLUMNS.length * NODE_WIDTH + LAST * 60})` },
+      { name: 'height', value: 600, update: `max(pbiContainerHeight - 30, ${HEADER + LEGEND} + tallest * ${ROW})` },
+      { name: 'step', update: `(width - ${NODE_WIDTH}) / ${LAST}` },
+      { name: 'rows', update: `height - ${HEADER + LEGEND}` },
+      {
+        name: 'hovered',
+        value: null,
+        on: [
+          { events: '@box:pointerover', update: 'datum.key' },
+          { events: '@box:pointerout', update: 'null' },
+        ],
+      },
+    ],
+    data: [
+      { name: 'dataset' },
+      ends('sources', 'Source', SOURCE_COLUMN),
+      ends('sinks', 'Target', TARGET_COLUMN),
+      {
+        name: 'nodes',
+        source: ['sources', 'sinks'],
+        transform: [
+          { type: 'aggregate', groupby: ['key', 'label', 'column'], fields: ['TargetOrder'], ops: ['max'], as: ['order'] },
+        ],
+      },
+      { name: 'tallest', source: 'nodes', transform: [{ type: 'aggregate', groupby: ['column'], as: ['rows'], ops: ['count'], fields: [null] }, { type: 'collect', sort: { field: 'rows', order: 'descending' } }] },
+      column(3, null),
+      aims(2, 'column3'),
+      column(2, 'column3'),
+      aims(1, 'column2'),
+      column(1, 'column2'),
+      // Une personne vise des équipes et des rôles.
+      { name: 'reachable', source: ['column1', 'column2'] },
+      aims(0, 'reachable'),
+      column(0, 'reachable'),
+      { name: 'placed', source: ['column0', 'column1', 'column2', 'column3'] },
+      {
+        name: 'links',
+        source: 'dataset',
+        transform: [
+          place('Source', 'from'),
+          place('Target', 'to'),
+          { type: 'filter', expr: 'isValid(datum.from) && isValid(datum.to)' },
+          { type: 'formula', as: 'x1', expr: `${SOURCE_COLUMN} * step + ${NODE_WIDTH}` },
+          { type: 'formula', as: 'x2', expr: `${TARGET_COLUMN} * step` },
+          { type: 'formula', as: 'y1', expr: `${HEADER} + datum.from * rows` },
+          { type: 'formula', as: 'y2', expr: `${HEADER} + datum.to * rows` },
+          { type: 'linkpath', orient: 'horizontal', shape: 'diagonal', sourceX: 'x1', sourceY: 'y1', targetX: 'x2', targetY: 'y2' },
+        ],
+      },
+      linksWhere('after1', 'datum.SourceKey === hovered'),
+      linksWhere('after2', "indata('after1', 'TargetKey', datum.SourceKey)"),
+      linksWhere('before1', 'datum.TargetKey === hovered'),
+      linksWhere('before2', "indata('before1', 'SourceKey', datum.TargetKey)"),
+      linksWhere('path', ON_PATH),
+      { name: 'headers', values: headers },
+      { name: 'legend', values: DEPTHS.map((d, i) => ({ i, text: labels.depths[d], color: depthColors[d], width: depthWidths[d] })) },
+    ],
+    marks: [
+      {
+        type: 'path',
+        from: { data: 'links' },
+        encode: {
+          update: {
+            path: { field: 'path' },
+            stroke: { signal: color },
+            strokeWidth: { signal: width },
+            strokeOpacity: { signal: `${LIT_LINK} ? 0.85 : 0.08` },
+            tooltip: { signal: "datum.SourceName + ' > ' + datum.TargetName + (datum.Rights ? ' : ' + datum.Rights : '')" },
+          },
+        },
+      },
+      {
+        name: 'box',
+        type: 'rect',
+        from: { data: 'placed' },
+        encode: {
+          update: {
+            x: { signal: 'datum.column * step' },
+            y: { signal: `${HEADER} + datum.place * rows - ${NODE_HEIGHT / 2}` },
+            width: { value: NODE_WIDTH },
+            height: { value: NODE_HEIGHT },
+            cornerRadius: { value: 5 },
+            fill: { value: '#ffffff' },
+            // La forme de la clé distingue un privilège divers d'une entité, dans la même colonne.
+            stroke: {
+              signal: `indexof(datum.key, 'privilege:') === 0 ? '${kindColors.privilege}' : ${JSON.stringify(COLUMNS.map((k) => kindColors[k]))}[datum.column]`,
+            },
+            strokeWidth: { signal: 'datum.key === hovered ? 2.5 : 1.25' },
+            opacity: { signal: `${LIT_NODE} ? 1 : 0.25` },
+            tooltip: { field: 'label' },
+          },
+        },
+      },
+      {
+        type: 'text',
+        interactive: false,
+        from: { data: 'placed' },
+        encode: {
+          update: {
+            x: { signal: 'datum.column * step + 10' },
+            y: { signal: `${HEADER} + datum.place * rows` },
+            text: { field: 'label' },
+            limit: { value: NODE_WIDTH - 20 },
+            opacity: { signal: `${LIT_NODE} ? 1 : 0.25` },
+            baseline: { value: 'middle' },
+            font: { value: 'Segoe UI' },
+            fontSize: { value: 12 },
+            fill: { value: '#191919' },
+          },
+        },
+      },
+      {
+        type: 'text',
+        from: { data: 'headers' },
+        encode: {
+          update: {
+            x: { signal: 'datum.column * step' },
+            y: { value: 14 },
+            text: { field: 'text' },
+            font: { value: 'Segoe UI' },
+            fontSize: { value: 14 },
+            fontWeight: { value: 'bold' },
+            fill: { field: 'color' },
+          },
+        },
+      },
+      {
+        type: 'rule',
+        from: { data: 'legend' },
+        encode: {
+          update: {
+            x: { signal: 'datum.i * 180' },
+            x2: { signal: 'datum.i * 180 + 28' },
+            y: { signal: 'height - 12' },
+            stroke: { field: 'color' },
+            strokeWidth: { field: 'width' },
+          },
+        },
+      },
+      {
+        type: 'text',
+        from: { data: 'legend' },
+        encode: {
+          update: {
+            x: { signal: 'datum.i * 180 + 36' },
+            y: { signal: 'height - 12' },
+            text: { field: 'text' },
+            baseline: { value: 'middle' },
+            font: { value: 'Segoe UI' },
+            fontSize: { value: 12 },
+            fill: { value: '#191919' },
+          },
+        },
+      },
+    ],
+  };
+}
