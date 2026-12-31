@@ -404,6 +404,9 @@ export default {
     menu: 'Exporter le graphe',
     image: 'Image PNG',
     note: 'Le fichier contient les noms affichés.',
+    powerBi: 'Projet Power BI',
+    powerBiNote: 'Décompresser, puis ouvrir Access.pbip. Les filtres sur les utilisateurs, les équipes et les divisions ne sont pas repris.',
+    powerBiOnline: "Seulement pour un environnement en ligne, dont l'adresse finit par dynamics.com.",
     withRightsFrom: (name, table) => `${name} (droits de ${table})`,
   },
 

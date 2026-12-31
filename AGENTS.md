@@ -67,6 +67,8 @@ Une interface, deux hôtes. `web/src/gateway/detectHost.ts` choisit l'hôte au d
 - Relation native : `IsCustomRelationship` à faux, sans regarder ses tables. Mesuré en ligne : faux pour presque toutes les
   relations créées avec une table personnalisée (propriétaire, créé par, activités, notes), vrai pour celles propres aux
   applications Microsoft (`msdyn_`). `IsManaged` ne les départage pas : il est vrai aussi pour une solution managée du client.
+- Projet Power BI (`core/powerBi.ts`, `core/powerBiGraph.ts`) : il décrit l'enquête, pas le graphe affiché. Aucune règle de droits
+  en M ni en DAX : `core` la calcule à l'export et le projet reçoit des tables fixes. Ce que le rapport ne montre pas, il le dit.
 - Une règle de droits non vérifiée s'affiche « ? », jamais comme un refus ni comme un accès.
 - **Aucun texte affiché hors de `web/src/labels`**, boîtes de dialogue de XrmToolBox comprises : la page envoie leurs
   textes. La solution et l'application Dynamics aussi : `scripts/build.mjs` y écrit la section `solution` et `app.title`
@@ -211,6 +213,11 @@ s'accompagne d'un test qui vérifie la même forme que son équivalent Web API.
   Dynamics ont `IsCustomEntity` à faux : tester `IsBPFEntity` d'abord.
 - Ni Graphviz ni PlantUML ne gardent l'ordre d'écriture. Graphviz ne l'impose que par une chaîne `rank=same` hors des
   `cluster`, PlantUML que par des liens cachés sans `package`. Vérifié avec les deux moteurs ; à refaire si on y touche.
+- Power Query : une requête qui lit la source n'en cite aucune autre, sinon le pare-feu la bloque. `Table.Buffer` garde les
+  jointures en mémoire : traduites en SQL, Dataverse les refuse quand deux colonnes ne diffèrent que par la casse.
+- Projet Power BI : fichiers en UTF-8 sans BOM, schémas de Power BI Desktop 2.148 (octobre 2025). Aucun test ne l'ouvre : après un
+  changement, l'essayer dans Power BI Desktop, et garder le projet généré hors du dépôt. Après la première actualisation, Power BI
+  annonce des modifications en attente ; cause inconnue.
 - Déplacer une ligne passe par les événements de pointeur, pas par le glisser-déposer du navigateur : il dépend de
   l'hôte et ne marche pas au doigt.
 - PlantUML refuse une épaisseur de trait décimale et lit le fichier dans l'encodage du poste : accents et signes spéciaux

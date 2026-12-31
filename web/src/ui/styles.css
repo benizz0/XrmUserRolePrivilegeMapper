@@ -700,6 +700,13 @@ dialog .notice {
   font-size: 13px;
 }
 
+.menu hr {
+  width: 100%;
+  margin: 6px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
 /* Graphe */
 main:has(.graph-page) {
   overflow: hidden;

@@ -19,7 +19,7 @@ vi.mock('../src/ui/GraphCanvas', () => ({
 
 let root: HTMLElement;
 let host: Host;
-const exported: { name: string; content: string }[] = [];
+const exported: { name: string; content: string; raw: string | Blob }[] = [];
 const importJson = vi.fn<() => Promise<string | null>>();
 
 beforeEach(() => {
@@ -31,7 +31,7 @@ beforeEach(() => {
     gateway: createDemoGateway(),
     surveys: new BrowserSurveyStore('demo'),
     files: {
-      exportFile: async (name, content) => Boolean(exported.push({ name, content: String(content) })),
+      exportFile: async (name, content) => Boolean(exported.push({ name, content: String(content), raw: content })),
       importJson,
     },
     language: new BrowserLanguage(1036),
@@ -1191,6 +1191,35 @@ describe('graphe', () => {
     await sees('Accès aux entités');
     const cells = () => [...root.querySelectorAll('.details tr')].find((r) => r.textContent!.includes('Ligne de devis'))?.querySelectorAll('td');
     await vi.waitFor(() => expect([...(cells() ?? [])].map((c) => c.textContent)).toEqual(['?', '–']));
+  });
+
+  it('le projet Power BI part en zip, sans rien relire', async () => {
+    await store(choose);
+    const fetchAll = vi.fn(host.gateway.fetchAll);
+    const context = await host.gateway.getContext();
+    start({ fetchAll, getContext: async () => ({ ...context, url: 'https://demo.crm.dynamics.com' }) });
+    await click('Enquête test');
+    await sees('Décompresser');
+    const reads = fetchAll.mock.calls.length;
+    await click('Projet Power BI');
+    await vi.waitFor(() => expect(exported).toHaveLength(1));
+    expect(exported[0]!.name).toBe('Enquête test.zip');
+    // Sans compression, les textes se lisent dans l'archive.
+    const archive = new TextDecoder().decode(await (exported[0]!.raw as Blob).arrayBuffer());
+    expect(archive.startsWith('PK')).toBe(true);
+    expect(archive).toContain('Access.pbip');
+    expect(archive).toContain('expression Environment = "demo.crm.dynamics.com"');
+    expect(archive).toContain('Enquête test');
+    expect(fetchAll).toHaveBeenCalledTimes(reads);
+  });
+
+  it("le projet Power BI est grisé hors de Dataverse en ligne, avec la raison", async () => {
+    await store(choose);
+    start();
+    await click('Enquête test');
+    await sees('Seulement pour un environnement en ligne');
+    expect(named('Projet Power BI')!.disabled).toBe(true);
+    expect(named('Image PNG')!.disabled).toBe(false);
   });
 
   it('la vue aérée, décochée au départ, ne change que les positions', async () => {

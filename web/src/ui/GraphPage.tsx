@@ -15,6 +15,8 @@ import {
 } from '../core/graph';
 import { layoutColumns } from '../core/layout';
 import { Depth, type Directory } from '../core/model';
+import { supportsPowerBi, writePowerBi } from '../core/powerBi';
+import { zip } from '../core/zip';
 import { errorText, formatDate, labels } from '../labels';
 import { DetailsPanel, type Question } from './DetailsPanel';
 import { ExportMenu } from './ExportMenu';
@@ -28,6 +30,8 @@ import type { Access } from './useAccess';
 interface Props {
   /** null : pas encore lu. */
   access: Access | null;
+  /** Adresse de l'environnement. */
+  url: string;
   /** Avec `access`, c'est une actualisation qui a échoué : la page qui contient celle-ci le dit. */
   error: unknown;
   /** Tenues par l'application : cette page disparaît quand on passe aux filtres. */
@@ -35,7 +39,7 @@ interface Props {
   onOptions(change: Partial<GraphOptions>): void;
   onRetry(): void;
   onEdit(): void;
-  onExport(extension: string, content: () => string | Promise<Blob>): void;
+  onExport(extension: string, content: () => string | Blob | Promise<Blob>): void;
 }
 
 /** Au-delà de l'un ou de l'autre, dessiner prend du temps et le résultat ne se lit pas : on demande d'abord. */
@@ -78,7 +82,7 @@ export function GraphPage(props: Props) {
 }
 
 /** Reste en place d'une actualisation à l'autre : l'élément choisi est gardé. */
-function Graph({ access, options, onOptions, onEdit, onExport }: Props & { access: Access }) {
+function Graph({ access, url, options, onOptions, onEdit, onExport }: Props & { access: Access }) {
   const { directory, survey, scope, targets, engine } = access;
   const cy = useRef<cytoscape.Core | null>(null);
   const { grouping, byUnit, entities, linked, airy, spacing } = options;
@@ -192,6 +196,19 @@ function Graph({ access, options, onOptions, onEdit, onExport }: Props & { acces
     edges: graph.edges.filter((e) => e.kind !== 'privilege' || edgeDepth(e, shownVerbs) !== Depth.None),
   });
 
+  /** Décrit l'enquête, pas le graphe affiché : le rapport a ses propres filtres. */
+  const powerBiProject = () => {
+    const files = writePowerBi({
+      name: survey.name,
+      url,
+      scope,
+      targets,
+      roles: directory.roles,
+      style: { kindColors: KIND_COLORS, depthColors: DEPTH_COLORS, depthWidths: DEPTH_WIDTHS },
+    });
+    return new Blob([zip(files, new Date())], { type: 'application/zip' });
+  };
+
   const findable = graph.nodes.map((n) => ({ id: n.id, text: `${n.label} · ${labels.kinds[n.kind]}` }));
   return (
     <div class="graph-page">
@@ -249,6 +266,7 @@ function Graph({ access, options, onOptions, onEdit, onExport }: Props & { acces
           <ExportMenu
             onImage={() => onExport('png', () => graphImage(cy.current!, title, marks))}
             onText={(format) => onExport(format.extension, () => format.write(shownGraph(), style))}
+            onPowerBi={supportsPowerBi(url) ? () => onExport('zip', powerBiProject) : null}
           />
         </GraphOptionsPanel>
         <div class="graph-main" style={{ '--panel-width': panelWidth(width) }}>

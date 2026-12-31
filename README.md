@@ -21,7 +21,7 @@ The same interface runs in XrmToolBox and in Dynamics (web resource), online and
   received from a team, hierarchy security. The one that prevails is highlighted.
 - **Miscellaneous privileges**: rights without a table, such as exporting to Excel or reading the audit.
 - **Surveys** to save and replay, created from an app, a sitemap or a solution.
-- **Exports**: PNG image, PlantUML, Mermaid, Graphviz DOT or GraphML.
+- **Exports**: PNG image, PlantUML, Mermaid, Graphviz DOT or GraphML, and a Power BI project for online environments.
 - **In English or French.**
 
 **Contents**: [Install](#install) · [First survey](#first-survey) · [Read the graph](#read-the-graph) ·
@@ -110,7 +110,8 @@ place as long as the survey is open, even when going through the filters; they a
 - **Layout**: two sliders set the space between columns and the number of items in height before a column wraps. With groups, a
   column can exceed this number: each group keeps at least one row. The PNG image follows, text formats only keep the order.
 - **Export the graph**, at the very bottom: the export follows the filters, grouping and order shown. Mermaid places the items
-  itself: it is the only one that can depart from this order.
+  itself: it is the only one that can depart from this order. The [Power BI project](#open-a-survey-in-power-bi) describes the
+  survey, not the graph shown.
 
 ## Going further
 
@@ -153,6 +154,22 @@ Under **Languages**, on the main menu:
 - **Language of names from the environment**: shows tables and sitemap titles in one of the languages enabled in the environment.
   At first, the language of the signed-in person. Without a translation, the base language is used, then the logical name.
 
+### Open a survey in Power BI
+
+**Export the graph**, then **Power BI project**, gives a `.zip` for Power BI Desktop. Online environments only, with an address
+ending in `dynamics.com` and the TDS endpoint enabled, as it is by default.
+
+1. Extract the archive, then open `Access.pbip`.
+2. Click **Refresh now** and sign in to Dataverse. If Power BI then reports pending changes, click **Apply changes**.
+3. Filter with the lists on the left. Pointing at an item highlights everything that leads to it and everything it opens.
+
+The report reads Dataverse again each time it is refreshed, with queries already written. It covers the entities, privileges, roles
+and actions of the survey, as they were when exporting. Three differences with the tool:
+
+- the filters on users, teams and business units are not included, nor are the options of the graph;
+- it does not show hierarchy security, record ownership across business units, or which path prevails;
+- the graph uses Deneb, a visual that Power BI downloads from AppSource: the organization must allow it.
+
 ## Where the data goes
 
 The tool only reads Dataverse and sends nothing elsewhere. A survey is a JSON file, in the same format everywhere:
@@ -164,7 +181,8 @@ The tool only reads Dataverse and sends nothing elsewhere. A survey is a JSON fi
 The language choice is kept in the same place: `Settings\UserRolePrivilegeMapper\language.txt`, or the browser.
 
 **A survey contains names, logins, and the URL and GUID of the environment; an exported graph contains names and the rights of
-each person.** Do not publish them, attach them to an issue or add them to this repository.
+each person.** Do not publish them, attach them to an issue or add them to this repository. The same goes for a Power BI project: it
+contains the URL of the environment and, once refreshed and saved, the names, logins and rights of everyone it reads.
 
 ## Limitations
 

@@ -421,11 +421,14 @@ export default {
     menu: 'Export the graph',
     image: 'PNG image',
     note: 'The file contains the names shown.',
+    powerBi: 'Power BI project',
+    powerBiNote: 'Extract, then open Access.pbip. The filters on users, teams and business units are not included.',
+    powerBiOnline: 'Online environments only, with an address ending in dynamics.com.',
     /** Dans les formats sans légende, ajouté au nom d'une table de lignes. */
     withRightsFrom: (name: string, table: string) => `${name} (rights of ${table})`,
   },
 
-  /** Projet Power BI, en prototype : noms des tables et des colonnes, textes de la page. */
+  /** Projet Power BI : noms des tables et des colonnes, textes de la page. */
   powerBi: {
     page: 'Access map',
     targets: 'Entities and privileges',

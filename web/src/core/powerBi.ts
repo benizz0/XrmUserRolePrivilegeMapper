@@ -6,7 +6,7 @@ import { AccessMode, type Action, type Role, type Securable, type User } from '.
 import { graphSpec, type PowerBiStyle } from './powerBiGraph';
 
 /**
- * PROTOTYPE. Projet Power BI (PBIP) d'une enquête : modèle en TMDL, rapport en PBIR, requêtes vers Dataverse en ligne.
+ * Projet Power BI (PBIP) d'une enquête : modèle en TMDL, rapport en PBIR, requêtes vers Dataverse en ligne.
  *
  * Power BI relit les affectations à chaque actualisation, sans le moteur de `access.ts`. Pour ne pas en écrire un second,
  * tout ce qui est une règle est calculé ici et part en table fixe : privilèges contrôlés pour chaque action, lecture du
