@@ -1,6 +1,6 @@
 import { labels } from '../labels';
 import type { NodeKind } from './graph';
-import { NODE_HEIGHT, NODE_WIDTH } from './layout';
+import { NODE_HEIGHT } from './layout';
 import { Depth } from './model';
 
 /** Couleurs et épaisseurs viennent de l'interface, comme pour les autres exports. */
@@ -30,9 +30,15 @@ const COLUMNS: readonly NodeKind[] = ['user', 'team', 'role', 'entity'];
 const LAST = COLUMNS.length - 1;
 /** Attribution d'un rôle, appartenance à une équipe : aucune portée à montrer. */
 const PLAIN = '#b5b5b5';
-const HEADER = 40;
-const LEGEND = 36;
+const INK = '#191919';
+/** Légende, puis titres des colonnes. Ils suivent le défilement : au-delà d'une vingtaine de personnes, il faut défiler. */
+const HEADER = 64;
+const PADDING = 8;
 const ROW = NODE_HEIGHT + 10;
+/** Largeur d'une boîte, d'après le nom le plus long de sa colonne : Vega ne sait pas mesurer un texte ici. */
+const BOX = { min: 150, max: 300, perLetter: 6.4, margin: 24 };
+/** Place laissée aux traits entre deux colonnes : au-delà, les boîtes rétrécissent. */
+const GAP = 80;
 
 /**
  * Trait sur un chemin qui passe par le nœud survolé : il part de ce nœud ou d'un nœud qui le suit, ou il arrive à ce nœud ou à
@@ -83,7 +89,8 @@ export function graphSpec({ kindColors, depthColors, depthWidths }: PowerBiStyle
           ]
         : [{ type: 'formula', as: 'sort', expr: 'datum.order' }]),
       { type: 'window', sort: { field: ['sort', 'label', 'key'], order: ['ascending', 'ascending', 'ascending'] }, ops: ['row_number'], as: ['row'] },
-      { type: 'joinaggregate', ops: ['count'], as: ['rows'] },
+      { type: 'formula', as: 'letters', expr: 'length(datum.label)' },
+      { type: 'joinaggregate', ops: ['count', 'max'], fields: [null, 'letters'], as: ['rows', 'longest'] },
       { type: 'formula', as: 'place', expr: '(datum.row - 0.5) / datum.rows' },
     ],
   });
@@ -112,16 +119,27 @@ export function graphSpec({ kindColors, depthColors, depthWidths }: PowerBiStyle
     column: i,
     color: kindColors[kind],
   }));
+  const wished = (i: number) =>
+    `(data('column${i}').length ? clamp(data('column${i}')[0].longest * ${BOX.perLetter} + ${BOX.margin}, ${BOX.min}, ${BOX.max}) : ${BOX.min})`;
+  const each = (expr: (i: number) => string) => `[${COLUMNS.map((_, i) => expr(i)).join(', ')}]`;
+  const total = COLUMNS.map((_, i) => `wished[${i}]`).join(' + ');
+  /** Ce qui reste en haut du cadre quand le graphe défile. */
+  const pinned = (y: number) => ({ signal: `top + ${y}` });
   return {
     $schema: 'https://vega.github.io/schema/vega/v5.json',
-    padding: 8,
+    padding: PADDING,
     autosize: 'none',
     signals: [
       { name: 'tallest', value: 1, update: "data('tallest').length ? data('tallest')[0].rows : 1" },
-      { name: 'width', value: 1000, update: `max(pbiContainerWidth - 30, ${COLUMNS.length * NODE_WIDTH + LAST * 60})` },
-      { name: 'height', value: 600, update: `max(pbiContainerHeight - 30, ${HEADER + LEGEND} + tallest * ${ROW})` },
-      { name: 'step', update: `(width - ${NODE_WIDTH}) / ${LAST}` },
-      { name: 'rows', update: `height - ${HEADER + LEGEND}` },
+      // `pbiContainer` vient de Deneb. Sa version 2 le nomme `denebContainer`, mais traduit encore l'ancien nom.
+      { name: 'width', value: 1000, update: `max(pbiContainer.width - 30, ${COLUMNS.length * BOX.min + LAST * GAP})` },
+      { name: 'height', value: 600, update: `max(pbiContainer.height - 30, ${HEADER} + tallest * ${ROW})` },
+      { name: 'top', update: `max(0, (pbiContainer.scrollTop || 0) - ${PADDING})` },
+      { name: 'wished', update: each(wished) },
+      { name: 'boxes', update: each((i) => `wished[${i}] * min(1, (width - ${LAST * GAP}) / (${total}))`) },
+      { name: 'gap', update: `(width - (${COLUMNS.map((_, i) => `boxes[${i}]`).join(' + ')})) / ${LAST}` },
+      { name: 'lefts', update: each((i) => [...COLUMNS.slice(0, i).map((_, j) => `boxes[${j}]`), `${i} * gap`].join(' + ')) },
+      { name: 'rows', update: `height - ${HEADER}` },
       {
         name: 'hovered',
         value: null,
@@ -160,8 +178,8 @@ export function graphSpec({ kindColors, depthColors, depthWidths }: PowerBiStyle
           place('Source', 'from'),
           place('Target', 'to'),
           { type: 'filter', expr: 'isValid(datum.from) && isValid(datum.to)' },
-          { type: 'formula', as: 'x1', expr: `${SOURCE_COLUMN} * step + ${NODE_WIDTH}` },
-          { type: 'formula', as: 'x2', expr: `${TARGET_COLUMN} * step` },
+          { type: 'formula', as: 'x1', expr: `lefts[${SOURCE_COLUMN}] + boxes[${SOURCE_COLUMN}]` },
+          { type: 'formula', as: 'x2', expr: `lefts[${TARGET_COLUMN}]` },
           { type: 'formula', as: 'y1', expr: `${HEADER} + datum.from * rows` },
           { type: 'formula', as: 'y2', expr: `${HEADER} + datum.to * rows` },
           { type: 'linkpath', orient: 'horizontal', shape: 'diagonal', sourceX: 'x1', sourceY: 'y1', targetX: 'x2', targetY: 'y2' },
@@ -196,9 +214,9 @@ export function graphSpec({ kindColors, depthColors, depthWidths }: PowerBiStyle
         from: { data: 'placed' },
         encode: {
           update: {
-            x: { signal: 'datum.column * step' },
+            x: { signal: 'lefts[datum.column]' },
             y: { signal: `${HEADER} + datum.place * rows - ${NODE_HEIGHT / 2}` },
-            width: { value: NODE_WIDTH },
+            width: { signal: 'boxes[datum.column]' },
             height: { value: NODE_HEIGHT },
             cornerRadius: { value: 5 },
             fill: { value: '#ffffff' },
@@ -218,15 +236,28 @@ export function graphSpec({ kindColors, depthColors, depthWidths }: PowerBiStyle
         from: { data: 'placed' },
         encode: {
           update: {
-            x: { signal: 'datum.column * step + 10' },
+            x: { signal: 'lefts[datum.column] + 10' },
             y: { signal: `${HEADER} + datum.place * rows` },
             text: { field: 'label' },
-            limit: { value: NODE_WIDTH - 20 },
+            limit: { signal: 'boxes[datum.column] - 20' },
             opacity: { signal: `${LIT_NODE} ? 1 : 0.25` },
             baseline: { value: 'middle' },
             font: { value: 'Segoe UI' },
             fontSize: { value: 12 },
-            fill: { value: '#191919' },
+            fill: { value: INK },
+          },
+        },
+      },
+      {
+        // Cache ce qui défile dessous, et arrête aussi le pointeur.
+        type: 'rect',
+        encode: {
+          update: {
+            x: { value: -PADDING },
+            y: pinned(-PADDING),
+            width: { signal: `width + ${2 * PADDING}` },
+            height: { value: HEADER },
+            fill: { value: '#ffffff' },
           },
         },
       },
@@ -235,12 +266,26 @@ export function graphSpec({ kindColors, depthColors, depthWidths }: PowerBiStyle
         from: { data: 'headers' },
         encode: {
           update: {
-            x: { signal: 'datum.column * step' },
-            y: { value: 14 },
+            x: { signal: 'lefts[datum.column]' },
+            y: pinned(42),
             text: { field: 'text' },
             font: { value: 'Segoe UI' },
             fontSize: { value: 14 },
             fontWeight: { value: 'bold' },
+            fill: { value: INK },
+          },
+        },
+      },
+      {
+        // La couleur de la colonne est ici, pas dans son titre : celles des équipes et des rôles sont trop claires pour un texte.
+        type: 'rect',
+        from: { data: 'headers' },
+        encode: {
+          update: {
+            x: { signal: 'lefts[datum.column]' },
+            y: pinned(48),
+            width: { signal: 'boxes[datum.column]' },
+            height: { value: 3 },
             fill: { field: 'color' },
           },
         },
@@ -250,9 +295,9 @@ export function graphSpec({ kindColors, depthColors, depthWidths }: PowerBiStyle
         from: { data: 'legend' },
         encode: {
           update: {
-            x: { signal: 'datum.i * 180' },
-            x2: { signal: 'datum.i * 180 + 28' },
-            y: { signal: 'height - 12' },
+            x: { signal: 'datum.i * 210' },
+            x2: { signal: 'datum.i * 210 + 28' },
+            y: pinned(10),
             stroke: { field: 'color' },
             strokeWidth: { field: 'width' },
             strokeDash: { field: 'dash' },
@@ -264,13 +309,28 @@ export function graphSpec({ kindColors, depthColors, depthWidths }: PowerBiStyle
         from: { data: 'legend' },
         encode: {
           update: {
-            x: { signal: 'datum.i * 180 + 36' },
-            y: { signal: 'height - 12' },
+            x: { signal: 'datum.i * 210 + 36' },
+            y: pinned(10),
             text: { field: 'text' },
             baseline: { value: 'middle' },
             font: { value: 'Segoe UI' },
             fontSize: { value: 12 },
-            fill: { value: '#191919' },
+            fill: { value: INK },
+          },
+        },
+      },
+      {
+        type: 'text',
+        interactive: false,
+        encode: {
+          update: {
+            x: { signal: 'width / 2' },
+            y: { signal: 'height / 2' },
+            text: { signal: `data('dataset').length ? '' : ${JSON.stringify(labels.powerBi.emptyGraph)}` },
+            align: { value: 'center' },
+            font: { value: 'Segoe UI' },
+            fontSize: { value: 16 },
+            fill: { value: INK },
           },
         },
       },

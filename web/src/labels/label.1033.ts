@@ -422,7 +422,7 @@ export default {
     image: 'PNG image',
     note: 'The file contains the names shown.',
     powerBi: 'Power BI project',
-    powerBiNote: 'Extract, then open Access.pbip. The filters on users, teams and business units are not included.',
+    powerBiNote: 'Extract, then open Access.pbip. The report opens with the survey filters.',
     powerBiOnline: 'Online environments only, with an address ending in dynamics.com.',
     /** Dans les formats sans légende, ajouté au nom d'une table de lignes. */
     withRightsFrom: (name: string, table: string) => `${name} (rights of ${table})`,
@@ -467,9 +467,24 @@ export default {
     undecided: 'Undetermined rights for these choices: this does not mean access is denied.',
     partlyUnknown: 'Some of these rights are undetermined.',
     context: (environment: string, readOn: string) => `Environment: ${environment}. Last read: ${readOn}.`,
+    /** Éléments présélectionnés que l'environnement n'a plus sous ce nom. */
+    lost: (names: string) => `Survey choices not found, renamed or disabled since the export: ${names}.`,
+    /** À la place du graphe, dans son titre. */
+    tooLarge: (people: string, links: string) =>
+      `Graph too large to read: ${people} users, ${links} links. Choose fewer users, roles or entities to draw it.`,
+    /** Au milieu d'un graphe vide. */
+    emptyGraph: 'Nothing to draw: the title says why.',
     back: 'Back',
+    /** Vide toutes les listes de la page. */
+    clear: 'Clear all',
+    /** Page des explications, et bouton qui l'ouvre. */
+    readMe: 'Read me',
+    sections: { meaning: 'Scopes and accounts', missing: 'What this report does not show', privacy: 'Privacy' },
     notes: {
       graph: 'Shows which role each person holds, through which team, and what it opens.',
+      hover: 'Point at a name to highlight its paths.',
+      limit: (people: string, links: string, page: string) =>
+        `Above ${people} users or ${links} links, the graph waits for a narrower choice. The “${page}” page has no such limit.`,
       matrix: 'Widest scope given by the roles of each person, held directly or through a team, for the chosen action.',
       cells: '–: no right found. ?: undetermined right, which does not mean access is denied.',
       paths: 'Right-click a cell, then Drill through: the roles and teams that give this right.',
@@ -477,7 +492,7 @@ export default {
       teamOnly: 'Team only: the User level covers records owned by the team, not those of the person.',
       missing: 'Not included: hierarchy security, matrix ownership, record sharing, and which path is really useful. Use the tool for that.',
       unsure: '(?): restricted access mode. This account has fewer rights than shown.',
-      filters: 'Survey filters on users, teams and business units are not applied: use the lists below.',
+      filters: 'The lists open with the survey filters, as they were at export. For a chosen team, its members at that time are checked. “Clear all” removes these filters too.',
       readers: 'Anyone who opens this report sees everything the refresh account can read.',
     },
     /** Actions dont la règle demande plusieurs droits ou n'est pas vérifiée : ni accès, ni refus. */

@@ -196,14 +196,14 @@ function Graph({ access, url, options, onOptions, onEdit, onExport }: Props & { 
     edges: graph.edges.filter((e) => e.kind !== 'privilege' || edgeDepth(e, shownVerbs) !== Depth.None),
   });
 
-  /** Décrit l'enquête, pas le graphe affiché : le rapport a ses propres filtres. */
+  /** Décrit l'enquête, pas le graphe affiché : ses options n'y sont pas. */
   const powerBiProject = () => {
     const files = writePowerBi({
       name: survey.name,
       url,
       scope,
       targets,
-      roles: directory.roles,
+      engine,
       style: { kindColors: KIND_COLORS, depthColors: DEPTH_COLORS, depthWidths: DEPTH_WIDTHS },
     });
     return new Blob([zip(files, new Date())], { type: 'application/zip' });

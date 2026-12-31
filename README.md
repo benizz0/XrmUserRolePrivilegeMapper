@@ -161,24 +161,28 @@ ending in `dynamics.com` and the TDS endpoint enabled, as it is by default.
 
 1. Extract the archive, then open `Access.pbip`.
 2. Click **Refresh now** and sign in to Dataverse. If Power BI then reports pending changes, click **Apply changes**.
-3. Filter with the lists on the left.
+3. Filter with the lists on the left; type a name to find it. They open with the survey filters. **Clear all** empties them, except
+   the action of the table, which always has one.
 
-Two pages:
+Three pages:
 
 - **Access map**: a graph close to the one in the tool. Pointing at an item highlights everything that leads to it and everything
-  it opens.
+  it opens. Above 200 users or 5,000 links, nothing is drawn until the lists narrow the choice, and the title says so.
 - **Who can access what**: a table of users by business unit, with the widest scope each one has for the chosen action. "–" means no
   right found, "?" an undetermined right. Right-clicking a cell, then **Drill through**, shows the roles and teams that give this
-  right.
+  right. This table has no limit on the number of users.
+- **Read me**: how to read each page, and what the report does not show.
 
 "Team only" marks a role which, when received from a team, covers at User level only the records owned by that team. Two items with
 the same name are completed, for example with a login or a business unit. The environment and the date of the last read are at the
-top of each page.
+top of the graph and of the table.
 
 The report reads Dataverse again each time it is refreshed, with queries already written. It covers the entities, privileges, roles
-and actions of the survey, as they were when exporting. Three differences with the tool:
+and actions of the survey, as they were when exporting. The filters on users, teams and business units are chosen in advance in the
+lists, and can be changed. Three differences with the tool:
 
-- the filters on users, teams and business units are not included, nor are the options of the graph;
+- these choices date from the export. For a chosen team, only its members at that time are checked. An item renamed or disabled
+  since is no longer found: the report names it under the title. The options of the graph are not included;
 - it does not show hierarchy security, record ownership across business units, or which path prevails;
 - the graph uses Deneb, a visual that Power BI downloads from AppSource: the organization must allow it. The table does not need
   it.

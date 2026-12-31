@@ -1,8 +1,9 @@
 import { labels } from '../labels';
-import { depthFromMask, modeLimit, scopesOf } from './access';
+import { depthFromMask, modeLimit, scopesOf, type AccessEngine } from './access';
 import type { SurveyScope, Targets } from './graph';
 import { checkedAction } from './lineTables';
-import { AccessMode, Depth, MEMBER_INHERITS, type Action, type Role, type Securable, type User } from './model';
+import { AccessMode, Depth, MEMBER_INHERITS, type Action, type Securable, type User } from './model';
+import { defaultChoices, DIRECT, type Choice, type ChoiceKind } from './powerBiChoices';
 import { graphSpec, SCOPES, scopeLabel, type PowerBiStyle } from './powerBiGraph';
 
 /**
@@ -13,7 +14,8 @@ import { graphSpec, SCOPES, scopeLabel, type PowerBiStyle } from './powerBiGraph
  * masque de portée, portée d'un rôle reçu d'une équipe, modes d'accès restreints. Les requêtes ne font que joindre.
  * Hiérarchie, chemins sans effet et propriété matricielle n'y sont donc pas, et le rapport le dit.
  *
- * Les filtres de l'enquête sur les personnes, les équipes et les divisions ne sont pas repris : le rapport a ses segments.
+ * Entités, privilèges, rôles et actions : le projet n'a que ceux de l'enquête. Personnes, équipes et divisions y sont toutes, et
+ * les listes du rapport s'ouvrent sur les filtres de l'enquête : voir `powerBiChoices.ts`.
  */
 export interface PowerBiProject {
   name: string;
@@ -21,8 +23,7 @@ export interface PowerBiProject {
   url: string;
   scope: SurveyScope;
   targets: Targets;
-  /** Un rôle par racine suffit : les copies partagent ses privilèges. */
-  roles: readonly Role[];
+  engine: AccessEngine;
   style: PowerBiStyle;
 }
 
@@ -38,8 +39,11 @@ export function supportsPowerBi(url: string): boolean {
   }
 }
 
-/** À la place d'une équipe, pour un rôle attribué directement. Pas une chaîne vide : DAX la confond avec « rien ». */
-const DIRECT = '-';
+/**
+ * Au-delà, le graphe attend un choix plus étroit : 200 personnes font déjà neuf écrans. Choix de lisibilité, pas une règle de
+ * droits ; la matrice, elle, montre tout le monde.
+ */
+export const LIMITS = { people: 200, links: 5000 };
 /** Suffixe d'une attribution qui ne donne le niveau Utilisateur que pour les enregistrements de l'équipe. */
 const TEAM_ONLY = ':team';
 
@@ -110,9 +114,10 @@ const rank = (name: string): Column => ({ name, type: 'int64', hidden: true });
 const GRANT_ID = `[RoleId] & (if [TeamOnly] = 1 then ${mText(TEAM_ONLY)} else "")`;
 
 /** Requêtes partagées par les tables, non chargées dans le modèle. */
-function sharedQueries({ url, scope, targets, roles }: PowerBiProject): [string, string][] {
+function sharedQueries({ url, scope, targets, engine }: PowerBiProject): [string, string][] {
   const { options } = scope.survey;
   const words = labels.powerBi;
+  const { roles } = engine.directory;
   const keptRoles = [...new Set(roles.map((r) => r.rootId))].filter((rootId) => scope.role(rootId));
   const allRoles = keptRoles.length === new Set(roles.map((r) => r.rootId)).size;
   return [
@@ -329,7 +334,7 @@ function uniqueNames(items: readonly { name: string; more: string }[]): string[]
   return items.map(({ name, more }) => (counts.get(key(name))! > 1 ? `${name} (${more})` : name));
 }
 
-function modelTables({ scope, targets, style }: PowerBiProject, n: Names): Table[] {
+function modelTables({ scope, targets, style }: PowerBiProject, n: Names, choices: Choices): Table[] {
   const words = labels.powerBi;
   const rename = (from: string, to: string) => `{${mText(from)}, ${mText(to)}}`;
   const items = [
@@ -428,14 +433,53 @@ function modelTables({ scope, targets, style }: PowerBiProject, n: Names): Table
     {
       name: n.reading,
       hidden: true,
-      columns: [id('Environment'), id('ReadOn')],
+      columns: [id('Environment'), id('ReadOn'), id('Lost')],
       measures: [
-        { name: 'Context', hidden: true, dax: daxPhrase(words.context, `MAX(${daxColumn(n.reading, 'Environment')})`, `MAX(${daxColumn(n.reading, 'ReadOn')})`) },
+        {
+          name: 'Context',
+          hidden: true,
+          dax: [
+            `VAR _lost = MAX(${daxColumn(n.reading, 'Lost')})`,
+            'RETURN',
+            `\t${daxPhrase(words.context, `MAX(${daxColumn(n.reading, 'Environment')})`, `MAX(${daxColumn(n.reading, 'ReadOn')})`)}`,
+            `\t\t& IF(NOT ISBLANK(_lost), " " & ${daxPhrase(words.lost, '_lost')})`,
+          ].join('\n'),
+        },
       ],
-      // En temps universel : dans le service Power BI, l'heure locale est celle du serveur.
-      m: '#table(type table [Environment = text, ReadOn = text], {{Environment, DateTimeZone.ToText(DateTimeZone.UtcNow(), [Format="yyyy-MM-dd HH:mm", Culture="en-US"]) & " UTC"}})',
+      m: [
+        'let',
+        ...lostChoices(n, choices),
+        // En temps universel : dans le service Power BI, l'heure locale est celle du serveur.
+        '    ReadOn = DateTimeZone.ToText(DateTimeZone.UtcNow(), [Format="yyyy-MM-dd HH:mm", Culture="en-US"]) & " UTC"',
+        'in',
+        '    #table(type table [Environment = text, ReadOn = text, Lost = text], {{Environment, ReadOn, Lost}})',
+      ].join('\n'),
     },
     edgesTable(n),
+  ];
+}
+
+/**
+ * Une liste cherche son choix par son nom : après un changement de nom, elle ne le trouverait plus et la page perdrait ses droits
+ * sans rien dire. `Lost` nomme ces choix.
+ */
+function lostChoices(n: Names, choices: Choices): string[] {
+  const sources: Record<ChoiceKind, [query: string, id: string, name: string]> = {
+    units: ['Units', 'UnitId', 'UnitName'],
+    people: ['People', 'systemuserid', 'Label'],
+    teams: [mField(n.teams), 'TeamId', n.name],
+  };
+  const kinds = (Object.keys(sources) as ChoiceKind[]).filter((kind) => choices[kind]);
+  if (!kinds.length) return ['    Lost = null,'];
+  const known = kinds.map((kind) => {
+    const [query, idColumn, name] = sources[kind];
+    return `Table.RenameColumns(Table.SelectColumns(${query}, ${mList([idColumn, name])}), {{${mText(idColumn)}, "KnownId"}, {${mText(name)}, "KnownName"}})`;
+  });
+  return [
+    `    Chosen = ${mTable('Id = text, Name = text', kinds.flatMap((kind) => choices[kind]!.items.map((item) => [item.id, item.name])))},`,
+    `    Known = ${known.join(' & ')},`,
+    '    Gone = List.Sort(Table.Join(Chosen, {"Id", "Name"}, Known, {"KnownId", "KnownName"}, JoinKind.LeftAnti)[Name]),',
+    '    Lost = if List.IsEmpty(Gone) then null else Text.Combine(List.FirstN(Gone, 5), ", ") & (if List.Count(Gone) > 5 then ", …" else ""),',
   ];
 }
 
@@ -448,6 +492,7 @@ function accessMeasures(n: Names, { depthColors }: PowerBiStyle): Measure[] {
   const unknown = `MAX(${daxColumn(n.examined, 'Unknown')}) = 1`;
   const known = `MIN(${daxColumn(n.examined, 'Unknown')}) = 0 && NOT ISEMPTY(${tmdlName(n.examined)})`;
   const people = `CALCULATE(DISTINCTCOUNT(${daxColumn(n.held, 'PersonId')}), TREATAS(VALUES(${daxColumn(n.opened, 'GrantId')}), ${daxColumn(n.held, 'GrantId')}))`;
+  const distinct = (rows: string, table: string, ...columns: string[]) => `COUNTROWS(SUMMARIZE(${rows}, ${columns.map((c) => daxColumn(table, c)).join(', ')}))`;
   return [
     {
       name: n.widest,
@@ -489,6 +534,25 @@ function accessMeasures(n: Names, { depthColors }: PowerBiStyle): Measure[] {
       ].join('\n'),
     },
     {
+      // Compte ce que `LinkRank` dessinerait, sans le calculer trait par trait. Vide quand le graphe peut s'afficher.
+      name: 'TooLarge',
+      hidden: true,
+      dax: [
+        `VAR _held = CALCULATETABLE(${tmdlName(n.held)}, TREATAS(VALUES(${daxColumn(n.opened, 'GrantId')}), ${daxColumn(n.held, 'GrantId')}))`,
+        `VAR _opened = CALCULATETABLE(${tmdlName(n.opened)}, TREATAS(VALUES(${daxColumn(n.held, 'GrantId')}), ${daxColumn(n.opened, 'GrantId')}))`,
+        `VAR _inherited = FILTER(_held, ${daxColumn(n.held, 'TeamId')} <> ${daxText(DIRECT)})`,
+        `VAR _people = ${distinct('_held', n.held, 'PersonId')}`,
+        'VAR _links =',
+        `\tCOUNTROWS(_held) - COUNTROWS(_inherited)`,
+        `\t+ ${distinct('_inherited', n.held, 'PersonId', 'TeamId')}`,
+        `\t+ ${distinct('_inherited', n.held, 'TeamId', 'RoleId')}`,
+        `\t+ ${distinct('_opened', n.opened, 'RoleId', 'TargetId')}`,
+        'RETURN',
+        `\tIF(_people > ${LIMITS.people} || _links > ${LIMITS.links}, ${daxPhrase(words.tooLarge, '_people', '_links')})`,
+      ].join('\n'),
+    },
+    { name: 'GraphTitle', hidden: true, dax: 'COALESCE([TooLarge], [Summary])' },
+    {
       name: 'DetailTitle',
       hidden: true,
       dax: [
@@ -500,8 +564,8 @@ function accessMeasures(n: Names, { depthColors }: PowerBiStyle): Measure[] {
         `VAR _known = ${known}`,
         'RETURN',
         '\tIF(',
-        '\t\tISBLANK(_person),',
-        '\t\tIF(_names <> "", _names & " · ") & [Summary],',
+        '\t\tISBLANK(_person) || NOT ISBLANK([TooLarge]),',
+        '\t\tIF(_names <> "", _names & " · ") & [GraphTitle],',
         '\t\tSWITCH(',
         '\t\t\tTRUE(),',
         `\t\t\tNOT ISBLANK([WidestRank]), IF(ISBLANK(_scope), _names, ${daxPhrase(words.result, '_names', '_scope')}),`,
@@ -543,12 +607,15 @@ function edgesTable(n: Names): Table {
         // relit toutes les personnes pour chaque trait : 28 secondes au lieu de 2 pour 3 000 personnes, avec l'infobulle.
         name: 'LinkRank',
         dax: [
-          'SWITCH(',
-          `\t${at('Kind')},`,
-          `\t0, ${widest(opened(['PersonId', 'TeamId', 'RoleId']))},`,
-          `\t1, ${widest(opened(['PersonId', 'TeamId']))},`,
-          `\t2, ${widest(opened(['TeamId', 'RoleId']))},`,
-          `\t3, ${widest(...toTarget)}`,
+          'IF(',
+          '\tISBLANK([TooLarge]),',
+          '\tSWITCH(',
+          `\t\t${at('Kind')},`,
+          `\t\t0, ${widest(opened(['PersonId', 'TeamId', 'RoleId']))},`,
+          `\t\t1, ${widest(opened(['PersonId', 'TeamId']))},`,
+          `\t\t2, ${widest(opened(['TeamId', 'RoleId']))},`,
+          `\t\t3, ${widest(...toTarget)}`,
+          '\t)',
           ')',
         ].join('\n'),
       },
@@ -556,7 +623,8 @@ function edgesTable(n: Names): Table {
         name: 'LinkRights',
         dax: [
           'IF(',
-          `\t${at('Kind')} = 3,`,
+          // Vide lui aussi : sinon ce trait resterait dans les données du visuel.
+          `\t${at('Kind')} = 3 && ISBLANK([TooLarge]),`,
           '\tCONCATENATEX(',
           `\t\tCALCULATETABLE(SUMMARIZE(${tmdlName(n.opened)}, ${[n.action, 'ActionOrder', n.scope].map((c) => daxColumn(n.opened, c)).join(', ')}), ${toTarget.join(', ')}),`,
           `\t\t${daxColumn(n.opened, n.action)} & " (" & ${daxColumn(n.opened, n.scope)} & ")",`,
@@ -635,7 +703,8 @@ const DENEB = 'deneb7E15AEF80B9E4D4F8E12924291ECE89A';
 const json = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`;
 
 const literal = (value: string): object => ({ expr: { Literal: { Value: value } } });
-const literalText = (value: string): object => literal(`'${value.replace(/'/g, "''")}'`);
+const quoted = (value: string): string => `'${value.replace(/'/g, "''")}'`;
+const literalText = (value: string): object => literal(quoted(value));
 const source = (table: string): object => ({ Expression: { SourceRef: { Entity: table } } });
 const field = (kind: 'Column' | 'Measure', table: string, property: string, displayName = property) => ({
   field: { [kind]: { ...source(table), Property: property } },
@@ -656,10 +725,21 @@ const PANEL = 240;
 const MARGIN = 16;
 const LEFT = { x: MARGIN, width: PANEL };
 const MAIN = { x: PANEL + 2 * MARGIN, y: MARGIN, width: PAGE.width - PANEL - 3 * MARGIN, height: PAGE.height - 2 * MARGIN };
-const SLICER = { height: 70, step: 78 };
+const NOTES = { y: MARGIN, height: 132 };
+const BUTTONS = { y: 156, width: (PANEL - 8) / 2, height: 32 };
+const SLICER = { top: 200, height: 70, step: 78 };
+/** Page des explications, que les autres ouvrent par un bouton. */
+const README = 'readme';
 
 type Visuals = Record<string, object>;
-type Slicer = [name: string, table: string, column: string, title: string, chosen?: string];
+type Choices = ReturnType<typeof defaultChoices>;
+interface Selection {
+  names: string[];
+  inverted?: boolean;
+  /** Une seule valeur à la fois, et jamais aucune. */
+  single?: boolean;
+}
+type Slicer = [name: string, table: string, column: string, title: string, selection?: Selection];
 
 interface Page {
   name: string;
@@ -685,7 +765,7 @@ function inkOn(background: string): string {
   return 0.2126 * r! + 0.7152 * g! + 0.0722 * b! > 0.179 ? '#000000' : '#ffffff';
 }
 
-function reportPages(project: PowerBiProject, n: Names): Page[] {
+function reportPages(project: PowerBiProject, n: Names, choices: Choices): Page[] {
   const words = labels.powerBi;
   const { notes } = words;
   const { options } = project.scope.survey;
@@ -700,32 +780,59 @@ function reportPages(project: PowerBiProject, n: Names): Page[] {
     title: [{ properties: { show: literal('true'), text: measured(n.opened, title), titleWrap: literal('true'), fontColor: color(INK) } }],
     subTitle: [{ properties: { show: literal('true'), text: measured(n.reading, 'Context') } }],
   });
-  const run = (value: string, textStyle: object) => ({ textRuns: [{ value: oneLine(value), textStyle }] });
-  const textBox = (name: string, box: Pick<Box, 'y' | 'height'>, lines: readonly string[]): Visuals => ({
-    [name]: visual(name, 0, { ...LEFT, ...box }, {
-      visualType: 'textbox',
+  /** Police et couleur explicites : celles du thème de base sont fines et pâles. */
+  const run = (value: string, textStyle: object) => ({ textRuns: [{ value: oneLine(value), textStyle: { fontFamily: 'Segoe UI', color: INK, ...textStyle } }] });
+  const textBox = (name: string, order: number, box: Box, paragraphs: readonly object[]): Visuals => ({
+    [name]: visual(name, order, box, { visualType: 'textbox', objects: { general: [{ properties: { paragraphs } }] } }),
+  });
+  /** En haut du panneau : de quoi lire la page. Le reste est sur la page « À lire ». */
+  const intro = (name: string, lines: readonly string[]): Visuals =>
+    textBox(name, 0, { ...LEFT, ...NOTES }, [run(project.name, { fontWeight: 'bold', fontSize: '14pt' }), ...lines.map((line) => run(line, { fontSize: '9pt' }))]);
+  /** Deux boutons par ligne, sous les notes. */
+  const button = (name: string, place: 0 | 1, title: string, action: object, y = BUTTONS.y): Visuals => ({
+    [name]: visual(name, 1 + place, { ...BUTTONS, x: MARGIN + place * (BUTTONS.width + 8), y }, {
+      visualType: 'actionButton',
       objects: {
-        general: [{ properties: { paragraphs: [run(project.name, { fontWeight: 'bold', fontSize: '14pt' }), ...lines.map((line) => run(line, { fontSize: '9pt' }))] } }],
+        text: [
+          { properties: { show: literal('true') } },
+          {
+            properties: { text: literalText(title), fontSize: literal('11D'), fontColor: color('#ffffff'), horizontalAlignment: literalText('center') },
+            selector: { id: 'default' },
+          },
+        ],
+        icon: [{ properties: { show: literal('false') } }],
+        fill: [{ properties: { show: literal('true') } }, { properties: { fillColor: color('#444444'), transparency: literal('0D') }, selector: { id: 'default' } }],
+        outline: [{ properties: { show: literal('false') } }],
+      },
+      visualContainerObjects: {
+        background: [{ properties: { show: literal('false') } }],
+        visualLink: [{ properties: { show: literal('true'), ...action } }],
       },
     }),
   });
-  /** Empilés en bas du panneau. Avec `chosen`, une seule valeur à la fois. */
+  const goTo = (page: string) => ({ type: literalText('PageNavigation'), navigationSection: literalText(page) });
+  const toReadMe = (name: string, place: 0 | 1): Visuals => button(name, place, words.readMe, goTo(README));
+  const clear = (name: string): Visuals => button(name, 1, words.clear, { type: literalText('ClearAllSlicers') });
+  /** Empilés sous les boutons, chacun avec ce qu'il a de choisi à l'ouverture. Une liste à choix multiple a sa recherche. */
   const slicers = (prefix: string, list: readonly Slicer[]): Visuals =>
     Object.fromEntries(
-      list.map(([name, table, column, title, chosen], i) => [
+      list.map(([name, table, column, title, selection], i) => [
         prefix + name,
-        visual(prefix + name, i + 1, { ...LEFT, y: PAGE.height - MARGIN - SLICER.height - (list.length - 1 - i) * SLICER.step, height: SLICER.height }, {
+        visual(prefix + name, i + 3, { ...LEFT, y: SLICER.top + i * SLICER.step, height: SLICER.height }, {
           visualType: 'slicer',
           query: { queryState: { Values: { projections: [{ ...field('Column', table, column), active: true }] } } },
           objects: {
-            data: [{ properties: { mode: literalText('Dropdown') } }],
+            data: [{ properties: { mode: literalText('Dropdown'), ...(selection?.inverted && { isInvertedSelectionMode: literal('true') }) } }],
             header: [{ properties: { show: literal('false') } }],
-            ...(chosen === undefined
-              ? {}
-              : {
-                  selection: [{ properties: { strictSingleSelect: literal('true') } }],
-                  general: [{ properties: { filter: { filter: only(table, column, chosen) } } }],
-                }),
+            ...(selection?.single && { selection: [{ properties: { strictSingleSelect: literal('true') } }] }),
+            general: [
+              {
+                properties: {
+                  ...(!selection?.single && { selfFilterEnabled: literal('true') }),
+                  ...(selection && { filter: { filter: keep(table, column, selection) } }),
+                },
+              },
+            ],
           },
           visualContainerObjects: { title: [{ properties: { show: literal('true'), text: literalText(title), fontColor: color(INK) } }] },
         }),
@@ -807,63 +914,75 @@ function reportPages(project: PowerBiProject, n: Names): Page[] {
       }),
     };
   };
-  const back = (): Visuals => ({
-    back: visual('back', 1, { ...LEFT, y: MARGIN, height: 40 }, {
-      visualType: 'actionButton',
-      objects: {
-        text: [
-          { properties: { show: literal('true') } },
-          {
-            properties: { text: literalText(words.back), fontSize: literal('11D'), fontColor: color('#ffffff'), horizontalAlignment: literalText('center') },
-            selector: { id: 'default' },
-          },
-        ],
-        icon: [
-          { properties: { show: literal('false') } },
-          { properties: { shapeType: literalText('back'), placement: literalText('left') }, selector: { id: 'default' } },
-        ],
-        fill: [{ properties: { show: literal('true') } }, { properties: { fillColor: color('#444444'), transparency: literal('0D') }, selector: { id: 'default' } }],
-        outline: [{ properties: { show: literal('false') } }],
-      },
-      visualContainerObjects: {
-        background: [{ properties: { show: literal('false') } }],
-        visualLink: [{ properties: { show: literal('true'), type: literalText('Back') } }],
-      },
-    }),
-  });
   const undetermined = undeterminedNote(project.targets, options.verbs);
   const actions = studiedActions(project.targets, options.verbs);
+  const preset = (kind: ChoiceKind): Selection | undefined => {
+    const choice: Choice | undefined = choices[kind];
+    return choice && { names: choice.items.map((item) => item.name), inverted: choice.inverted };
+  };
   const people: Slicer[] = [
-    ['units', n.people, n.unit, n.unit],
-    ['people', n.people, n.name, n.people],
+    ['units', n.people, n.unit, n.unit, preset('units')],
+    ['people', n.people, n.name, n.people, preset('people')],
+  ];
+  /** Propre à cette enquête, donc sur la page du graphe elle-même : un trait absent passerait pour un refus. */
+  const warning = (name: string, y: number): Visuals =>
+    undetermined.length ? textBox(name, 9, { ...LEFT, y, height: PAGE.height - MARGIN - y }, undetermined.map((line) => run(line, { fontSize: '9pt' }))) : {};
+  const sections: [title: string, lines: readonly string[]][] = [
+    [words.page, [notes.graph, notes.hover, notes.limit(LIMITS.people.toLocaleString(labels.locale), LIMITS.links.toLocaleString(labels.locale), words.matrix)]],
+    [words.matrix, [notes.matrix, notes.cells, notes.paths]],
+    [words.detail, [notes.detail]],
+    [words.sections.meaning, [notes.teamOnly, notes.unsure, ...undetermined]],
+    [words.sections.missing, [notes.missing, ...(preset('units') || preset('people') || preset('teams') ? [notes.filters] : [])]],
+    [words.sections.privacy, [notes.readers]],
   ];
   return [
     {
       name: 'access',
       title: words.page,
       visuals: {
-        ...textBox('notes', { y: MARGIN, height: 396 }, [notes.graph, notes.teamOnly, notes.missing, notes.unsure, notes.filters, notes.readers, ...undetermined]),
+        ...intro('notes', [notes.graph]),
+        ...toReadMe('readMe', 0),
+        ...clear('clear'),
         ...slicers('', [
           ...people,
-          ['teams', n.teams, n.name, n.teams],
+          ['teams', n.teams, n.name, n.teams, preset('teams')],
           ['roles', n.roles, n.name, n.roles],
           ['targets', n.targets, n.name, n.targets],
           ['actions', n.actions, n.action, n.action],
         ]),
-        ...graph('graph', 'Summary'),
+        ...warning('undetermined', SLICER.top + 6 * SLICER.step),
+        ...graph('graph', 'GraphTitle'),
       },
     },
     {
       name: 'matrix',
       title: words.matrix,
       visuals: {
-        ...textBox('matrixNotes', { y: MARGIN, height: 552 }, [notes.matrix, notes.cells, notes.teamOnly, notes.paths, notes.missing, notes.unsure, notes.filters, notes.readers]),
+        ...intro('matrixNotes', [notes.cells, notes.paths]),
+        ...toReadMe('matrixReadMe', 0),
+        ...clear('matrixClear'),
         ...slicers('matrix-', [
-          ['actions', n.actions, n.action, n.action, labels.actions[actions.includes('Read') ? 'Read' : (actions[0] ?? 'Read')]],
+          ['actions', n.actions, n.action, n.action, { names: [labels.actions[actions.includes('Read') ? 'Read' : (actions[0] ?? 'Read')]], single: true }],
           ...people,
           ['targets', n.targets, n.name, n.targets],
         ]),
         ...matrix(),
+      },
+    },
+    {
+      name: README,
+      title: words.readMe,
+      visuals: {
+        // En lecture, la page d'extraction n'a pas d'onglet : sans ce bouton, on ne pourrait pas y revenir.
+        ...button('readMeBack', 0, words.back, { type: literalText('Back') }, MARGIN),
+        ...textBox('explanations', 0, { x: MARGIN, y: 56, width: 1100, height: PAGE.height - MARGIN - 56 }, [
+          run(project.name, { fontWeight: 'bold', fontSize: '18pt' }),
+          ...sections.flatMap(([title, lines]) => [
+            run(' ', { fontSize: '8pt' }),
+            run(title, { fontWeight: 'bold', fontSize: '13pt' }),
+            ...lines.map((line) => run(line, { fontSize: '11pt' })),
+          ]),
+        ]),
       },
     },
     {
@@ -872,29 +991,31 @@ function reportPages(project: PowerBiProject, n: Names): Page[] {
       title: words.detail,
       settings: { visibility: 'HiddenInViewMode', ...drillFrom([[n.people, n.name], [n.targets, n.name]]) },
       visuals: {
-        ...back(),
-        ...textBox('detailNotes', { y: MARGIN + 56, height: 540 }, [notes.detail, notes.teamOnly, notes.missing, notes.unsure, notes.readers, ...undetermined]),
+        ...intro('detailNotes', [notes.detail]),
+        // Pas l'action « Précédent » de Power BI : après un détour par « À lire », elle y renverrait.
+        ...button('back', 0, words.back, goTo('matrix')),
+        ...toReadMe('detailReadMe', 1),
+        ...warning('detailUndetermined', SLICER.top),
         ...graph('detailGraph', 'DetailTitle'),
       },
     },
   ];
 }
 
-/** Filtre qui ne garde qu'une valeur d'une colonne. */
-const only = (table: string, column: string, value: string): object => ({
-  Version: 2,
-  From: [{ Name: 't', Entity: table, Type: 0 }],
-  Where: [
-    {
-      Condition: {
-        In: {
-          Expressions: [{ Column: { Expression: { SourceRef: { Source: 't' } }, Property: column } }],
-          Values: [[{ Literal: { Value: `'${value.replace(/'/g, "''")}'` } }]],
-        },
-      },
+/** Filtre d'une liste : ces valeurs d'une colonne, ou toutes sauf elles. */
+function keep(table: string, column: string, { names, inverted }: Selection): object {
+  const among = {
+    In: {
+      Expressions: [{ Column: { Expression: { SourceRef: { Source: 't' } }, Property: column } }],
+      Values: names.map((name) => [{ Literal: { Value: quoted(oneLine(name)) } }]),
     },
-  ],
-});
+  };
+  return {
+    Version: 2,
+    From: [{ Name: 't', Entity: table, Type: 0 }],
+    Where: [{ Condition: inverted ? { Not: { Expression: among } } : among }],
+  };
+}
 
 /** Colonnes dont une valeur, choisie sur une autre page, ouvre celle-ci. */
 function drillFrom(columns: readonly [table: string, column: string][]): object {
@@ -911,11 +1032,12 @@ function drillFrom(columns: readonly [table: string, column: string][]): object 
 
 export function writePowerBi(project: PowerBiProject): ProjectFiles {
   const n = names();
-  const tables = modelTables(project, n);
+  const choices = defaultChoices(project.scope, project.engine);
+  const tables = modelTables(project, n, choices);
   const shared = sharedQueries(project);
   const report = 'Access.Report';
   const model = 'Access.SemanticModel';
-  const pages = reportPages(project, n);
+  const pages = reportPages(project, n, choices);
   const files: ProjectFiles = new Map([
     ['Access.pbip', json({ $schema: `${SCHEMAS}/pbip/pbipProperties/1.0.0/schema.json`, version: '1.0', artifacts: [{ report: { path: report } }], settings: { enableAutoRecovery: true } })],
     [`${model}/definition.pbism`, json({ $schema: `${SCHEMAS}/item/semanticModel/definitionProperties/1.0.0/schema.json`, version: '4.2', settings: {} })],

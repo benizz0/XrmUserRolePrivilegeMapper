@@ -7,8 +7,9 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 ## [Non publié]
 
 - Export vers Power BI, pour un environnement en ligne : un projet dont les requêtes relisent Dataverse, avec un graphe proche de
-  celui de l'outil et un tableau « Qui accède à quoi » par personne et par entité. Il ne reprend pas les filtres sur les personnes
-  et ne montre pas la sécurité hiérarchique.
+  celui de l'outil et un tableau « Qui accède à quoi » par personne et par entité. Ses listes s'ouvrent sur les filtres de
+  l'enquête. Il ne montre pas la sécurité hiérarchique. Au-delà de 200 personnes ou de 5 000 liens, son graphe attend un choix plus
+  étroit.
 - Import des relations : une case masque les relations natives, pour ne garder que les personnalisées.
 - Filtres : la description d'une enquête s'agrandit seulement en hauteur et ne passe plus sous la liste.
 - Liens entre entités : chaque entité se choisit dans une liste avec recherche, par nom d'affichage ou nom logique.

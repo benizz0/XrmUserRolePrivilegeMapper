@@ -1,31 +1,42 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { AccessEngine } from '../src/core/access';
 import { scopedTargets, SurveyScope } from '../src/core/graph';
-import { Depth, type Directory, type EntityInfo } from '../src/core/model';
-import { supportsPowerBi, writePowerBi, type ProjectFiles } from '../src/core/powerBi';
+import { Depth, type Assignments, type Directory, type EntityInfo } from '../src/core/model';
+import { LIMITS, supportsPowerBi, writePowerBi, type ProjectFiles } from '../src/core/powerBi';
 import { graphSpec, SCOPES, scopeLabel } from '../src/core/powerBiGraph';
-import { createSurvey, type Survey } from '../src/core/survey';
-import { loadDirectory } from '../src/data/directory';
+import { defaultChoices } from '../src/core/powerBiChoices';
+import { createSurvey, type FilterMode, type Survey } from '../src/core/survey';
+import { loadAssignments, loadDirectory } from '../src/data/directory';
 import { createDemoGateway } from '../src/gateway/demoHost';
 import { labels, setLanguage } from '../src/labels';
 import { DEPTH_COLORS, DEPTH_WIDTHS, KIND_COLORS } from '../src/ui/labels';
 
 let directory: Directory;
+let assignments: Assignments;
+let engine: AccessEngine;
 beforeAll(async () => {
-  directory = await loadDirectory(createDemoGateway());
+  const gateway = createDemoGateway();
+  directory = await loadDirectory(gateway);
+  assignments = await loadAssignments(gateway, directory, directory.users.map((u) => u.id), directory.entities);
+  engine = new AccessEngine(directory, assignments);
 });
 afterEach(() => setLanguage(1036));
 
-function projectOf(configure: (survey: Survey) => void = () => undefined, rename: (e: EntityInfo) => EntityInfo = (e) => e): ProjectFiles {
+type Configure = (survey: Survey) => void;
+function scopeOf(configure: Configure = () => undefined): SurveyScope {
   const survey = createSurvey('Test', 'Démo', '');
   configure(survey);
-  const scope = new SurveyScope(directory, survey);
+  return new SurveyScope(directory, survey);
+}
+function projectOf(configure?: Configure, rename: (e: EntityInfo) => EntityInfo = (e) => e): ProjectFiles {
+  const scope = scopeOf(configure);
   const targets = scopedTargets(directory, scope);
   return writePowerBi({
     name: "L'enquête",
     url: 'https://demo.crm.dynamics.com/',
     scope,
     targets: { ...targets, entities: targets.entities.map(rename) },
-    roles: directory.roles,
+    engine,
     style: { kindColors: KIND_COLORS, depthColors: DEPTH_COLORS, depthWidths: DEPTH_WIDTHS },
   });
 }
@@ -73,13 +84,15 @@ describe('projet Power BI', () => {
   });
 
   it("un droit indéterminé est annoncé : son absence du graphe passerait pour un refus", () => {
-    const notes = (files: ProjectFiles) => files.get('Access.Report/definition/pages/access/visuals/notes/visual.json')!;
-    const announced = notes(projectOf());
-    expect(announced).toContain(labels.powerBi.undetermined('§', '§').split('§')[0]);
-    expect(announced).toContain(directory.entities.find((e) => e.logicalName === 'quotedetail')!.displayName);
+    const phrase = labels.powerBi.undetermined('§', '§').split('§')[0]!;
+    const drawn = (files: ProjectFiles) => [...files].filter(([path, text]) => path.endsWith('visual.json') && text.includes(phrase));
+    const announced = drawn(projectOf());
+    // Sur les deux pages qui ont un graphe, et dans les explications.
+    expect(announced.map(([path]) => /pages\/(\w+)\//.exec(path)![1]).sort()).toEqual(['access', 'detail', 'readme']);
+    const name = directory.entities.find((e) => e.logicalName === 'quotedetail')!.displayName;
+    for (const [path, text] of announced) expect(text, path).toContain(name);
     // Lire et écrire une ligne sont connus : rien à annoncer.
-    const known = notes(projectOf((survey) => (survey.options.verbs = ['Read', 'Write'])));
-    expect(known).not.toContain(labels.powerBi.undetermined('§', '§').split('§')[0]);
+    expect(drawn(projectOf((survey) => (survey.options.verbs = ['Read', 'Write'])))).toEqual([]);
   });
 
   it('un masque de portée garde sa valeur la plus large', () => {
@@ -191,7 +204,7 @@ describe('projet Power BI', () => {
     const measures = tables(files).flatMap((text) => [...text.matchAll(/^\tmeasure '(.+?)'/gm)].map((m) => m[1]!.toLowerCase()));
     expect(new Set(measures).size).toBe(measures.length);
     const report = [...files].filter(([path]) => /\/(?:visual|page)\.json$/.test(path));
-    expect(report).toHaveLength(3 + 8 + 6 + 3);
+    expect(report).toHaveLength(4 + 11 + 8 + 2 + 5);
     for (const [path, text] of report) {
       for (const [table, property] of fieldsIn(JSON.parse(text))) expect(model.get(table)?.has(property), `${path} : ${table}.${property}`).toBe(true);
     }
@@ -226,9 +239,54 @@ describe('projet Power BI', () => {
     expect(chosen(projectOf((survey) => (survey.options.verbs = ['Write', 'Delete'])))).toBe(`'${labels.actions.Write}'`);
   });
 
+  it('chaque liste a sa recherche, sauf celle qui impose une seule action', () => {
+    const search = (files: ProjectFiles, pageName: string, name: string) =>
+      visualOf(files, pageName, name).visual.objects.general[0].properties.selfFilterEnabled?.expr.Literal.Value;
+    const files = projectOf();
+    for (const name of ['units', 'people', 'teams', 'roles', 'targets', 'actions']) expect(search(files, 'access', name), name).toBe('true');
+    for (const name of ['units', 'people', 'targets']) expect(search(files, 'matrix', `matrix-${name}`), name).toBe('true');
+    expect(search(files, 'matrix', 'matrix-actions')).toBeUndefined();
+  });
+
+  it('les visuels tiennent dans la page sans se recouvrir, et un bouton ouvre une page qui existe', () => {
+    const files = projectOf();
+    const { pageOrder } = JSON.parse(files.get('Access.Report/definition/pages/pages.json')!) as { pageOrder: string[] };
+    for (const name of pageOrder) {
+      const { width, height } = page(files, name);
+      const visuals = [...files].filter(([path]) => path.startsWith(`Access.Report/definition/pages/${name}/visuals/`)).map(([, text]) => JSON.parse(text));
+      visuals.forEach(({ name: visual, position: a, visual: { visualContainerObjects } }, i) => {
+        expect(a.x >= 0 && a.y >= 0 && a.x + a.width <= width && a.y + a.height <= height, `${name}/${visual}`).toBe(true);
+        for (const { name: other, position: b } of visuals.slice(i + 1)) {
+          const apart = a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
+          expect(apart, `${name} : ${visual} et ${other}`).toBe(true);
+        }
+        const target = visualContainerObjects?.visualLink?.[0].properties.navigationSection?.expr.Literal.Value;
+        if (target) expect(pageOrder).toContain(target.slice(1, -1));
+      });
+      expect(new Set(visuals.map((v) => v.position.tabOrder)).size, name).toBe(visuals.length);
+    }
+  });
+
+  it.each([1033, 1036])('%i : un graphe trop grand ne dessine aucun trait, et son titre le dit', (lcid) => {
+    setLanguage(lcid);
+    const files = projectOf();
+    const { edges, opened, tooLarge } = labels.powerBi;
+    const measure = (table: string, name: string) => tableOf(files, table).split(`measure '${name}' =`)[1]!.split(/^\tmeasure |^\tcolumn /m)[0]!;
+    // Une seule des deux mesures remplie garderait le trait.
+    for (const name of ['LinkRank', 'LinkRights']) expect(measure(edges, name), name).toContain('ISBLANK([TooLarge])');
+    expect(measure(opened, 'TooLarge')).toContain(`_people > ${LIMITS.people} || _links > ${LIMITS.links}`);
+    expect(measure(opened, 'TooLarge')).toContain(tooLarge('§', '§').split('§')[0]);
+    expect(measure(opened, 'GraphTitle')).toContain('[TooLarge]');
+    expect(measure(opened, 'DetailTitle')).toContain('[GraphTitle]');
+    // La matrice montre tout le monde : son titre ne parle pas de la limite.
+    expect(measure(opened, 'Summary')).not.toContain('[TooLarge]');
+    const explanations = files.get('Access.Report/definition/pages/readme/visuals/explanations/visual.json')!;
+    expect(explanations).toContain(LIMITS.links.toLocaleString(labels.locale));
+  });
+
   it("d'une case de la matrice, la page d'extraction reçoit la personne et l'entité", () => {
     const files = projectOf();
-    expect(JSON.parse(files.get('Access.Report/definition/pages/pages.json')!).pageOrder).toEqual(['access', 'matrix', 'detail']);
+    expect(JSON.parse(files.get('Access.Report/definition/pages/pages.json')!).pageOrder).toEqual(['access', 'matrix', 'readme', 'detail']);
     const detail = page(files, 'detail');
     const { kinds, powerBi: words } = labels;
     expect(detail.visibility).toBe('HiddenInViewMode');
@@ -239,6 +297,10 @@ describe('projet Power BI', () => {
     const { queryState } = visualOf(files, 'matrix', 'matrix').visual.query;
     expect(fieldsIn(queryState)).toEqual([[kinds.user, words.unit], [kinds.user, words.name], [words.targets, words.name], [words.opened, words.widest]]);
     expect(page(files, 'access').pageBinding).toBeUndefined();
+    // La page d'extraction n'a pas d'onglet en lecture : on en sort, et on y revient depuis « À lire », par un bouton.
+    const link = (pageName: string, name: string) => visualOf(files, pageName, name).visual.visualContainerObjects.visualLink[0].properties;
+    expect(link('detail', 'back').navigationSection.expr.Literal.Value).toBe("'matrix'");
+    expect(link('readme', 'readMeBack').type.expr.Literal.Value).toBe("'Back'");
   });
 
   it.each([1033, 1036])('%i : les phrases calculées gardent leurs guillemets et leurs valeurs', (lcid) => {
@@ -250,7 +312,8 @@ describe('projet Power BI', () => {
     // Hors des textes, il ne reste ni guillemet seul ni mot d'une phrase.
     expect(summary.replace(/"(?:[^"]|"")*"/g, '')).not.toContain('"');
     const context = tableOf(files, labels.powerBi.reading).split("measure 'Context' =")[1]!.split('isHidden')[0]!;
-    expect(fieldNames(context)).toEqual(['Environment', 'ReadOn']);
+    expect(fieldNames(context)).toEqual(['Lost', 'Environment', 'ReadOn']);
+    expect(context.replace(/"(?:[^"]|"")*"/g, '')).not.toContain('"');
   });
 
   it('un texte avec apostrophe reste un seul littéral, et la description du graphe se relit', () => {
@@ -260,6 +323,15 @@ describe('projet Power BI', () => {
     const inner = literal.slice(1, -1);
     expect(inner.replace(/''/g, '')).not.toContain("'");
     expect(JSON.parse(inner.replace(/''/g, "'")).data[0]).toEqual({ name: 'dataset' });
+  });
+
+  it('les textes du graphe se lisent : la couleur des équipes et des rôles est trop claire pour un titre', () => {
+    const { marks } = graphSpec({ kindColors: KIND_COLORS, depthColors: DEPTH_COLORS, depthWidths: DEPTH_WIDTHS }) as {
+      marks: { type: string; encode: { update: { fill?: unknown } } }[];
+    };
+    const texts = marks.filter((mark) => mark.type === 'text');
+    expect(texts).toHaveLength(4);
+    for (const { encode } of texts) expect(encode.update.fill).toEqual({ value: '#191919' });
   });
 
   it('la description du graphe ne cite que des données déclarées avant : Vega ne le signalerait que dans Power BI', () => {
@@ -279,5 +351,103 @@ describe('projet Power BI', () => {
       expect(declared.has(name!), name).toBe(true);
       expect(['SourceKey', 'TargetKey']).toContain(field);
     }
+  });
+});
+
+describe("filtres de l'enquête dans les listes du rapport", () => {
+  type Kind = 'businessUnits' | 'users' | 'teams';
+  const refsOf = (kind: Kind, names: string[]) =>
+    names.map((name) => ({ id: directory[kind].find((x) => x.name === name)!.id, key: name, label: name }));
+  const filter = (kind: Kind, names: string[], mode: FilterMode = 'include'): Configure => (survey) => {
+    survey.filters[kind] = { mode, order: 'auto', refs: refsOf(kind, names) };
+  };
+  const all = (...steps: Configure[]): Configure => (survey) => steps.forEach((step) => step(survey));
+  /** Ce qu'une liste a de choisi, ou rien. */
+  const chosenIn = (files: ProjectFiles, name: string, visual: string) => {
+    const { general, data } = visualOf(files, name, visual).visual.objects;
+    const condition = general[0].properties.filter?.filter.Where[0].Condition;
+    if (!condition) return null;
+    const among = condition.Not?.Expression ?? condition;
+    // La liste et son filtre doivent dire la même chose, sinon le premier clic du lecteur inverserait son choix.
+    expect(Boolean(data[0].properties.isInvertedSelectionMode)).toBe(Boolean(condition.Not));
+    const names: string[] = among.In.Values.map(([value]: [{ Literal: { Value: string } }]) => value.Literal.Value.slice(1, -1).replace(/''/g, "'"));
+    return { inverted: Boolean(condition.Not), names };
+  };
+  const shows = (choice: ReturnType<typeof chosenIn>, name: string) => !choice || choice.names.includes(name) !== choice.inverted;
+
+  it('sans filtre, rien de choisi, et le rapport ne parle pas de filtres', () => {
+    const files = projectOf();
+    for (const visual of ['units', 'people', 'teams', 'matrix-units', 'matrix-people']) {
+      expect(chosenIn(files, visual.startsWith('matrix') ? 'matrix' : 'access', visual), visual).toBeNull();
+    }
+    const missing = (part: ProjectFiles) => JSON.stringify(visualOf(part, 'readme', 'explanations')).includes(labels.powerBi.notes.filters);
+    expect(missing(files)).toBe(false);
+    expect(missing(projectOf(filter('teams', ['Direction'])))).toBe(true);
+    expect(tableOf(files, labels.powerBi.reading)).toContain('Lost = null,');
+  });
+
+  const cases: [string, Configure][] = [
+    ['une division et ses divisions enfants', filter('businessUnits', ['France'])],
+    ['une division seule', all(filter('businessUnits', ['France']), (s) => (s.options.includeChildBusinessUnits = false))],
+    ['une division exclue', filter('businessUnits', ['France'], 'exclude')],
+    ['des personnes', filter('users', ['Marc Leroy', 'Lina Audit'])],
+    ['des personnes exclues', filter('users', ['Marc Leroy', 'Lina Audit'], 'exclude')],
+    ['une équipe', filter('teams', ['Projet Atlas'])],
+    ['une équipe exclue', filter('teams', ['Projet Atlas'], 'exclude')],
+    ['une équipe et une personne', all(filter('teams', ['Projet Atlas']), filter('users', ['Tom Wauters']))],
+    ['une équipe sauf une personne', all(filter('teams', ['Projet Atlas']), filter('users', ['Marc Leroy'], 'exclude'))],
+    ['une équipe dans une division', all(filter('teams', ['Projet Atlas']), filter('businessUnits', ['France']))],
+    ['une équipe, équipes masquées', all(filter('teams', ['Projet Atlas']), (s) => (s.options.hideTeams = true))],
+    ["les comptes désactivés et d'application", all(filter('users', ['Claire Dumas'], 'exclude'), (s) => Object.assign(s.options, { includeDisabledUsers: true, includeApplicationUsers: true }))],
+  ];
+  it.each(cases)("%s : les deux pages s'ouvrent sur les personnes que montre l'outil", (_, configure) => {
+    const files = projectOf(configure);
+    const scope = scopeOf(configure);
+    const { options } = scope.survey;
+    const unitOf = new Map(directory.businessUnits.map((u) => [u.id, u.name]));
+    // Les noms inventés sont tous différents : seul le mode d'accès restreint les complète.
+    const labelOf = (name: string) => (['Lina Audit', 'Yann Exploitation'].includes(name) ? `${name} ${labels.powerBi.unsure}` : name);
+    const inReport = directory.users.filter((u) => (options.includeDisabledUsers || !u.disabled) && (options.includeApplicationUsers || !u.application));
+    const expected = directory.users.filter((u) => scope.user(u, engine.teamsWithRoles(u.id))).map((u) => u.name);
+    expect(expected.length).toBeGreaterThan(0);
+    for (const [name, prefix] of [['access', ''], ['matrix', 'matrix-']] as const) {
+      const units = chosenIn(files, name, `${prefix}units`);
+      const people = chosenIn(files, name, `${prefix}people`);
+      const shown = inReport.filter((u) => shows(units, unitOf.get(u.businessUnitId)!) && shows(people, labelOf(u.name))).map((u) => u.name);
+      expect(shown, name).toEqual(expected);
+    }
+    const teams = chosenIn(files, 'access', 'teams');
+    if (options.hideTeams) expect(teams).toBeNull();
+    else for (const team of directory.teams) expect(shows(teams, team.name), team.name).toBe(scope.drawsTeam(team.id));
+    // Les rôles attribués directement restent dessinés, comme dans l'outil.
+    expect(shows(teams, labels.powerBi.direct)).toBe(true);
+  });
+
+  it('un homonyme est cherché sous son nom complété, comme `Unique` le fait à la lecture', () => {
+    const twin = { ...directory.users.find((u) => u.name === 'Marc Leroy')!, id: 'aaaaaaaa-0000-0000-0000-000000000001', name: 'MARC LEROY ', login: '' };
+    const twins: Directory = {
+      ...directory,
+      users: [...directory.users, twin],
+      teams: [...directory.teams, { ...directory.teams[0]!, id: 'aaaaaaaa-0000-0000-0000-000000000002' }],
+    };
+    const survey = createSurvey('Test', 'Démo', '');
+    survey.filters.users.refs = [...refsOf('users', ['Marc Leroy']), { id: twin.id, key: '', label: twin.name }];
+    survey.filters.teams = { mode: 'exclude', order: 'auto', refs: refsOf('teams', [directory.teams[0]!.name]) };
+    const choices = defaultChoices(new SurveyScope(twins, survey), new AccessEngine(twins, assignments));
+    const marc = directory.users.find((u) => u.name === 'Marc Leroy')!;
+    // Sans identifiant de connexion, seul le GUID départage, et l'autre nom n'est plus en double à cette étape.
+    expect(choices.people!.items.map((i) => i.name)).toEqual([`Marc Leroy (${marc.login})`, 'MARC LEROY ']);
+    const [first] = directory.teams;
+    const unit = directory.businessUnits.find((u) => u.id === first!.businessUnitId)!.name;
+    expect(choices.teams!.items.map((i) => i.name)).toEqual([`${first!.name} (${unit}) (${first!.id})`]);
+  });
+
+  it("un choix disparu ne montre pas tout le monde, et le rapport nomme ceux qu'il ne trouve plus", () => {
+    const ghost = { id: 'aaaaaaaa-0000-0000-0000-000000000003', key: 'x', label: 'Division supprimée' };
+    const files = projectOf((survey) => (survey.filters.businessUnits.refs = [ghost]));
+    expect(chosenIn(files, 'access', 'units')).toEqual({ inverted: false, names: [ghost.label] });
+    const reading = tableOf(files, labels.powerBi.reading);
+    expect(reading).toContain(`{"${ghost.id}", "${ghost.label}"}`);
+    expect(reading).toContain('JoinKind.LeftAnti');
   });
 });
