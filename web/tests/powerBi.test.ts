@@ -147,6 +147,20 @@ describe('projet Power BI', () => {
     expect(tableOf(projectOf(), labels.powerBi.targets)).not.toContain('(account)');
   });
 
+  it("un nom complété ne reprend jamais celui d'une autre entité : elles n'auraient qu'une colonne, sans leurs droits", () => {
+    const renamed: Record<string, string> = {
+      account: 'Dossier',
+      contact: 'Dossier',
+      opportunity: 'Dossier (account)',
+      quote: 'dossier (account) (opportunity)',
+    };
+    const files = projectOf(undefined, (e) => ({ ...e, displayName: renamed[e.logicalName] ?? e.displayName }));
+    const shown = new Map([...tableOf(files, labels.powerBi.targets).matchAll(/\{"(entity:\w+)", "(.*?)"/g)].map((row) => [row[1]!, row[2]!]));
+    for (const entity of Object.keys(renamed)) expect(shown.has(`entity:${entity}`), entity).toBe(true);
+    expect(new Set([...shown.values()].map((name) => name.toLowerCase())).size).toBe(shown.size);
+    expect(shown.get('entity:contact')).toBe('Dossier (contact)');
+  });
+
   it("les noms lus à l'actualisation passent tous par le complément des homonymes", () => {
     const files = projectOf();
     const all = [expressions(files), ...tables(files)].join('\n');

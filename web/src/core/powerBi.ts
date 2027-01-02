@@ -327,12 +327,20 @@ function names() {
   };
 }
 
-/** Nom complété quand Power BI le confondrait avec un autre, comme `Unique` pour les noms lus à l'actualisation. */
+/**
+ * Nom complété quand Power BI le confondrait avec un autre, comme `Unique` pour les noms lus à l'actualisation. Un nom complété
+ * peut être déjà pris, donc on recommence. `more` est propre à chaque élément ; la limite évite seulement de tourner sans fin.
+ */
 function uniqueNames(items: readonly { name: string; more: string }[]): string[] {
   const key = (name: string) => name.normalize('NFKD').replace(/\p{M}/gu, '').trim().toLowerCase();
-  const counts = new Map<string, number>();
-  for (const { name } of items) counts.set(key(name), (counts.get(key(name)) ?? 0) + 1);
-  return items.map(({ name, more }) => (counts.get(key(name))! > 1 ? `${name} (${more})` : name));
+  let names = items.map(({ name }) => name);
+  for (let pass = 0; pass < items.length; pass++) {
+    const counts = new Map<string, number>();
+    for (const name of names) counts.set(key(name), (counts.get(key(name)) ?? 0) + 1);
+    if (counts.size === names.length) break;
+    names = names.map((name, i) => (counts.get(key(name))! > 1 ? `${name} (${items[i]!.more})` : name));
+  }
+  return names;
 }
 
 function modelTables({ scope, targets, style }: PowerBiProject, n: Names, choices: Choices): Table[] {
