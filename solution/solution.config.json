@@ -1,6 +1,6 @@
 {
   "uniqueName": "UserRolePrivilegeMapper",
-  "version": "1.0.1.0",
+  "version": "1.0.2.0",
   "customizationPrefix": "bnz",
   "page": "bnz_/accessmapper/index.html",
   "appModule": {
