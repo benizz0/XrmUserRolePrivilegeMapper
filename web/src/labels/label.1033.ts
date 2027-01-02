@@ -483,7 +483,7 @@ export default {
     partlyUnknown: 'Some of these rights are undetermined.',
     context: (environment: string, readOn: string) => `Environment: ${environment}. Last read: ${readOn}.`,
     /** Éléments présélectionnés que l'environnement n'a plus sous ce nom. */
-    lost: (names: string) => `Survey choices not found, renamed or disabled since the export: ${names}.`,
+    lost: (names: string) => `Survey choices not found here (deleted, renamed, disabled or left out by the survey options): ${names}.`,
     /** À la place du graphe, dans son titre. */
     tooLarge: (people: string, links: string) =>
       `Graph too large to read: ${people} users, ${links} links. Choose fewer users, roles or entities to draw it.`,

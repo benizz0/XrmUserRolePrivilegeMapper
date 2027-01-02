@@ -455,7 +455,7 @@ export default {
     undecided: "Droits indéterminés pour ces choix : ce n'est pas un refus.",
     partlyUnknown: 'Une partie de ces droits est indéterminée.',
     context: (environment, readOn) => `Environnement : ${environment}. Dernière lecture : ${readOn}.`,
-    lost: (names) => `Choix de l'enquête introuvables, renommés ou désactivés depuis l'export : ${names}.`,
+    lost: (names) => `Choix de l'enquête introuvables ici (supprimés, renommés, désactivés ou écartés par ses options) : ${names}.`,
     tooLarge: (people, links) =>
       `Graphe trop grand pour être lisible : ${people} utilisateurs, ${links} liens. Choisir moins d'utilisateurs, de rôles ou d'entités pour l'afficher.`,
     emptyGraph: 'Rien à dessiner : le titre dit pourquoi.',

@@ -476,4 +476,43 @@ describe("filtres de l'enquête dans les listes du rapport", () => {
     expect(reading).toContain(`{"${ghost.id}", "${ghost.label}"}`);
     expect(reading).toContain('JoinKind.LeftAnti');
   });
+
+  const ghost = { id: 'aaaaaaaa-0000-0000-0000-000000000004', key: 'x', label: 'Élément disparu' };
+  const plusGhost = (dimension: 'users' | 'teams' | 'businessUnits'): Configure => (survey) => survey.filters[dimension].refs.push(ghost);
+  const mixed: [string, Configure, visual: string, found: string, lost: string][] = [
+    ['une division', all(filter('businessUnits', ['France']), plusGhost('businessUnits')), 'units', 'France', ghost.label],
+    ['une personne', all(filter('users', ['Marc Leroy']), plusGhost('users')), 'people', 'Marc Leroy', ghost.label],
+    ['une personne désactivée', filter('users', ['Marc Leroy', 'Ancien Salarié']), 'people', 'Marc Leroy', 'Ancien Salarié'],
+    ['une équipe', all(filter('teams', ['Projet Atlas']), plusGhost('teams')), 'people', 'Marc Leroy', ghost.label],
+    ['une équipe, sans dessiner les équipes', all(filter('teams', ['Projet Atlas']), plusGhost('teams'), (s) => (s.options.hideTeams = true)), 'people', 'Marc Leroy', ghost.label],
+    ["une personne, à côté d'une équipe", all(filter('teams', ['Projet Atlas']), plusGhost('users')), 'people', 'Marc Leroy', ghost.label],
+  ];
+  it.each(mixed)('un choix absent reste nommé à côté de ceux que la liste trouve : %s', (_, configure, visual, found, lost) => {
+    const files = projectOf(configure);
+    for (const [name, prefix] of [['access', ''], ['matrix', 'matrix-']] as const) {
+      const choice = chosenIn(files, name, prefix + visual)!;
+      expect(choice.inverted, name).toBe(false);
+      expect(choice.names, name).toEqual(expect.arrayContaining([found, lost]));
+    }
+    expect(tableOf(files, labels.powerBi.reading)).toContain(`", "${lost}"}`);
+  });
+
+  it("un ancien compte désactivé ne fait pas choisir son homonyme actif, que l'enquête n'a pas retenu", () => {
+    const old = { ...directory.users.find((u) => u.name === 'Ancien Salarié')!, name: 'marc leroy', login: 'ancien@demo.example' };
+    const twins: Directory = { ...directory, users: directory.users.map((u) => (u.id === old.id ? old : u)) };
+    const survey = createSurvey('Test', 'Démo', '');
+    survey.filters.users.refs = [...refsOf('users', ['Lina Audit']), { id: old.id, key: old.login, label: old.name }];
+    const { people } = defaultChoices(new SurveyScope(twins, survey), new AccessEngine(twins, assignments));
+    const names = people!.items.map((item) => item.name);
+    expect(names.some((name) => name.startsWith('Lina Audit'))).toBe(true);
+    expect(names).toContain('marc leroy (ancien@demo.example)');
+    expect(names).not.toContain('marc leroy');
+  });
+
+  it("une équipe trouvée n'est pas annoncée comme perdue, ni une personne écartée qui n'existe plus", () => {
+    const found = projectOf(all(filter('teams', ['Projet Atlas']), plusGhost('teams')));
+    expect(chosenIn(found, 'access', 'people')!.names.filter((name) => name.startsWith('Projet Atlas'))).toEqual([]);
+    const excluded = projectOf(all(filter('users', ['Marc Leroy'], 'exclude'), plusGhost('users')));
+    expect(chosenIn(excluded, 'access', 'people')).toEqual({ inverted: true, names: ['Marc Leroy'] });
+  });
 });
