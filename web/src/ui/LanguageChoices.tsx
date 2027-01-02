@@ -1,5 +1,6 @@
 import { languageName, shownLanguage, type EnvironmentLanguages } from '../core/environmentLanguage';
 import { labels, LANGUAGES } from '../labels';
+import { Menu } from './Menu';
 
 interface Props {
   /** Langue de l'interface. */
@@ -13,9 +14,8 @@ interface Props {
 /** Deux réglages indépendants : la langue de l'interface, et celle des noms venus de l'environnement. */
 export function LanguageChoices({ language, names, onLanguage, onNames }: Props) {
   return (
-    <section class="languages">
-      <h2>{labels.language.title}</h2>
-      <div class="language-fields">
+    <Menu label={labels.language.title} icon="language" end>
+      <div class="languages">
         <div class="field">
           <label for="interface-language">{labels.language.label}</label>
           <select
@@ -30,7 +30,7 @@ export function LanguageChoices({ language, names, onLanguage, onNames }: Props)
               </option>
             ))}
           </select>
-          <p id="interface-language-hint" class="muted">
+          <p id="interface-language-hint" class="hint">
             {labels.language.hint}
           </p>
         </div>
@@ -49,12 +49,12 @@ export function LanguageChoices({ language, names, onLanguage, onNames }: Props)
                 </option>
               ))}
             </select>
-            <p id="names-language-hint" class="muted">
+            <p id="names-language-hint" class="hint">
               {labels.language.namesHint}
             </p>
           </div>
         )}
       </div>
-    </section>
+    </Menu>
   );
 }

@@ -1,18 +1,29 @@
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { labels } from '../labels';
 
-interface Props {
-  label: string;
+interface PageProps {
   /** À partir de 0. */
   page: number;
   pageCount: number;
-  /** Nombre de résultats, toutes pages comprises. */
-  total: number;
+}
+
+/** Nombre de résultats, et la page quand il y en a plusieurs. */
+export function Found({ page, pageCount, total }: PageProps & { total: number }) {
+  return (
+    // Toujours présent : un lecteur d'écran n'annonce que les changements d'une zone déjà dans la page.
+    <span class="muted" role="status">
+      {total === 0 ? labels.common.noResult : labels.pager.position(page + 1, pageCount, total)}
+    </span>
+  );
+}
+
+interface Props extends PageProps {
+  label: string;
   onChange(page: number): void;
 }
 
-/** Total des résultats, et de quoi changer de page quand il y en a plusieurs. */
-export function Pager({ label, page, pageCount, total, onChange }: Props) {
+/** De quoi changer de page, sous une liste qui en a plusieurs. */
+export function Pager({ label, page, pageCount, onChange }: Props) {
   const nav = useRef<HTMLElement>(null);
   const clicked = useRef<'previous' | 'next' | null>(null);
 
@@ -31,23 +42,15 @@ export function Pager({ label, page, pageCount, total, onChange }: Props) {
     clicked.current = button;
     onChange(to);
   };
-  const text = labels.pager;
+  if (pageCount < 2) return null;
   return (
-    <div class="actions">
-      {pageCount > 1 && (
-        <nav class="actions" aria-label={label} ref={nav}>
-          <button type="button" disabled={page === 0} onClick={() => go(page - 1, 'previous')}>
-            {text.previous}
-          </button>
-          <button type="button" disabled={page === pageCount - 1} onClick={() => go(page + 1, 'next')}>
-            {text.next}
-          </button>
-        </nav>
-      )}
-      {/* Toujours présent : un lecteur d'écran n'annonce que les changements d'une zone déjà dans la page. */}
-      <span class="muted" role="status">
-        {total === 0 ? labels.common.noResult : text.position(page + 1, pageCount, total)}
-      </span>
-    </div>
+    <nav class="strip foot" aria-label={label} ref={nav}>
+      <button type="button" disabled={page === 0} onClick={() => go(page - 1, 'previous')}>
+        {labels.pager.previous}
+      </button>
+      <button type="button" disabled={page === pageCount - 1} onClick={() => go(page + 1, 'next')}>
+        {labels.pager.next}
+      </button>
+    </nav>
   );
 }

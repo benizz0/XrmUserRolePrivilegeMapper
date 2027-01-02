@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { labels } from '../labels';
 
-export const PANEL_WIDTH = 420;
+export const PANEL_WIDTH = 400;
 const PANEL_MIN = 320;
 const GRAPH_MIN = 320;
 const KEY_STEP = 20;
@@ -13,13 +13,11 @@ interface Props {
   /** Élément réglé, pour les lecteurs d'écran. */
   controls: string;
   width: number;
-  /** Un panneau ouvert à gauche du graphe prend de la place sans que la fenêtre change de taille. */
-  beside: boolean;
   onResize(width: number): void;
 }
 
 /** Séparateur à gauche du panneau de détail : se tire, ou se déplace avec les flèches, Début et Fin. */
-export function PanelResizer({ controls, width, beside, onResize }: Props) {
+export function PanelResizer({ controls, width, onResize }: Props) {
   const separator = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; width: number } | null>(null);
   const [max, setMax] = useState(width);
@@ -29,7 +27,7 @@ export function PanelResizer({ controls, width, beside, onResize }: Props) {
     measure();
     window.addEventListener('resize', measure);
     return () => window.removeEventListener('resize', measure);
-  }, [beside]);
+  }, []);
 
   const shown = Math.min(width, max);
   const resize = (wanted: number) => {

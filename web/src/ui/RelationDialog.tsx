@@ -4,7 +4,10 @@ import { parentalPairs, type ParentalPair, type Relationship } from '../core/par
 import type { Ref } from '../core/survey';
 import type { DataverseGateway } from '../gateway/types';
 import { errorText, labels } from '../labels';
-import { Pager } from './Pager';
+import { Dialog } from './Dialog';
+import { Notice } from './Notice';
+import { Found, Pager } from './Pager';
+import { Waiting } from './Waiting';
 
 /** Rendre des milliers de lignes fige la page. */
 export const PAGE_ROWS = 50;
@@ -60,7 +63,6 @@ export function RelationDialog({ gateway, entities, links, onAdd, onClose }: Pro
     );
   };
   useEffect(() => {
-    dialog.current!.showModal();
     read();
     return () => {
       alive.current = false;
@@ -106,32 +108,45 @@ export function RelationDialog({ gateway, entities, links, onAdd, onClose }: Pro
     return isProvided(pair) ? labels.links.defaultRemoved : '';
   };
 
+  const pageCount = Math.max(1, Math.ceil(matches.length / PAGE_ROWS));
+  const waiting = !relationships && error === null;
+  const footer = allRows.length > 0 && (
+    <button
+      type="button"
+      class="primary apart"
+      disabled={checked.size === 0}
+      onClick={() => {
+        onAdd(checkedLinks());
+        dialog.current!.close();
+      }}
+    >
+      {labels.links.addChecked(checked.size)}
+    </button>
+  );
+
   return (
-    <dialog ref={dialog} class="import" onClose={onClose} aria-labelledby="relations-title">
-      <header>
-        <h2 id="relations-title">{labels.links.parental}</h2>
-        <button type="button" class="quiet" onClick={() => dialog.current!.close()}>
-          {labels.common.close}
-        </button>
-      </header>
+    <Dialog dialog={dialog} title={labels.links.parental} footer={footer} onClose={onClose}>
       <p class="muted">{labels.links.parentalHint}</p>
       {error !== null && (
-        <div class="notice error" role="alert">
-          <p>{errorText(error)}</p>
-          <button type="button" onClick={read}>
-            {labels.common.retry}
-          </button>
+        <Notice level="error" boxed onRetry={read}>
+          {errorText(error)}
+        </Notice>
+      )}
+      {waiting && (
+        <div class="reading">
+          <p aria-hidden="true">{labels.links.readingRelations}</p>
+          <Waiting />
         </div>
       )}
       {/* Toujours présent : un lecteur d'écran n'annonce que les changements d'une zone déjà dans la page. */}
-      <p class="muted" role="status">
-        {!relationships && error === null && labels.links.readingRelations}
+      <p role="status">
+        {waiting && <span class="sr">{labels.links.readingRelations}</span>}
         {relationships && allRows.length === 0 && labels.links.noRelation}
         {allRows.length > 0 && rows.length === 0 && labels.links.noCustomRelation}
       </p>
       {allRows.length > 0 && (
         <>
-          <div class="actions">
+          <div class="tools">
             <input
               type="search"
               placeholder={labels.common.search}
@@ -153,78 +168,60 @@ export function RelationDialog({ gateway, entities, links, onAdd, onClose }: Pro
               />
               {labels.links.hideNative}
             </label>
-            {free.length > 0 && (
-              <button type="button" class="link" onClick={() => mark(free, !allChecked)}>
-                {allChecked ? labels.sources.uncheckAll : labels.sources.checkAll}
-              </button>
-            )}
           </div>
-          <Pager
-            label={labels.pager.list(labels.links.parental)}
-            page={page}
-            pageCount={Math.max(1, Math.ceil(matches.length / PAGE_ROWS))}
-            total={matches.length}
-            onChange={setPage}
-          />
-          <div class="results">
-            {matches.length > 0 && (
-              <table class="list">
-                <thead>
-                  <tr>
-                    <th scope="col">{labels.links.main}</th>
-                    <th scope="col">{labels.links.linked}</th>
-                    <th scope="col">{labels.links.columns}</th>
-                    <th scope="col">{labels.links.status}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {matches.slice(page * PAGE_ROWS, (page + 1) * PAGE_ROWS).map((row) => (
-                    <tr key={row.key}>
-                      <td>
-                        <label>
-                          <input
-                            type="checkbox"
-                            aria-label={labels.links.pair(row.main.label, row.linked.label)}
-                            checked={already.has(row.key) || checked.has(row.key)}
-                            disabled={already.has(row.key)}
-                            onChange={(e) => mark([row], e.currentTarget.checked)}
-                          />
-                          <span>
-                            {row.main.label} <small>{row.main.key}</small>
-                          </span>
-                        </label>
-                      </td>
-                      <td>
-                        {row.linked.label} <small>{row.linked.key}</small>
-                      </td>
-                      <td>
-                        <small>{row.pair.attributes.join(', ')}</small>
-                      </td>
-                      <td>
-                        <small>{status(row)}</small>
-                      </td>
+          <div class="framed listing">
+            <div class="strip">
+              <Found page={page} pageCount={pageCount} total={matches.length} />
+              {free.length > 0 && (
+                <button type="button" class="link apart" onClick={() => mark(free, !allChecked)}>
+                  {allChecked ? labels.sources.uncheckAll : labels.sources.checkAll}
+                </button>
+              )}
+            </div>
+            {/* Une autre page est une autre liste : elle s'ouvre en haut. */}
+            <div class="scroll" key={page}>
+              {matches.length > 0 && (
+                <table class="list relations">
+                  <thead>
+                    <tr>
+                      <th scope="col">{labels.links.main}</th>
+                      <th scope="col">{labels.links.linked}</th>
+                      <th scope="col">{labels.links.columns}</th>
+                      <th scope="col">{labels.links.status}</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
+                  </thead>
+                  <tbody>
+                    {matches.slice(page * PAGE_ROWS, (page + 1) * PAGE_ROWS).map((row) => (
+                      <tr key={row.key}>
+                        <td>
+                          <label>
+                            <input
+                              type="checkbox"
+                              aria-label={labels.links.pair(row.main.label, row.linked.label)}
+                              checked={already.has(row.key) || checked.has(row.key)}
+                              disabled={already.has(row.key)}
+                              onChange={(e) => mark([row], e.currentTarget.checked)}
+                            />
+                            <span>
+                              {row.main.label} <small>{row.main.key}</small>
+                            </span>
+                          </label>
+                        </td>
+                        <td>
+                          {row.linked.label} <small>{row.linked.key}</small>
+                        </td>
+                        <td class="hint">{row.pair.attributes.join(', ')}</td>
+                        <td>{status(row)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+            <Pager label={labels.pager.list(labels.links.parental)} page={page} pageCount={pageCount} onChange={setPage} />
           </div>
-          <footer>
-            <span class="spacer" />
-            <button
-              type="button"
-              class="primary"
-              disabled={checked.size === 0}
-              onClick={() => {
-                onAdd(checkedLinks());
-                dialog.current!.close();
-              }}
-            >
-              {labels.links.addChecked(checked.size)}
-            </button>
-          </footer>
         </>
       )}
-    </dialog>
+    </Dialog>
   );
 }

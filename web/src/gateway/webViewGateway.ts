@@ -104,10 +104,6 @@ export class WebViewGateway implements DataverseGateway {
 export class WebViewSurveyStore implements SurveyStore {
   constructor(private readonly bridge: WebViewBridge) {}
 
-  get location() {
-    return labels.surveys.inXrmToolBox;
-  }
-
   list = () => this.bridge.call<SurveySummary[]>('surveys.list');
   load = (id: string) => this.bridge.call<string>('surveys.load', { id });
   save = (id: string, json: string) => this.bridge.call<void>('surveys.save', { id, json });

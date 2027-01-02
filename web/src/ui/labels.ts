@@ -12,23 +12,28 @@ export function showLanguage(lcid: number): void {
 
 export const DEPTHS = [Depth.Basic, Depth.Local, Depth.Deep, Depth.Global] as const;
 
+/** Couleurs du dessin, les mêmes que dans `styles.css` : Cytoscape ne lit pas les variables CSS. */
+export const INK = '#16211d';
+export const GROUND = '#e9efe9';
+
 /** Rampe à une teinte, validée (contraste et daltonisme). La largeur d'arête double l'information. */
 export const DEPTH_COLORS: Record<Depth, string> = {
-  [Depth.None]: '#c2c2c2',
-  [Depth.Basic]: '#84b9f3',
-  [Depth.Local]: '#338ced',
-  [Depth.Deep]: '#1b64be',
-  [Depth.Global]: '#0e3d7e',
+  [Depth.None]: '#bac8be',
+  [Depth.Basic]: '#3f85d6',
+  [Depth.Local]: '#2567c2',
+  [Depth.Deep]: '#17498f',
+  [Depth.Global]: '#0a2559',
 };
 
 export const DEPTH_WIDTHS: Record<Depth, number> = {
   [Depth.None]: 1,
-  [Depth.Basic]: 1.25,
-  [Depth.Local]: 2,
-  [Depth.Deep]: 3,
-  [Depth.Global]: 4.5,
+  [Depth.Basic]: 1.5,
+  [Depth.Local]: 2.5,
+  [Depth.Deep]: 3.75,
+  [Depth.Global]: 5,
 };
 
+/** Pour les exports en texte, où tous les éléments ont la même forme. À l'écran, la nature se lit à la forme. */
 export const KIND_COLORS: Record<NodeKind, string> = {
   user: '#666666',
   team: '#00b894',
@@ -39,11 +44,15 @@ export const KIND_COLORS: Record<NodeKind, string> = {
 
 /** Traits et contours qui ne sont pas une portée. Chacun a son motif : la couleur seule ne suffirait pas. */
 export const MARKS = {
-  hierarchy: { color: '#666666', width: 1.25, dash: [5, 4] },
-  link: { color: '#191919', width: 1.5, dash: [1.5, 3] },
-  rightsFrom: { color: '#191919', width: 1.5, dash: [5, 3] },
+  hierarchy: { color: INK, width: 1.75, dash: [5, 4] },
+  // Des points : un tiret sans longueur, aux bouts arrondis.
+  link: { color: INK, width: 2.25, dash: [0, 4.5] },
+  rightsFrom: { color: INK, width: 1.5, dash: [4, 3] },
 } as const;
 export type Mark = keyof typeof MARKS;
+
+/** Attributions et appartenances : elles n'ont pas de portée. */
+export const PLAIN_EDGE = { color: '#76857d', width: 1.25 } as const;
 
 /** Droits à montrer pour une arête. `verbs` vide : toutes les actions. Ce choix ne concerne que les tables. */
 const shownRights = (edge: GraphEdge, verbs: readonly Verb[]): [Action, Depth][] =>

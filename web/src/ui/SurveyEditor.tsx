@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { canOrder } from '../core/arrangement';
 import { leftOutAsApplication } from '../core/graph';
 import { VERBS, type Guid, type HierarchySettings, type User } from '../core/model';
@@ -17,9 +17,11 @@ import type { SourceKind } from '../data/analysis';
 import { hasViews, listViews, runView, VIEW_KINDS, type View, type ViewDimension, type Views } from '../data/views';
 import type { DataverseGateway } from '../gateway/types';
 import { errorText, labels } from '../labels';
+import { Icon, type IconName } from './Icon';
 import { LinkEditor } from './LinkEditor';
+import { Notice } from './Notice';
 import { OrderList } from './OrderList';
-import { Pager } from './Pager';
+import { Found, Pager } from './Pager';
 
 interface Props {
   gateway: DataverseGateway;
@@ -37,6 +39,16 @@ interface Props {
 /** Un onglet par filtre, puis les liens, qui ne filtrent rien. */
 type Tab = Dimension | 'links';
 
+const TAB_ICONS: Record<Tab, IconName> = {
+  entities: 'entity',
+  privileges: 'privilege',
+  users: 'user',
+  teams: 'team',
+  businessUnits: 'units',
+  roles: 'role',
+  links: 'links',
+};
+
 const MODES: readonly FilterMode[] = ['include', 'exclude'];
 
 /** Ces privilèges s'ajoutent un à un : sans choix rien n'est retenu, exclure n'aurait aucun effet. */
@@ -49,6 +61,10 @@ function effect(dimension: Dimension, { mode, refs }: Filter): string {
   if (count === 0) return text.everything;
   return mode === 'include' ? text.only(count) : text.allBut(count);
 }
+
+/** Le graphe recevrait presque toutes les tables de l'environnement. */
+const isTooWide = (dimension: Dimension, { mode, refs }: Filter): boolean =>
+  dimension === 'entities' && (refs.length === 0 || mode === 'exclude');
 
 function orderHint(dimension: Dimension, filter: Filter): string {
   const text = labels.order;
@@ -91,8 +107,52 @@ export function SurveyEditor(props: Props) {
     checked: options[key],
     onChange: (e: Event) => setOption({ [key]: (e.currentTarget as HTMLInputElement).checked }),
   });
+  const tabButton = (to: Tab, name: string, state: string | number) => (
+    <button type="button" role="tab" key={to} aria-selected={to === tab} onClick={() => setTab(to)}>
+      <Icon name={TAB_ICONS[to]} />
+      {name}
+      <span class="count">{state}</span>
+    </button>
+  );
   return (
-    <div class="page editor">
+    <div class="editor">
+      <div class="rail">
+        <div class="tabs" role="tablist" aria-orientation="vertical" aria-label={labels.app.filters}>
+          {DIMENSIONS.map((d) => {
+            const { mode, refs } = survey.filters[d];
+            const state = mode === 'exclude' ? labels.editor.except(refs.length) : refs.length;
+            return tabButton(d, labels.dimensions[d], refs.length > 0 ? state : labels.editor.untouched[d]);
+          })}
+          {tabButton('links', labels.editor.links, changedLinks || labels.editor.untouched.links)}
+        </div>
+        <button type="button" class="primary" onClick={onShowGraph}>
+          {labels.editor.showGraph}
+          <Icon name="arrow" />
+        </button>
+      </div>
+      <div class="sheet">
+        {tab === 'links' ? (
+          <LinkEditor
+            gateway={gateway}
+            links={links}
+            entities={catalog.entities}
+            surveyed={surveyed}
+            onChange={(next) => onChange({ ...survey, links: next })}
+          />
+        ) : (
+          <FilterPicker
+            key={tab}
+            gateway={gateway}
+            dimension={tab}
+            items={catalog[tab]}
+            filter={survey.filters[tab]}
+            leftOut={leftOut}
+            readAt={readAt}
+            onChange={(filter) => onChange({ ...survey, filters: { ...survey.filters, [tab]: filter } })}
+            onImport={onImport}
+          />
+        )}
+      </div>
       <div class="settings">
         <label class="field">
           {labels.editor.name}
@@ -137,9 +197,7 @@ export function SurveyEditor(props: Props) {
             <input {...check('hierarchy')} disabled={hierarchy.mode === 'off'} />
             {labels.editor.hierarchy(hierarchy.mode)}
           </label>
-          {hierarchy.mode !== 'off' && options.hierarchy && (
-            <p class="muted">{labels.editor.hierarchyNote}</p>
-          )}
+          {hierarchy.mode !== 'off' && options.hierarchy && <p class="hint">{labels.editor.hierarchyNote}</p>}
           <label>
             <input {...check('includeDisabledUsers')} />
             {labels.editor.disabledUsers}
@@ -149,54 +207,15 @@ export function SurveyEditor(props: Props) {
             {labels.editor.applicationUsers}
           </label>
           <label>
-            <input {...check('hideTeams')} aria-describedby="hide-teams-note" />
+            <input {...check('hideTeams')} aria-describedby={options.hideTeams ? 'hide-teams-note' : undefined} />
             {labels.editor.hideTeams}
           </label>
-          <p class="muted" id="hide-teams-note">
-            {labels.editor.hideTeamsNote}
-          </p>
+          {options.hideTeams && (
+            <Notice level="warning" boxed still id="hide-teams-note">
+              {labels.editor.hideTeamsNote}
+            </Notice>
+          )}
         </fieldset>
-        <button type="button" class="primary" onClick={onShowGraph}>
-          {labels.editor.showGraph}
-        </button>
-      </div>
-      <div class="filters">
-        <div class="tabs" role="tablist" aria-label={labels.app.filters}>
-          {DIMENSIONS.map((d) => {
-            const { mode, refs } = survey.filters[d];
-            return (
-              <button type="button" role="tab" key={d} aria-selected={d === tab} onClick={() => setTab(d)}>
-                {labels.dimensions[d]}
-                {refs.length > 0 && <span class="count">{mode === 'exclude' ? labels.editor.except(refs.length) : refs.length}</span>}
-              </button>
-            );
-          })}
-          <button type="button" role="tab" aria-selected={tab === 'links'} onClick={() => setTab('links')}>
-            {labels.editor.links}
-            {changedLinks && <span class="count">{changedLinks}</span>}
-          </button>
-        </div>
-        {tab === 'links' ? (
-          <LinkEditor
-            gateway={gateway}
-            links={links}
-            entities={catalog.entities}
-            surveyed={surveyed}
-            onChange={(next) => onChange({ ...survey, links: next })}
-          />
-        ) : (
-          <FilterPicker
-            key={tab}
-            gateway={gateway}
-            dimension={tab}
-            items={catalog[tab]}
-            filter={survey.filters[tab]}
-            leftOut={leftOut}
-            readAt={readAt}
-            onChange={(filter) => onChange({ ...survey, filters: { ...survey.filters, [tab]: filter } })}
-            onImport={onImport}
-          />
-        )}
       </div>
     </div>
   );
@@ -236,55 +255,54 @@ function FilterPicker({ gateway, dimension, items, filter, leftOut, readAt, onCh
   const page = Math.min(wantedPage, pageCount - 1);
   const toChoose = matches.filter((r) => !chosen.has(r.id));
   const name = labels.dimensions[dimension];
+  const list = useRef<HTMLUListElement>(null);
+  // Une autre page est une autre liste : elle s'ouvre en haut.
+  useLayoutEffect(() => void (list.current!.scrollTop = 0), [page]);
   const hiddenChosen = hideHash ? filter.refs.filter(hasHash).length : 0;
   // En mode exclure, l'absence du graphe est justement ce qui est demandé.
   const withoutEffect = filter.mode === 'include' ? filter.refs.filter((r) => leftOut.has(r.id)).length : 0;
+  const hint = labels.editor.hints[dimension][filter.mode];
+  const manual = canOrder(filter) && filter.order === 'manual' && filter.refs.length > 0;
   return (
     <div role="tabpanel" class="picker">
-      {!isAdditive(dimension) && (
-        <fieldset class="mode">
-          <legend class="sr">{labels.editor.mode(name)}</legend>
-          {MODES.map((mode) => (
-            <label key={mode}>
-              <input
-                type="radio"
-                name={`mode-${dimension}`}
-                checked={filter.mode === mode}
-                onChange={() => onChange({ ...filter, mode })}
-              />
-              {labels.editor.modes[mode]}
-            </label>
-          ))}
-        </fieldset>
-      )}
+      <header>
+        <h2>{name}</h2>
+        {!isAdditive(dimension) && (
+          <fieldset class="segments">
+            <legend class="sr">{labels.editor.mode(name)}</legend>
+            {MODES.map((mode) => (
+              <label key={mode}>
+                <input
+                  type="radio"
+                  name={`mode-${dimension}`}
+                  checked={filter.mode === mode}
+                  onChange={() => onChange({ ...filter, mode })}
+                />
+                {labels.editor.modes[mode]}
+              </label>
+            ))}
+          </fieldset>
+        )}
+      </header>
       <p class="muted">
-        <strong role="status">{effect(dimension, filter)}</strong> {labels.editor.hints[dimension][filter.mode]}
+        <strong role="status">{effect(dimension, filter)}</strong> {!isTooWide(dimension, filter) && hint}
       </p>
+      {isTooWide(dimension, filter) && (
+        <Notice level="warning" boxed still>
+          {hint}
+        </Notice>
+      )}
       {dimension === 'users' && (
         // Toujours présente : une zone ajoutée avec son texte n'est pas toujours annoncée.
         <div role="status">
           {withoutEffect > 0 && (
-            <div class="notice">
-              <p>{labels.editor.leftOutApplications(withoutEffect)}</p>
-            </div>
+            <Notice level="warning" boxed still>
+              {labels.editor.leftOutApplications(withoutEffect)}
+            </Notice>
           )}
         </div>
       )}
-      {hasViews(dimension) && (
-        <ViewChoice
-          gateway={gateway}
-          dimension={dimension}
-          items={items}
-          result={inView}
-          readAt={readAt}
-          onResult={(result) => {
-            setInView(result);
-            // Pas à l'arrivée du résultat : celui d'une vue actualisée remplace l'ancien sans changer de page.
-            if (result === null || result === 'pending') setPage(0);
-          }}
-        />
-      )}
-      <div class="actions">
+      <div class="tools">
         <input
           type="search"
           placeholder={labels.common.search}
@@ -295,6 +313,20 @@ function FilterPicker({ gateway, dimension, items, filter, leftOut, readAt, onCh
             setPage(0);
           }}
         />
+        {hasViews(dimension) && (
+          <ViewChoice
+            gateway={gateway}
+            dimension={dimension}
+            items={items}
+            result={inView}
+            readAt={readAt}
+            onResult={(result) => {
+              setInView(result);
+              // Pas à l'arrivée du résultat : celui d'une vue actualisée remplace l'ancien sans changer de page.
+              if (result === null || result === 'pending') setPage(0);
+            }}
+          />
+        )}
         <label>
           <input
             type="checkbox"
@@ -306,86 +338,92 @@ function FilterPicker({ gateway, dimension, items, filter, leftOut, readAt, onCh
           />
           {labels.editor.onlyChosen}
         </label>
-        {(search || inView) && toChoose.length > 0 && (
-          <button type="button" onClick={() => onChange({ ...filter, refs: [...filter.refs, ...toChoose] })}>
-            {labels.editor.chooseFound(toChoose.length)}
-          </button>
-        )}
-        {chosen.size > 0 && (
-          <button type="button" class="quiet" onClick={() => onChange({ ...filter, refs: [] })}>
-            {labels.editor.clear}
-          </button>
-        )}
-        {(dimension === 'entities' || dimension === 'roles') && (
-          <>
-            <span class="spacer" />
-            <button type="button" onClick={() => onImport(dimension === 'roles' ? 'solution' : 'app')}>
-              {labels.editor.addFrom}
-            </button>
-          </>
-        )}
-      </div>
-      {dimension === 'users' && (
-        <div class="actions">
-          <label>
-            <input
-              type="checkbox"
-              checked={hideHash}
-              onChange={(e) => {
-                setHideHash(e.currentTarget.checked);
-                setPage(0);
-              }}
-            />
-            {labels.editor.hideHash}
-          </label>
-          <span class="muted" role="status">
-            {hiddenChosen > 0 && labels.editor.hiddenChosen(hiddenChosen)}
-          </span>
-        </div>
-      )}
-      <div class="actions">
-        <label>
-          {labels.order.label}{' '}
-          <select
-            value={canOrder(filter) ? filter.order : 'auto'}
-            disabled={!canOrder(filter)}
-            onChange={(e) => onChange({ ...filter, order: e.currentTarget.value as FilterOrder })}
-          >
-            <option value="auto">{labels.order.auto}</option>
-            <option value="manual">{labels.order.manual}</option>
-          </select>
-        </label>
-        <span class="muted">{orderHint(dimension, filter)}</span>
-      </div>
-      {canOrder(filter) && filter.order === 'manual' && filter.refs.length > 0 && (
-        <OrderList label={labels.order.list(name)} refs={filter.refs} onChange={(refs) => onChange({ ...filter, refs })} />
-      )}
-      {/* « Aucun résultat » serait faux tant que la vue n'a pas répondu. */}
-      {inView !== 'pending' && (
-        <Pager label={labels.pager.list(name)} page={page} pageCount={pageCount} total={matches.length} onChange={setPage} />
-      )}
-      <ul class="rows choices">
-        {matches.slice(page * PAGE_ROWS, (page + 1) * PAGE_ROWS).map((ref) => (
-          <li key={ref.id}>
+        {dimension === 'users' && (
+          <span class="tools">
             <label>
               <input
                 type="checkbox"
-                checked={chosen.has(ref.id)}
-                onChange={(e) =>
-                  onChange({
-                    ...filter,
-                    refs: e.currentTarget.checked ? [...filter.refs, ref] : filter.refs.filter((r) => r.id !== ref.id),
-                  })
-                }
+                checked={hideHash}
+                onChange={(e) => {
+                  setHideHash(e.currentTarget.checked);
+                  setPage(0);
+                }}
               />
-              <span class="name">
-                {ref.label} {ref.key !== ref.label && !ref.label.startsWith(`${ref.key} (`) && <small>{ref.key}</small>}
-              </span>
+              {labels.editor.hideHash}
             </label>
-            {filter.mode === 'exclude' && chosen.has(ref.id) && <small>{labels.editor.excluded}</small>}
-          </li>
-        ))}
-      </ul>
+            <span class="hint" role="status">
+              {hiddenChosen > 0 && labels.editor.hiddenChosen(hiddenChosen)}
+            </span>
+          </span>
+        )}
+        {(dimension === 'entities' || dimension === 'roles') && (
+          <button type="button" class="apart" onClick={() => onImport(dimension === 'roles' ? 'solution' : 'app')}>
+            {labels.editor.addFrom}
+          </button>
+        )}
+      </div>
+      {manual && (
+        <div class="framed">
+          <div class="strip">
+            <h3>{labels.order.list(name)}</h3>
+            <span class="hint">{orderHint(dimension, filter)}</span>
+          </div>
+          <OrderList label={labels.order.list(name)} refs={filter.refs} onChange={(refs) => onChange({ ...filter, refs })} />
+        </div>
+      )}
+      <div class="framed listing">
+        <div class="strip">
+          {/* « Aucun résultat » serait faux tant que la vue n'a pas répondu. */}
+          {inView !== 'pending' && <Found page={page} pageCount={pageCount} total={matches.length} />}
+          {(search || inView) && toChoose.length > 0 && (
+            <button type="button" class="link" onClick={() => onChange({ ...filter, refs: [...filter.refs, ...toChoose] })}>
+              {labels.editor.chooseFound(toChoose.length)}
+            </button>
+          )}
+          {chosen.size > 0 && (
+            <button type="button" class="link" onClick={() => onChange({ ...filter, refs: [] })}>
+              {labels.editor.clear}
+            </button>
+          )}
+          <label class="apart" title={orderHint(dimension, filter)}>
+            {labels.order.label}{' '}
+            <select
+              value={canOrder(filter) ? filter.order : 'auto'}
+              disabled={!canOrder(filter)}
+              onChange={(e) => onChange({ ...filter, order: e.currentTarget.value as FilterOrder })}
+            >
+              <option value="auto">{labels.order.auto}</option>
+              <option value="manual">{labels.order.manual}</option>
+            </select>
+          </label>
+          {/* En automatique, la bulle du choix suffit : il n'y a rien à faire. */}
+          {!manual && (!canOrder(filter) || filter.order === 'manual') && (
+            <p class="hint">{orderHint(dimension, filter)}</p>
+          )}
+        </div>
+        <ul class="rows choices" ref={list}>
+          {matches.slice(page * PAGE_ROWS, (page + 1) * PAGE_ROWS).map((ref) => (
+            <li key={ref.id}>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={chosen.has(ref.id)}
+                  onChange={(e) =>
+                    onChange({
+                      ...filter,
+                      refs: e.currentTarget.checked ? [...filter.refs, ref] : filter.refs.filter((r) => r.id !== ref.id),
+                    })
+                  }
+                />
+                <span class="name">{ref.label}</span>
+                {ref.key !== ref.label && !ref.label.startsWith(`${ref.key} (`) && <small>{ref.key}</small>}
+              </label>
+              {filter.mode === 'exclude' && chosen.has(ref.id) && <small>{labels.editor.excluded}</small>}
+            </li>
+          ))}
+        </ul>
+        <Pager label={labels.pager.list(name)} page={page} pageCount={pageCount} onChange={setPage} />
+      </div>
     </div>
   );
 }
@@ -456,50 +494,46 @@ function ViewChoice({ gateway, dimension, items, result, readAt, onResult }: Vie
 
   return (
     <>
-      <div class="actions">
-        <label>
-          {labels.views.label}{' '}
-          <select
-            value={view?.id ?? ''}
-            disabled={!views}
-            onChange={(e) => choose(findView(views!, e.currentTarget.value))}
-          >
-            <option value="">{views ? labels.views.none : labels.common.loading}</option>
-            {VIEW_KINDS.map(
-              (kind) =>
-                views &&
-                views[kind].length > 0 && (
-                  <optgroup key={kind} label={labels.views.kinds[kind]}>
-                    {views[kind].map((v) => (
-                      <option key={v.id} value={v.id}>
-                        {v.name}
-                      </option>
-                    ))}
-                  </optgroup>
-                ),
-            )}
-          </select>
-        </label>
-        <span class="muted" role="status">
-          {status()}
-        </span>
-      </div>
-      {views && views.warnings.length > 0 && <p class="muted">{views.warnings.map((warning) => warning()).join(' ')}</p>}
+      <label>
+        {labels.views.label}{' '}
+        <select
+          value={view?.id ?? ''}
+          disabled={!views}
+          onChange={(e) => choose(findView(views!, e.currentTarget.value))}
+        >
+          <option value="">{views ? labels.views.none : labels.common.loading}</option>
+          {VIEW_KINDS.map(
+            (kind) =>
+              views &&
+              views[kind].length > 0 && (
+                <optgroup key={kind} label={labels.views.kinds[kind]}>
+                  {views[kind].map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.name}
+                    </option>
+                  ))}
+                </optgroup>
+              ),
+          )}
+        </select>
+      </label>
+      <span class="hint" role="status">
+        {status()}
+      </span>
+      {views && views.warnings.length > 0 && (
+        <Notice level="warning" boxed still>
+          {views.warnings.map((warning) => warning()).join(' ')}
+        </Notice>
+      )}
       {gone !== null && (
-        <div class="notice" role="status">
-          <p>{labels.views.gone(gone)}</p>
-          <button type="button" class="quiet" onClick={() => setGone(null)}>
-            {labels.common.close}
-          </button>
-        </div>
+        <Notice level="warning" boxed onClose={() => setGone(null)}>
+          {labels.views.gone(gone)}
+        </Notice>
       )}
       {view && error !== null && (
-        <div class="notice error" role="alert">
-          <p>{(result === 'pending' ? labels.views.failed : labels.refresh.failed)(errorText(error))}</p>
-          <button type="button" onClick={() => choose(view, result !== 'pending')}>
-            {labels.common.retry}
-          </button>
-        </div>
+        <Notice level="error" boxed onRetry={() => choose(view, result !== 'pending')}>
+          {(result === 'pending' ? labels.views.failed : labels.refresh.failed)(errorText(error))}
+        </Notice>
       )}
     </>
   );

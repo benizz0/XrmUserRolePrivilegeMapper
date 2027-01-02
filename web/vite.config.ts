@@ -10,6 +10,8 @@ export default defineConfig({
     environment: 'jsdom',
     include: ['tests/**/*.test.{ts,tsx}'],
     setupFiles: ['tests/setup.ts'],
+    // Vitest rend vide tout fichier CSS, même lu par `?raw` : un test compare les couleurs de celui-ci à celles du graphe.
+    css: { include: [/styles\.css/] },
     // Avec le cache, un fichier hors de web/ lu par `?raw` est refusé (« Denied ID ») dès qu'il change. À retirer une fois
     // corrigé dans Vitest : https://github.com/vitest-dev/vitest/issues/12329
     fsModuleCache: false,

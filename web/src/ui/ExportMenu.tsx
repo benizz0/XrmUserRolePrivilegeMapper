@@ -13,16 +13,16 @@ export function ExportMenu({ onImage, onText }: Props) {
     action();
   };
   return (
-    <Menu label={labels.export.menu}>
-      <button type="button" class="quiet" onClick={(e) => choose(e, onImage)}>
-        {labels.export.image}
+    <Menu label={labels.export.menu} icon="export" shrinks end>
+      <button type="button" class="item" onClick={(e) => choose(e, onImage)}>
+        {labels.export.image} <small>.png</small>
       </button>
       {TEXT_FORMATS.map((format) => (
-        <button type="button" class="quiet" key={format.extension} onClick={(e) => choose(e, () => onText(format))}>
+        <button type="button" class="item" key={format.extension} onClick={(e) => choose(e, () => onText(format))}>
           {format.label} <small>.{format.extension}</small>
         </button>
       ))}
-      <p class="muted">{labels.export.note}</p>
+      <p class="hint">{labels.export.note}</p>
     </Menu>
   );
 }

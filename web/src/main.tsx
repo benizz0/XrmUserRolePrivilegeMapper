@@ -3,6 +3,7 @@ import { detectHost } from './gateway/detectHost';
 import { errorText, matchLanguage } from './labels';
 import { App } from './ui/App';
 import { showLanguage } from './ui/labels';
+import { Notice } from './ui/Notice';
 import './ui/styles.css';
 
 const root = document.getElementById('app')!;
@@ -15,5 +16,5 @@ detectHost().then(
     if (host.language.initial !== null) showLanguage(matchLanguage(host.language.initial));
     render(<App host={host} />, root);
   },
-  (error: unknown) => render(<p class="fatal">{errorText(error)}</p>, root),
+  (error: unknown) => render(<Notice level="error">{errorText(error)}</Notice>, root),
 );
