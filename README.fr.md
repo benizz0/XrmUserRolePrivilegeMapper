@@ -22,7 +22,7 @@ inventées.*
   direct, rôle reçu par une équipe, sécurité hiérarchique. Celui qui l'emporte est mis en avant.
 - **Les privilèges divers** : droits sans table, comme l'export vers Excel ou la lecture de l'audit.
 - **Des enquêtes** à enregistrer et à rejouer, créées à partir d'une app, d'un sitemap ou d'une solution.
-- **Des exports** : image PNG, PlantUML, Mermaid, Graphviz DOT ou GraphML.
+- **Des exports** : image PNG, PlantUML, Mermaid, Graphviz DOT ou GraphML, et un projet Power BI pour un environnement en ligne.
 - **En français ou en anglais.**
 
 **Sommaire** : [Installer](#installer) · [Première enquête](#première-enquête) · [Lire le graphe](#lire-le-graphe) ·
@@ -114,7 +114,8 @@ gauche et droite, Début et Fin.
   large ; l'infobulle donne celle de chaque action. Rien de choisi veut dire « Toutes ». Les exports suivent. Au-delà de quatre
   actions étudiées, elles sont dans un menu.
 - **Exporter le graphe** : l'export suit les filtres, le regroupement et l'ordre affichés. Mermaid place lui-même les éléments :
-  lui seul peut s'écarter de cet ordre.
+  lui seul peut s'écarter de cet ordre. Le [projet Power BI](#ouvrir-une-enquête-dans-power-bi) décrit l'enquête, pas le graphe
+  affiché.
 - **Options du graphe** : ouvre leur panneau, à droite du graphe.
 
 ### Options du graphe
@@ -175,6 +176,46 @@ Sous **Langues**, en haut à droite du menu principal :
 - **Langue des noms venus de l'environnement** : affiche les tables et les titres du sitemap dans une des langues activées dans
   l'environnement. Au départ, celle de la personne connectée. Sans traduction, c'est la langue de base, puis le nom logique.
 
+### Ouvrir une enquête dans Power BI
+
+**Exporter le graphe**, puis **Projet Power BI**, donne un `.zip` pour Power BI Desktop. Seulement pour un environnement en ligne,
+dont l'adresse finit par `dynamics.com` et dont le point de terminaison TDS est actif, comme il l'est par défaut.
+
+1. Décompresser l'archive, puis ouvrir `Access.pbip`.
+2. Cliquer sur **Actualiser maintenant** et se connecter à Dataverse. Si Power BI signale ensuite des modifications en attente,
+   cliquer sur **Appliquer les modifications**.
+3. Filtrer avec les listes de gauche ; taper un nom pour le trouver. Elles s'ouvrent sur les filtres de l'enquête. **Tout
+   effacer** les vide, sauf l'action du tableau, qui en a toujours une.
+
+Trois pages :
+
+- **Carte des accès** : un graphe proche de celui de l'outil, avec les mêmes formes et les mêmes couleurs. Survoler un élément met
+  en avant tout ce qui y mène et tout ce qu'il ouvre. Au-delà de 200 utilisateurs ou de 5 000 liens, rien n'est dessiné tant que
+  les listes ne réduisent pas le choix, et le titre le dit.
+- **Qui accède à quoi** : un tableau des utilisateurs par division, avec la portée la plus large de chacun pour l'action choisie.
+  « – » : aucun droit trouvé, « ? » : droit indéterminé. Un clic droit sur une case, puis **Extraire**, montre les rôles et les
+  équipes qui donnent ce droit. Ce tableau n'a pas de limite d'utilisateurs.
+- **À lire** : comment lire chaque page, et ce que le rapport ne montre pas.
+
+« Équipe seulement » désigne un rôle qui, reçu d'une équipe, ne couvre au niveau Utilisateur que les enregistrements de cette
+équipe. Deux éléments de même nom sont complétés, par exemple par un identifiant ou une division. L'environnement et la date de
+dernière lecture sont en haut du graphe et du tableau.
+
+Le rapport relit Dataverse à chaque actualisation, avec des requêtes déjà écrites. Il porte sur les entités, les privilèges, les
+rôles et les actions de l'enquête, tels qu'à l'export. Les filtres sur les utilisateurs, les équipes et les divisions sont choisis
+d'avance dans les listes, et modifiables.
+
+Le projet peut aller dans Git, puis dans Fabric : il a les fichiers `.platform` attendus, et un nouvel export de la même enquête
+garde les mêmes identifiants.
+
+Trois différences avec l'outil :
+
+- ces choix datent de l'export. D'une équipe choisie, seuls les membres d'alors sont cochés. Un élément renommé ou désactivé depuis
+  n'est plus trouvé : le rapport le nomme sous le titre. Les options du graphe ne sont pas reprises ;
+- il ne montre ni la sécurité hiérarchique, ni la propriété des enregistrements entre divisions, ni le chemin qui l'emporte ;
+- le graphe utilise Deneb, un visuel que Power BI télécharge depuis AppSource : l'organisation doit l'autoriser. Le tableau s'en
+  passe.
+
 ## Où vont les données
 
 L'outil ne fait que lire Dataverse et n'envoie rien ailleurs. Une enquête est un fichier JSON, au même format partout :
@@ -186,7 +227,9 @@ L'outil ne fait que lire Dataverse et n'envoie rien ailleurs. Une enquête est u
 Le choix de langue est gardé au même endroit : `Settings\UserRolePrivilegeMapper\language.txt`, ou le navigateur.
 
 **Une enquête contient des noms, des logins, l'URL et le GUID de l'environnement ; un graphe exporté contient des noms et les
-droits de chacun.** Ne pas les publier, ni les joindre à un ticket, ni les ajouter à ce dépôt.
+droits de chacun.** Ne pas les publier, ni les joindre à un ticket, ni les ajouter à ce dépôt. De même pour un projet Power BI : il
+contient l'URL de l'environnement, les noms choisis dans les filtres et, une fois actualisé et enregistré, les noms, logins et
+droits de tous ceux qu'il lit.
 
 ## Limites
 

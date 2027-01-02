@@ -6,6 +6,10 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
 ## [Non publié]
 
+- Export vers Power BI, pour un environnement en ligne : un projet dont les requêtes relisent Dataverse, avec un graphe proche de
+  celui de l'outil et un tableau « Qui accède à quoi » par personne et par entité. Il a les formes et les couleurs de l'outil, et
+  ses listes s'ouvrent sur les filtres de l'enquête. Il ne montre pas la sécurité hiérarchique. Au-delà de 200 personnes ou de
+  5 000 liens, son graphe attend un choix plus étroit.
 - Nouvelle présentation de tous les écrans. Aucun calcul ne change, et les enquêtes enregistrées s'ouvrent comme avant.
   - Graphe : la nature d'un élément se lit à sa forme, les options sont à droite, l'export et les actions dans la barre.
   - Recherche dans le graphe : par nom ou par nature, dans une liste.

@@ -5,9 +5,11 @@ import { Menu } from './Menu';
 interface Props {
   onImage(): void;
   onText(format: (typeof TEXT_FORMATS)[number]): void;
+  /** null : l'environnement ne s'y prête pas. */
+  onPowerBi: (() => void) | null;
 }
 
-export function ExportMenu({ onImage, onText }: Props) {
+export function ExportMenu({ onImage, onText, onPowerBi }: Props) {
   const choose = (event: Event, action: () => void) => {
     (event.currentTarget as HTMLElement).closest('details')!.open = false;
     action();
@@ -23,6 +25,19 @@ export function ExportMenu({ onImage, onText }: Props) {
         </button>
       ))}
       <p class="hint">{labels.export.note}</p>
+      <hr />
+      <button
+        type="button"
+        class="item"
+        disabled={!onPowerBi}
+        aria-describedby="power-bi-note"
+        onClick={(e) => choose(e, onPowerBi!)}
+      >
+        {labels.export.powerBi} <small>.zip</small>
+      </button>
+      <p class="hint" id="power-bi-note">
+        {onPowerBi ? labels.export.powerBiNote : labels.export.powerBiOnline}
+      </p>
     </Menu>
   );
 }

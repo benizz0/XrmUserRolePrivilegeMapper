@@ -4,6 +4,7 @@ import { withLineTables } from '../core/lineTables';
 import { privilegeLabel } from '../core/privilegeLabels';
 import {
   Depth,
+  MEMBER_INHERITS,
   type Assignments,
   type Directory,
   type EntityInfo,
@@ -232,7 +233,7 @@ async function loadRoles(gateway: DataverseGateway, tolerate: Tolerate): Promise
     name: text(r, 'name'),
     businessUnitId: text(r, 'businessunitid'),
     rootId: guid(r, 'parentrootroleid') ?? text(r, 'roleid'),
-    memberInheritance: inheritanceKnown && Number(r.isinherited) === 1,
+    memberInheritance: inheritanceKnown && Number(r.isinherited) === MEMBER_INHERITS,
   }));
 }
 

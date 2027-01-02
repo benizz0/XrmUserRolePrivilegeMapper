@@ -10,7 +10,7 @@ record.
   from a team, hierarchy security. The one that prevails is highlighted.
 - **Miscellaneous privileges**: rights without a table, such as exporting to Excel or reading the audit.
 - **Surveys** to save and replay, created from an app, a sitemap or a solution of the environment.
-- **Exports**: PNG image, PlantUML, Mermaid, Graphviz DOT or GraphML.
+- **Exports**: PNG image, PlantUML, Mermaid, Graphviz DOT or GraphML, and a Power BI project for online environments.
 - **In English or French.**
 
 ## Install
@@ -45,7 +45,8 @@ The tool only reads Dataverse and sends nothing elsewhere. Surveys are JSON file
 `Settings\UserRolePrivilegeMapper\Surveys`, in the XrmToolBox folder.
 
 **A survey contains names, logins, and the URL and GUID of the environment; an exported graph contains names and the rights of
-each person.** Do not publish them or attach them to an issue.
+each person.** Do not publish them or attach them to an issue. The same goes for a Power BI project: it contains the URL of the
+environment, the names chosen in the filters and, once refreshed and saved, the names, logins and rights of everyone it reads.
 
 ## Main limitations
 

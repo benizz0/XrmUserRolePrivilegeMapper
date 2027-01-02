@@ -176,7 +176,7 @@ namespace UserRolePrivilegeMapper
             }
         }
 
-        /// <summary>Un fichier texte arrive dans <paramref name="text"/>, une image dans <paramref name="base64"/>.</summary>
+        /// <summary>Un fichier texte arrive dans <paramref name="text"/>, un fichier binaire dans <paramref name="base64"/>.</summary>
         private bool Export(string fileName, string fileType, string text, string base64)
         {
             var extension = Path.GetExtension(fileName);

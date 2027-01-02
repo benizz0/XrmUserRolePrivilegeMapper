@@ -714,6 +714,13 @@ main {
   line-height: 17px;
 }
 
+/* Sépare deux familles d'exports : plus marqué que le trait au-dessus d'une note. */
+.menu hr {
+  margin: 6px 0;
+  border: 0;
+  border-top: 1px solid var(--frame);
+}
+
 .menu > div:has(> .languages) {
   width: min(340px, calc(100vw - 40px));
   padding: 18px;

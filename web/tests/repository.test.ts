@@ -8,7 +8,7 @@ import lock from '../package-lock.json';
 import { version } from '../package.json';
 import detectHost from '../src/gateway/detectHost.ts?raw';
 import { LANGUAGES, type Language } from '../src/labels';
-import { GROUND, INK } from '../src/ui/labels';
+import { PALETTE, WARNING } from '../src/ui/labels';
 import styles from '../src/ui/styles.css?raw';
 
 // Ces valeurs sont écrites à plusieurs endroits, dans des langages différents : rien d'autre ne les relie.
@@ -31,9 +31,10 @@ it('une seule version partout', () => {
   expect(lock.packages[''].version).toBe(version);
 });
 
-it("le graphe a l'encre et le fond de l'écran", () => {
-  expect(only(styles, /^  --ink: (#\w+);/)).toBe(INK);
-  expect(only(styles, /^  --ground: (#\w+);/)).toBe(GROUND);
+it("le graphe et le rapport Power BI ont les couleurs de l'écran", () => {
+  for (const [name, color] of Object.entries(PALETTE)) expect(only(styles, new RegExp(`^  --${name}: (#\\w+);`)), name).toBe(color);
+  const warning = styles.split('.notice.warning {')[1]!.split('}')[0]!;
+  for (const color of Object.values(WARNING)) expect(warning).toContain(color);
 });
 
 describe('paquets de la solution', () => {

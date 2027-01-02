@@ -15,6 +15,19 @@ export const DEPTHS = [Depth.Basic, Depth.Local, Depth.Deep, Depth.Global] as co
 /** Couleurs du dessin, les mêmes que dans `styles.css` : Cytoscape ne lit pas les variables CSS. */
 export const INK = '#16211d';
 export const GROUND = '#e9efe9';
+/** Le reste de la palette de `styles.css`, pour le rapport Power BI. */
+export const PALETTE = {
+  ink: INK,
+  ground: GROUND,
+  muted: '#4f5d57',
+  soft: '#f3f6f2',
+  sheet: '#ffffff',
+  control: '#76857d',
+  frame: '#a9b8ae',
+  hairline: '#dde6de',
+} as const;
+/** Un avertissement, comme `.notice.warning`. */
+export const WARNING = { line: '#b07a10', ground: '#ffefbf', ink: '#7a4f00' } as const;
 
 /** Rampe à une teinte, validée (contraste et daltonisme). La largeur d'arête double l'information. */
 export const DEPTH_COLORS: Record<Depth, string> = {

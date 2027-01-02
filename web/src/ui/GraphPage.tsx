@@ -16,7 +16,9 @@ import {
 } from '../core/graph';
 import { COLUMNS, layoutColumns } from '../core/layout';
 import { Depth, type Directory } from '../core/model';
+import { supportsPowerBi, writePowerBi } from '../core/powerBi';
 import { namedEntries, searchNamed } from '../core/refSearch';
+import { zip } from '../core/zip';
 import { errorText, formatDate, labels } from '../labels';
 import { ActionChoice } from './ActionChoice';
 import { Combobox } from './Combobox';
@@ -29,12 +31,15 @@ import { Icon } from './Icon';
 import { DEPTH_COLORS, DEPTH_WIDTHS, DEPTHS, edgeDepth, edgeText, KIND_COLORS, MARKS, PLAIN_EDGE, type Mark } from './labels';
 import { Notice } from './Notice';
 import { PANEL_WIDTH, PanelResizer, panelWidth } from './PanelResizer';
+import { POWER_BI_STYLE } from './powerBiStyle';
 import type { Access } from './useAccess';
 import { Waiting } from './Waiting';
 
 interface Props {
   /** null : pas encore lu. */
   access: Access | null;
+  /** Adresse de l'environnement. */
+  url: string;
   /** Avec `access`, c'est une actualisation qui a échoué : la page qui contient celle-ci le dit. */
   error: unknown;
   /** Tenues par l'application : cette page disparaît quand on passe aux filtres. */
@@ -42,7 +47,7 @@ interface Props {
   onOptions(change: Partial<GraphOptions>): void;
   onRetry(): void;
   onEdit(): void;
-  onExport(extension: string, content: () => string | Promise<Blob>): void;
+  onExport(extension: string, content: () => string | Blob | Promise<Blob>): void;
 }
 
 /** Au-delà de l'un ou de l'autre, dessiner prend du temps et le résultat ne se lit pas : on demande d'abord. */
@@ -111,7 +116,7 @@ function Blank({ children }: { children: ComponentChildren }) {
 }
 
 /** Reste en place d'une actualisation à l'autre : l'élément choisi est gardé. */
-function Graph({ access, options, onOptions, onEdit, onExport }: Props & { access: Access }) {
+function Graph({ access, url, options, onOptions, onEdit, onExport }: Props & { access: Access }) {
   const { directory, survey, scope, targets, engine } = access;
   const cy = useRef<cytoscape.Core | null>(null);
   const { grouping, byUnit, entities, linked, airy, spacing } = options;
@@ -239,6 +244,19 @@ function Graph({ access, options, onOptions, onEdit, onExport }: Props & { acces
     edges: graph.edges.filter((e) => e.kind !== 'privilege' || edgeDepth(e, shownVerbs) !== Depth.None),
   });
 
+  /** Décrit l'enquête, pas le graphe affiché : ses options n'y sont pas. */
+  const powerBiProject = () => {
+    const files = writePowerBi({
+      name: survey.name,
+      url,
+      scope,
+      targets,
+      engine,
+      style: POWER_BI_STYLE,
+    });
+    return new Blob([zip(files, new Date())], { type: 'application/zip' });
+  };
+
   const closeOptions = () => {
     // Avant de fermer : l'élément masqué perdrait le focus, et le clavier repartirait du début de la page.
     optionsButton.current!.focus();
@@ -274,6 +292,7 @@ function Graph({ access, options, onOptions, onEdit, onExport }: Props & { acces
               <ExportMenu
                 onImage={() => onExport('png', () => graphImage(cy.current!, title, marks))}
                 onText={(format) => onExport(format.extension, () => format.write(shownGraph(), style))}
+                onPowerBi={supportsPowerBi(url) ? () => onExport('zip', powerBiProject) : null}
               />
               <button
                 type="button"

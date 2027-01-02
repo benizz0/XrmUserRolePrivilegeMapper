@@ -438,6 +438,7 @@ export function App({ host }: { host: Host }) {
         {page === 'graph' && survey && directory && (
           <GraphPage
             access={graph.access}
+            url={context?.url ?? ''}
             error={graph.error}
             options={graphOptions}
             onOptions={(change) => setGraphOptions((current) => ({ ...current, ...change }))}

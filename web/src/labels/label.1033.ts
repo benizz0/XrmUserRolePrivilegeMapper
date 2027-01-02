@@ -436,8 +436,93 @@ export default {
     menu: 'Export the graph',
     image: 'PNG image',
     note: 'The file contains the names shown.',
+    powerBi: 'Power BI project',
+    powerBiNote: 'Extract, then open Access.pbip. The report opens with the survey filters.',
+    powerBiOnline: 'Online environments only, with an address ending in dynamics.com.',
     /** Dans les formats sans légende, ajouté au nom d'une table de lignes. */
     withRightsFrom: (name: string, table: string) => `${name} (rights of ${table})`,
+  },
+
+  /** Projet Power BI : noms des tables et des colonnes, textes de la page. */
+  powerBi: {
+    page: 'Access map',
+    matrix: 'Who can access what',
+    /** Page ouverte depuis une case de la matrice. */
+    detail: 'Where these rights come from',
+    targets: 'Entities and privileges',
+    actions: 'Actions',
+    examined: 'Rights studied',
+    reading: 'Data read',
+    held: 'Assignments',
+    opened: 'Rights',
+    edges: 'Graph links',
+    name: 'Name',
+    login: 'Login',
+    unit: 'Business unit',
+    mode: 'Access mode',
+    kind: 'Type',
+    action: 'Action',
+    scope: 'Scope',
+    widest: 'Widest scope',
+    direct: 'Assigned directly',
+    limited: 'Restricted',
+    /** Après le nom d'un compte dont le mode d'accès retire des droits. */
+    unsure: '(?)',
+    /** Portée d'un rôle « privilèges d'équipe seulement » reçu d'une équipe, au niveau Utilisateur. */
+    teamOnly: 'Team only',
+    /** Cases de la matrice sans portée. */
+    nothing: '–',
+    unknown: '?',
+    result: (choices: string, right: string) => `${choices}: ${right}`,
+    noRight: 'no right found',
+    unknownRight: 'undetermined right',
+    /** Titre d'une page, recalculé à chaque choix. */
+    summary: (holders: string, people: string) => `Users with at least one right among these choices: ${holders} of ${people}`,
+    nobody: (people: string) => `No right found for these choices. Users in scope: ${people}.`,
+    undecided: 'Undetermined rights for these choices: this does not mean access is denied.',
+    partlyUnknown: 'Some of these rights are undetermined.',
+    context: (environment: string, readOn: string) => `Environment: ${environment}. Last read: ${readOn}.`,
+    /** Éléments présélectionnés que l'environnement n'a plus sous ce nom. */
+    lost: (names: string) => `Survey choices not found here (deleted, renamed, disabled or left out by the survey options): ${names}.`,
+    /** À la place du graphe, dans son titre. */
+    tooLarge: (people: string, links: string) =>
+      `Graph too large to read: ${people} users, ${links} links. Choose fewer users, roles or entities to draw it.`,
+    /** Au milieu d'un graphe vide. */
+    emptyGraph: 'Nothing to draw: the title says why.',
+    back: 'Back',
+    /** Vide toutes les listes de la page. */
+    clear: 'Clear all',
+    /** Page des explications, et bouton qui l'ouvre. */
+    readMe: 'Read me',
+    sections: { meaning: 'Scopes and accounts', missing: 'What this report does not show', privacy: 'Privacy' },
+    notes: {
+      graph: 'Shows which role each person holds, through which team, and what it opens.',
+      hover: 'Point at a name to highlight its paths.',
+      limit: (people: string, links: string, page: string) =>
+        `Above ${people} users or ${links} links, the graph waits for a narrower choice. The “${page}” page has no such limit.`,
+      matrix: 'Widest scope given by the roles of each person, held directly or through a team, for the chosen action.',
+      cells: '–: no right found. ?: undetermined right, which does not mean access is denied.',
+      paths: 'Right-click a cell, then Drill through: the roles and teams that give this right.',
+      detail: 'Roles and teams that give the rights chosen on the previous page, with the same filters.',
+      teamOnly: 'Team only: the User level covers records owned by the team, not those of the person.',
+      missing: 'Not included: hierarchy security, matrix ownership, record sharing, and which path is really useful. Use the tool for that.',
+      unsure: '(?): restricted access mode. This account has fewer rights than shown.',
+      filters: 'The lists open with the survey filters, as they were at export. For a chosen team, its members at that time are checked. “Clear all” removes these filters too.',
+      readers: 'Anyone who opens this report sees everything the refresh account can read.',
+    },
+    /** Lus par un lecteur d'écran, qui annonce déjà le titre. 250 caractères au plus. */
+    alt: {
+      graph: (page: string) =>
+        `Graph in columns: users, teams, roles, entities and privileges. A line goes from each person to what they receive. The “${page}” page gives the same rights as a table.`,
+      matrix: 'Table: one row per person, one column per entity or privilege, and the widest scope for the chosen action.',
+      filter: (title: string) => `List that filters the page: ${title}.`,
+      clear: 'Empties the lists, including the survey filters. A list that must keep a choice keeps it.',
+      readMe: 'Opens the explanations of the report.',
+      back: 'Goes back to the last page seen.',
+      toMatrix: (page: string) => `Goes back to the “${page}” page.`,
+    },
+    /** Actions dont la règle demande plusieurs droits ou n'est pas vérifiée : ni accès, ni refus. */
+    undetermined: (actions: string, targets: string) => `Undetermined, so not drawn: ${actions} on ${targets}. This does not mean access is denied.`,
   },
 
   details: {
