@@ -4,7 +4,7 @@ La section d'une version devient les notes de sa release et de son paquet NuGet.
 
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
-## [Non publié]
+## [1.0.2]
 
 - Export vers Power BI, pour un environnement en ligne : un projet dont les requêtes relisent Dataverse, avec un graphe proche de
   celui de l'outil et un tableau « Qui accède à quoi » par personne et par entité. Il a les formes et les couleurs de l'outil, et
