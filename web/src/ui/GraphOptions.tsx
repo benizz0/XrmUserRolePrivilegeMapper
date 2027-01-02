@@ -1,9 +1,8 @@
-import type { ComponentChildren } from 'preact';
 import type { EntityGrouping } from '../core/arrangement';
 import { DEFAULT_SPACING, SPACING_LIMITS, type Spacing } from '../core/layout';
 import type { Verb } from '../core/model';
 import { labels } from '../labels';
-import { ActionMenu } from './ActionMenu';
+import { Icon } from './Icon';
 
 /** Choix faits dans la page du graphe. Gardés tant que l'enquête est ouverte, jamais enregistrés avec elle. */
 export interface GraphOptions {
@@ -35,17 +34,14 @@ interface Props {
   id: string;
   options: GraphOptions;
   onChange(change: Partial<GraphOptions>): void;
-  /** Actions étudiées par l'enquête. */
-  verbs: readonly Verb[];
   /** Ce que `grouping` donne une fois décidé. */
   grouped: boolean;
   hasSiteMap: boolean;
-  /** Menu d'export, en bas du panneau. */
-  children: ComponentChildren;
+  onClose(): void;
 }
 
-/** Panneau à gauche du graphe. Fermé, il reste dans la page : le bouton qui l'ouvre désigne toujours un élément présent. */
-export function GraphOptionsPanel({ id, options, onChange, verbs, grouped, hasSiteMap, children }: Props) {
+/** Panneau à droite du graphe. Fermé, il reste dans la page : le bouton qui l'ouvre désigne toujours un élément présent. */
+export function GraphOptionsPanel({ id, options, onChange, grouped, hasSiteMap, onClose }: Props) {
   const { spacing } = options;
   const slider = (key: keyof Spacing, label: string) => (
     <label class="slider">
@@ -61,8 +57,19 @@ export function GraphOptionsPanel({ id, options, onChange, verbs, grouped, hasSi
     </label>
   );
   return (
-    <aside class="graph-options" id={id} aria-label={labels.graph.options} hidden={!options.open}>
-      <ActionMenu verbs={verbs} chosen={options.verbs} onChange={(chosen) => onChange({ verbs: chosen })} />
+    <aside
+      class="graph-options"
+      id={id}
+      aria-labelledby={`${id}-title`}
+      hidden={!options.open}
+      onKeyDown={(e) => e.key === 'Escape' && onClose()}
+    >
+      <header>
+        <h2 id={`${id}-title`}>{labels.graph.options}</h2>
+        <button type="button" class="square bare" aria-label={labels.common.close} title={labels.common.close} onClick={onClose}>
+          <Icon name="close" />
+        </button>
+      </header>
       <label>
         <input type="checkbox" checked={options.byUnit} onChange={(e) => onChange({ byUnit: e.currentTarget.checked })} />
         {labels.graph.byUnit}
@@ -70,16 +77,6 @@ export function GraphOptionsPanel({ id, options, onChange, verbs, grouped, hasSi
       <label>
         <input type="checkbox" checked={grouped} onChange={(e) => onChange({ grouping: e.currentTarget.checked })} />
         {labels.graph.groupIdentical}
-      </label>
-      <label class="choice">
-        {labels.graph.entities}
-        <select value={options.entities} onChange={(e) => onChange({ entities: e.currentTarget.value as EntityGrouping })}>
-          <option value="none">{labels.graph.notGrouped}</option>
-          <option value="category">{labels.graph.likeDynamics}</option>
-          <option value="siteMap" disabled={!hasSiteMap}>
-            {hasSiteMap ? labels.graph.bySiteMap : labels.graph.noSiteMap}
-          </option>
-        </select>
       </label>
       <label>
         <input type="checkbox" checked={options.linked} onChange={(e) => onChange({ linked: e.currentTarget.checked })} />
@@ -89,15 +86,21 @@ export function GraphOptionsPanel({ id, options, onChange, verbs, grouped, hasSi
         <input type="checkbox" checked={options.airy} onChange={(e) => onChange({ airy: e.currentTarget.checked })} />
         {labels.graph.airy}
       </label>
-      <fieldset>
-        <legend>{labels.graph.spacing}</legend>
-        {slider('columnGap', labels.graph.columnGap)}
-        {slider('maxRows', labels.graph.maxRows)}
-        <button type="button" onClick={() => onChange({ spacing: DEFAULT_SPACING })}>
-          {labels.graph.resetSpacing}
-        </button>
-      </fieldset>
-      {children}
+      <label class="field">
+        {labels.graph.entities}
+        <select value={options.entities} onChange={(e) => onChange({ entities: e.currentTarget.value as EntityGrouping })}>
+          <option value="none">{labels.graph.notGrouped}</option>
+          <option value="category">{labels.graph.likeDynamics}</option>
+          <option value="siteMap" disabled={!hasSiteMap}>
+            {hasSiteMap ? labels.graph.bySiteMap : labels.graph.noSiteMap}
+          </option>
+        </select>
+      </label>
+      {slider('columnGap', labels.graph.columnGap)}
+      {slider('maxRows', labels.graph.maxRows)}
+      <button type="button" class="link" onClick={() => onChange({ spacing: DEFAULT_SPACING })}>
+        {labels.graph.resetSpacing}
+      </button>
     </aside>
   );
 }

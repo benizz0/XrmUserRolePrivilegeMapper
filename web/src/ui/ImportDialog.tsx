@@ -12,6 +12,10 @@ import {
 } from '../data/analysis';
 import type { DataverseGateway } from '../gateway/types';
 import { errorText, labels } from '../labels';
+import { Dialog } from './Dialog';
+import { Icon } from './Icon';
+import { Notice } from './Notice';
+import { Waiting } from './Waiting';
 
 export interface Picked {
   source: Source;
@@ -37,24 +41,36 @@ const KINDS: readonly SourceKind[] = ['app', 'sitemap', 'solution'];
 const VISIBLE_EVIDENCE: readonly EvidenceKind[] = ['subgrid', 'quickView', 'viewJoin'];
 const preselected = (s: EntitySuggestion) => s.primary || s.evidence.some((e) => VISIBLE_EVIDENCE.includes(e.kind));
 
+/** Étape en cours, et ce qu'elle a déjà lu quand elle sait combien il y en a. */
+interface Progress {
+  step: string;
+  done: number;
+  total: number;
+}
+
 export function ImportDialog({ gateway, directory, roles, filters, initialKind, onApply, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [kind, setKind] = useState(initialKind);
   const [sources, setSources] = useState<Source[] | null>(null);
   const [search, setSearch] = useState('');
-  const [progress, setProgress] = useState<string | null>(null);
+  const [progress, setProgress] = useState<Progress | null>(null);
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
   const [entities, setEntities] = useState<Set<string>>(new Set());
   const [pickedRoles, setPickedRoles] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const alive = useRef(true);
+  const searchField = useRef<HTMLInputElement>(null);
+  const choosing = !analysis && !progress;
 
-  useEffect(() => {
-    dialog.current!.showModal();
-    return () => {
+  useEffect(
+    () => () => {
       alive.current = false;
-    };
-  }, []);
+    },
+    [],
+  );
+  useEffect(() => {
+    if (choosing) searchField.current!.focus();
+  }, [choosing]);
 
   useEffect(() => {
     let current = true;
@@ -71,10 +87,12 @@ export function ImportDialog({ gateway, directory, roles, filters, initialKind, 
 
   const start = async (source: Source) => {
     setError(null);
-    setProgress(labels.sources.readingComponents);
+    setProgress({ step: labels.sources.readingComponents, done: 0, total: 0 });
+    // Le bouton de cette origine va disparaître avec la liste.
+    dialog.current!.focus();
     try {
-      const result = await analyze(gateway, directory, source, (step, done, total) => {
-        if (alive.current) setProgress(total ? labels.sources.progress(step, done ?? 0, total) : step);
+      const result = await analyze(gateway, directory, source, (step, done = 0, total = 0) => {
+        if (alive.current) setProgress({ step, done, total });
       });
       if (!alive.current) return;
       setAnalysis(result);
@@ -93,176 +111,213 @@ export function ImportDialog({ gateway, directory, roles, filters, initialKind, 
     return (sources ?? []).filter((s) => !needle || `${s.name} ${s.detail}`.toLowerCase().includes(needle));
   }, [sources, search]);
 
-  const toggle = (set: Set<string>, id: string) => {
-    const next = new Set(set);
-    if (!next.delete(id)) next.add(id);
-    return next;
-  };
-
   const excludes = (dimension: 'entities' | 'roles') => filters?.[dimension].mode === 'exclude';
 
-  const group = (title: string, items: EntitySuggestion[]) => {
-    if (items.length === 0) return null;
-    const names = items.map((s) => s.entity.logicalName);
-    const all = names.every((n) => entities.has(n));
-    return (
-      <section>
-        <h3>
-          {title}{' '}
-          <button
-            type="button"
-            class="link"
-            onClick={() => setEntities(new Set(all ? [...entities].filter((n) => !names.includes(n)) : [...entities, ...names]))}
-          >
-            {all ? labels.sources.uncheckAll : labels.sources.checkAll}
-          </button>
-        </h3>
-        <ul class="suggestions">
-          {items.map((s) => (
-            <li key={s.entity.logicalName}>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={entities.has(s.entity.logicalName)}
-                  onChange={() => setEntities(toggle(entities, s.entity.logicalName))}
-                />
-                <span>
-                  {s.entity.displayName} <small>{s.entity.logicalName}</small>
-                </span>
-              </label>
-              <EvidenceLine suggestion={s} />
-            </li>
-          ))}
-        </ul>
-      </section>
-    );
-  };
+  const group = (title: string, items: EntitySuggestion[]) => (
+    <Suggestions
+      title={title}
+      rows={items.map(({ entity, evidence }) => ({
+        id: entity.logicalName,
+        name: entity.displayName,
+        key: entity.logicalName,
+        evidence: evidence.map((e) => labels.common.pair(labels.evidence[e.kind], e.from)),
+      }))}
+      checked={entities}
+      onChange={setEntities}
+    />
+  );
+
+  const footer = analysis && (
+    <>
+      <button type="button" onClick={() => setAnalysis(null)}>
+        {labels.sources.chooseAnother}
+      </button>
+      <span class="hint apart" role="status">
+        {labels.sources.picked(entities.size, pickedRoles.size)}
+      </span>
+      <button
+        type="button"
+        class="primary"
+        disabled={entities.size + pickedRoles.size === 0}
+        onClick={() =>
+          onApply({
+            source: analysis.source,
+            entities: [...entities],
+            roles: [...pickedRoles],
+            siteMap: analysis.siteMap,
+          })
+        }
+      >
+        {labels.sources.apply}
+      </button>
+    </>
+  );
 
   return (
-    <dialog ref={dialog} class="import" onClose={onClose} aria-labelledby="import-title">
-      <header>
-        <h2 id="import-title">{analysis ? analysis.source.name : labels.sources.title}</h2>
-        <button type="button" class="quiet" onClick={() => dialog.current!.close()}>
-          {labels.common.close}
-        </button>
-      </header>
+    <Dialog dialog={dialog} title={analysis ? analysis.source.name : labels.sources.title} tall footer={footer} onClose={onClose}>
       {error && (
-        <p class="notice error" role="alert">
+        <Notice level="error" boxed>
           {error}
-        </p>
+        </Notice>
       )}
-      {!analysis && progress && (
-        <p class="placeholder" role="status">
-          {progress}…
-        </p>
-      )}
-      {!analysis && !progress && (
+      {!analysis && progress && <Reading {...progress} />}
+      {choosing && (
         <>
-          <div class="tabs" role="tablist" aria-label={labels.sources.origin}>
-            {KINDS.map((k) => (
-              <button type="button" role="tab" key={k} aria-selected={k === kind} onClick={() => setKind(k)}>
-                {labels.sources.kinds[k]}
-              </button>
-            ))}
-          </div>
-          <input
-            type="search"
-            placeholder={labels.common.search}
-            aria-label={labels.sources.search}
-            value={search}
-            onInput={(e) => setSearch(e.currentTarget.value)}
-          />
-          {!sources && !error && <p class="muted">{labels.common.loading}</p>}
-          {sources && shown.length === 0 && <p>{labels.common.noResult}</p>}
-          <ul class="rows sources">
-            {shown.map((s) => (
-              <li key={s.id}>
-                <button type="button" class="source" onClick={() => start(s)}>
-                  {s.name} <small>{s.detail}</small>
+          <div class="tools">
+            <div class="segments" role="tablist" aria-label={labels.sources.origin}>
+              {KINDS.map((k) => (
+                <button type="button" role="tab" key={k} aria-selected={k === kind} onClick={() => setKind(k)}>
+                  {labels.sources.kinds[k]}
                 </button>
-              </li>
-            ))}
-          </ul>
+              ))}
+            </div>
+            <input
+              ref={searchField}
+              type="search"
+              placeholder={labels.common.search}
+              aria-label={labels.sources.search}
+              value={search}
+              onInput={(e) => setSearch(e.currentTarget.value)}
+            />
+          </div>
+          {!sources && !error && <p class="muted">{labels.common.loading}</p>}
+          {sources && shown.length === 0 && <p class="muted">{labels.common.noResult}</p>}
+          {shown.length > 0 && (
+            <ul class="framed rows sources">
+              {shown.map((s) => (
+                <li key={s.id}>
+                  <button type="button" onClick={() => start(s)}>
+                    <span>{s.name}</span>
+                    <small>{s.detail}</small>
+                    <Icon name="forward" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
         </>
       )}
       {analysis && (
-        <>
-          <div class="results">
-            {analysis.warnings.map((w) => (
-              <p class="notice" key={w}>
-                {w}
-              </p>
-            ))}
-            {analysis.entities.length === 0 && <p>{labels.sources.noEntity}</p>}
-            {analysis.entities.length > 0 && excludes('entities') && (
-              <p class="notice">{labels.sources.entitiesExcluded}</p>
-            )}
-            {group(analysis.source.kind === 'solution' ? labels.sources.inSolution : labels.sources.inApp, analysis.entities.filter((s) => s.primary))}
-            {group(labels.sources.byDependency, analysis.entities.filter((s) => !s.primary))}
-            {analysis.roleIds.length > 0 && (
-              <section>
-                <h3>{labels.kinds.role}</h3>
-                {excludes('roles') ? (
-                  <p class="notice">{labels.sources.rolesExcluded}</p>
-                ) : (
-                  analysis.source.kind === 'app' && (
-                    <p class="muted">{labels.sources.rolesLimit}</p>
-                  )
-                )}
-                <ul class="suggestions">
-                  {roles
-                    .filter((r) => analysis.roleIds.includes(r.id))
-                    .map((r) => (
-                      <li key={r.id}>
-                        <label>
-                          <input
-                            type="checkbox"
-                            checked={pickedRoles.has(r.id)}
-                            onChange={() => setPickedRoles(toggle(pickedRoles, r.id))}
-                          />
-                          <span>{r.label}</span>
-                        </label>
-                      </li>
-                    ))}
-                </ul>
-              </section>
-            )}
-          </div>
-          <footer>
-            <button type="button" onClick={() => setAnalysis(null)}>
-              {labels.sources.chooseAnother}
-            </button>
-            <button
-              type="button"
-              class="primary"
-              disabled={entities.size + pickedRoles.size === 0}
-              onClick={() =>
-                onApply({
-                  source: analysis.source,
-                  entities: [...entities],
-                  roles: [...pickedRoles],
-                  siteMap: analysis.siteMap,
-                })
-              }
-            >
-              {labels.sources.apply}
-            </button>
-          </footer>
-        </>
+        <div class="results">
+          {analysis.warnings.map((w) => (
+            <Notice level="warning" boxed still key={w}>
+              {w}
+            </Notice>
+          ))}
+          {analysis.entities.length === 0 && <p>{labels.sources.noEntity}</p>}
+          {analysis.entities.length > 0 && excludes('entities') && (
+            <Notice level="warning" boxed still>
+              {labels.sources.entitiesExcluded}
+            </Notice>
+          )}
+          {analysis.roleIds.length > 0 && excludes('roles') && (
+            <Notice level="warning" boxed still>
+              {labels.sources.rolesExcluded}
+            </Notice>
+          )}
+          {group(
+            analysis.source.kind === 'solution' ? labels.sources.inSolution : labels.sources.inApp,
+            analysis.entities.filter((s) => s.primary),
+          )}
+          {group(
+            labels.sources.byDependency,
+            analysis.entities.filter((s) => !s.primary),
+          )}
+          <Suggestions
+            title={labels.kinds.role}
+            hint={analysis.source.kind === 'app' && !excludes('roles') ? labels.sources.rolesLimit : undefined}
+            rows={roles.filter((r) => analysis.roleIds.includes(r.id)).map((r) => ({ id: r.id, name: r.label }))}
+            checked={pickedRoles}
+            onChange={setPickedRoles}
+          />
+        </div>
       )}
-    </dialog>
+    </Dialog>
+  );
+}
+
+/** Où en est la lecture d'une origine. */
+function Reading({ step, done, total }: Progress) {
+  const text = labels.sources;
+  const steps = [text.readingComponents, text.readingForms, text.readingLookups, text.readingDependencies];
+  const current = steps.indexOf(step);
+  // Une étape qui ne dit pas combien il lui reste compte pour moitié.
+  const share = (current + (total ? done / total : 0.5)) / steps.length;
+  return (
+    <div class="reading">
+      <p role="status">{total ? text.progress(step, done, total) : step}…</p>
+      <Waiting share={share} />
+      <ol>
+        {steps.map((name, i) => {
+          const state = i < current ? 'done' : i === current ? 'current' : 'next';
+          return (
+            <li key={name} class={state}>
+              <Icon name={state} label={text.steps[state]} />
+              {name}
+            </li>
+          );
+        })}
+      </ol>
+    </div>
   );
 }
 
 const SHOWN_EVIDENCE = 3;
 
-function EvidenceLine({ suggestion }: { suggestion: EntitySuggestion }) {
-  const { evidence } = suggestion;
-  const lines = evidence.map((e) => labels.common.pair(labels.evidence[e.kind], e.from));
+interface SuggestionsProps {
+  title: string;
+  hint?: string;
+  rows: {
+    id: string;
+    name: string;
+    key?: string;
+    /** Où la table a été trouvée. */
+    evidence?: string[];
+  }[];
+  checked: ReadonlySet<string>;
+  onChange(checked: Set<string>): void;
+}
+
+function Suggestions({ title, hint, rows, checked, onChange }: SuggestionsProps) {
+  if (rows.length === 0) return null;
+  const count = rows.filter((r) => checked.has(r.id)).length;
+  const mark = (ids: string[], on: boolean) => {
+    const next = new Set(checked);
+    for (const id of ids) {
+      if (on) next.add(id);
+      else next.delete(id);
+    }
+    onChange(next);
+  };
+  const all = count === rows.length;
   return (
-    <p class="muted" title={lines.join('\n')}>
-      {lines.slice(0, SHOWN_EVIDENCE).join(' · ')}
-      {lines.length > SHOWN_EVIDENCE && ` · ${labels.sources.moreEvidence(lines.length - SHOWN_EVIDENCE)}`}
-    </p>
+    <section class="framed">
+      <div class="strip">
+        <h3>{title}</h3>
+        <span class="hint apart">{labels.sources.checked(count, rows.length)}</span>
+        <button type="button" class="link" onClick={() => mark(rows.map((r) => r.id), !all)}>
+          {all ? labels.sources.uncheckAll : labels.sources.checkAll}
+        </button>
+      </div>
+      {hint && <p class="hint">{hint}</p>}
+      <ul class="rows suggestions">
+        {rows.map(({ id, name, key, evidence = [] }) => (
+          <li key={id}>
+            <label>
+              <input type="checkbox" checked={checked.has(id)} onChange={(e) => mark([id], e.currentTarget.checked)} />
+              <span class="name">
+                {name} {key && <small>{key}</small>}
+              </span>
+              {evidence.length > 0 && (
+                <span class="hint" title={evidence.join('\n')}>
+                  {evidence.slice(0, SHOWN_EVIDENCE).join(' · ')}
+                  {evidence.length > SHOWN_EVIDENCE && ` · ${labels.sources.moreEvidence(evidence.length - SHOWN_EVIDENCE)}`}
+                </span>
+              )}
+            </label>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

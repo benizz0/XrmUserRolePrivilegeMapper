@@ -8,6 +8,8 @@ import lock from '../package-lock.json';
 import { version } from '../package.json';
 import detectHost from '../src/gateway/detectHost.ts?raw';
 import { LANGUAGES, type Language } from '../src/labels';
+import { GROUND, INK } from '../src/ui/labels';
+import styles from '../src/ui/styles.css?raw';
 
 // Ces valeurs sont écrites à plusieurs endroits, dans des langages différents : rien d'autre ne les relie.
 const all = (text: string, pattern: RegExp): string[] => [...text.matchAll(new RegExp(pattern, 'gm'))].map((m) => m[1]!);
@@ -27,6 +29,11 @@ it('une seule version partout', () => {
   expect(config.version).toBe(`${version}.0`);
   expect(lock.version).toBe(version);
   expect(lock.packages[''].version).toBe(version);
+});
+
+it("le graphe a l'encre et le fond de l'écran", () => {
+  expect(only(styles, /^  --ink: (#\w+);/)).toBe(INK);
+  expect(only(styles, /^  --ground: (#\w+);/)).toBe(GROUND);
 });
 
 describe('paquets de la solution', () => {

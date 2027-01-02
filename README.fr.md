@@ -78,8 +78,9 @@ et les ressources web. Voir l'application ne donne aucun droit sur les données.
 1. **Depuis une app** : choisir l'app. L'outil propose ses entités et celles atteintes par ses formulaires, ses vues et ses
    dépendances, avec la raison de chacune. Décocher ce qui n'intéresse pas, puis **Ajouter à l'enquête**. **Depuis un
    sitemap** et **Depuis une solution** marchent de la même façon.
-2. Affiner dans les onglets : quelques entités, une équipe ou une division. Chaque onglet a son mode : « Inclure seulement les
-   choisis » ou « Exclure les choisis ». Sans choix, tout est retenu, sauf pour les privilèges divers, où rien ne l'est.
+2. Affiner dans les onglets, à gauche : quelques entités, une équipe ou une division. Chaque onglet a son mode : « Inclure
+   seulement les choisis » ou « Exclure les choisis ». Sans choix, tout est retenu, sauf pour les privilèges divers, où rien
+   ne l'est.
 3. **Afficher le graphe**, puis cliquer une personne, un rôle, une entité ou un privilège pour ouvrir sa fiche.
 4. Dans la fiche, choisir une case du tableau : seuls restent les chemins qui donnent cet accès.
 5. **Enregistrer** pour retrouver l'enquête, ou **Exporter en JSON** pour la rejouer ailleurs.
@@ -89,9 +90,12 @@ seule suffit.
 
 ## Lire le graphe
 
+- **Forme** : bouts ronds pour une personne, coins arrondis pour une équipe, coins coupés pour un rôle, angles droits pour une
+  entité ou un privilège.
 - **Trait épais et foncé** : portée large. Du plus fin au plus épais : utilisateur, division, division et enfants,
   organisation.
 - **Double bordure** : plusieurs personnes aux accès identiques. Décocher « Regrouper les accès identiques » les sépare.
+- **Trait gris**, noir sur un chemin choisi : équipe d'une personne, ou rôle attribué. Il n'a pas de portée.
 - **Pointillés, à gauche des personnes** : sécurité hiérarchique, du manager vers les personnes dont il voit les
   enregistrements.
 - **Points, à droite des entités** : entités liées. Ce n'est pas un accès.
@@ -99,27 +103,35 @@ seule suffit.
 - **Chemin masqué** : un filtre change l'affichage, jamais le calcul. Si un rôle écarté ou une équipe masquée donne aussi
   l'accès, la fiche le signale.
 
-Le bord gauche de la fiche se tire pour changer sa largeur ; au clavier, flèches gauche et droite, Début et Fin.
+La légende est sous le graphe. Dans la fiche, chaque chemin se lit de haut en bas : l'équipe ou l'attribution directe, le
+rôle, la portée, puis ce qu'elle ouvre. Le bord gauche de la fiche se tire pour changer sa largeur ; au clavier, flèches
+gauche et droite, Début et Fin.
+
+### Au-dessus du graphe
+
+- **Trouver dans le graphe** : cherche par nom, ou par nature (« rôle » les donne tous), et ouvre la fiche de l'élément choisi.
+- **Action** : en choisir une ou plusieurs ne garde que les traits qui en donnent au moins une. Le trait prend la portée la plus
+  large ; l'infobulle donne celle de chaque action. Rien de choisi veut dire « Toutes ». Les exports suivent. Au-delà de quatre
+  actions étudiées, elles sont dans un menu.
+- **Exporter le graphe** : l'export suit les filtres, le regroupement et l'ordre affichés. Mermaid place lui-même les éléments :
+  lui seul peut s'écarter de cet ordre. Le [projet Power BI](#ouvrir-une-enquête-dans-power-bi) décrit l'enquête, pas le graphe
+  affiché.
+- **Options du graphe** : ouvre leur panneau, à droite du graphe.
 
 ### Options du graphe
 
-Au-dessus du graphe : le bouton ☰, la recherche et la légende. Le bouton ouvre à gauche le panneau des options. Elles
-restent en place tant que l'enquête est ouverte, même en passant par les filtres ; elles ne sont pas enregistrées avec elle.
+Elles restent en place tant que l'enquête est ouverte, même en passant par les filtres ; elles ne sont pas enregistrées avec
+elle.
 
-- **Action** : en choisir une ou plusieurs ne garde que les traits qui en donnent au moins une. Le trait prend la portée la plus
-  large ; l'infobulle donne celle de chaque action. Rien de choisi veut dire « Toutes ». Les exports suivent.
 - **Entités** : « Groupées comme dans Dynamics » suit les catégories de l'éditeur de rôles. « Groupées selon le sitemap » suit
   ses zones et ses groupes, quand l'enquête vient d'une app ou d'un sitemap. Une entité absente de la navigation rejoint alors
   le groupe de l'entité principale à laquelle elle est liée : les lignes de devis vont avec le devis. Liée à des groupes
   différents, elle reste « Hors du sitemap ».
 - **Garder proches les entités liées** : place côte à côte un devis et ses lignes, une opportunité et sa clôture.
 - **Vue aérée** : répartit chaque colonne sur la hauteur de la plus haute, pour des traits moins serrés. L'image PNG la suit.
-- **Disposition** : deux curseurs règlent l'espace entre les colonnes et le nombre d'éléments en hauteur avant qu'une
-  colonne se replie. Avec des groupes, une colonne peut dépasser ce nombre : chaque groupe garde au moins une ligne. L'image
-  PNG suit, les formats texte ne gardent que l'ordre.
-- **Exporter le graphe**, tout en bas : l'export suit les filtres, le regroupement et l'ordre affichés. Mermaid place lui-même
-  les éléments : lui seul peut s'écarter de cet ordre. Le [projet Power BI](#ouvrir-une-enquête-dans-power-bi) décrit
-  l'enquête, pas le graphe affiché.
+- **Espace entre les colonnes** et **Éléments en hauteur avant repli** : deux curseurs règlent la disposition. Avec des
+  groupes, une colonne peut dépasser cette hauteur : chaque groupe garde au moins une ligne. L'image PNG suit, les formats texte
+  ne gardent que l'ordre.
 
 ## Aller plus loin
 
@@ -146,7 +158,8 @@ manquent sont signalés. Le GUID d'un environnement est supposé unique : c'est 
 
 ### Actualiser
 
-**Actualiser** relit ce que montre l'écran, sans rouvrir l'outil, et donne l'heure de la dernière lecture :
+**Actualiser**, la flèche en cercle à côté de l'heure de la dernière lecture, relit ce que montre l'écran sans rouvrir
+l'outil :
 
 - la liste relit les enquêtes enregistrées ;
 - les filtres relisent les éléments proposés et les vues ;
@@ -156,7 +169,7 @@ L'enquête non enregistrée, l'élément choisi et les options restent. En cas d
 
 ### Changer de langue
 
-Sous **Langues**, sur le menu principal :
+Sous **Langues**, en haut à droite du menu principal :
 
 - **Langue de l'interface** : au départ, celle réglée dans Dynamics, ou celle de Windows dans XrmToolBox, et l'anglais pour
   toute autre langue. Le choix est gardé. Les exports suivent la même langue.

@@ -23,12 +23,15 @@ import { activeLanguage, errorText, labels } from '../labels';
 import { showLanguage } from './labels';
 import { DEFAULT_OPTIONS } from './GraphOptions';
 import { GraphPage } from './GraphPage';
+import { Icon } from './Icon';
 import { ImportDialog, type Picked } from './ImportDialog';
 import { LanguageChoices } from './LanguageChoices';
+import { Notice } from './Notice';
 import { Refresh } from './Refresh';
 import { SurveyEditor } from './SurveyEditor';
 import { SurveyList } from './SurveyList';
 import { useAccess } from './useAccess';
+import { Waiting } from './Waiting';
 
 type Page = 'surveys' | 'edit' | 'graph';
 
@@ -301,18 +304,23 @@ export function App({ host }: { host: Host }) {
   return (
     <div class="app">
       <header class="topbar">
-        <h1>{labels.app.title}</h1>
+        {survey && (
+          <button type="button" class="back" onClick={() => leave('surveys')}>
+            <Icon name="back" />
+            {labels.app.surveys}
+          </button>
+        )}
+        <div class="title">
+          <h1 title={survey?.name}>{survey ? survey.name.trim() || labels.graph.untitled : labels.app.title}</h1>
+          {context?.environment && <span class="environment">{context.environment}</span>}
+        </div>
         {survey && (
           <nav aria-label={labels.app.survey}>
-            <button type="button" class="quiet" onClick={() => leave('surveys')}>
-              {labels.app.surveys}
-            </button>
-            <button type="button" class="quiet" aria-current={page === 'edit' ? 'page' : undefined} onClick={() => leave('edit')}>
+            <button type="button" aria-current={page === 'edit' ? 'page' : undefined} onClick={() => leave('edit')}>
               {labels.app.filters}
             </button>
             <button
               type="button"
-              class="quiet"
               aria-current={page === 'graph' ? 'page' : undefined}
               disabled={!directory}
               onClick={() => leave('graph')}
@@ -321,100 +329,80 @@ export function App({ host }: { host: Host }) {
             </button>
           </nav>
         )}
-        {survey && <strong class="current">{survey.name}</strong>}
-        <span class="spacer" />
-        {survey && (
-          <>
-            <button type="button" onClick={() => exportSurvey(survey.id)}>
-              {labels.app.exportJson}
-            </button>
-            <button type="button" class="primary" disabled={!dirty} onClick={save}>
-              {dirty ? labels.app.save : labels.app.saved}
-            </button>
-          </>
-        )}
-        {survey && directory && page !== 'surveys' && (
-          <Refresh
-            hint={labels.refresh.hints[page]}
-            reading={rereading || graph.reading}
-            readAt={page === 'graph' ? (graph.access?.directory ?? directory).readAt.access : directory.readAt.tables}
-            onRefresh={refresh}
-          />
-        )}
-        <span class="environment">{context?.environment}</span>
+        <div class="actions">
+          {survey ? (
+            <>
+              {directory && page !== 'surveys' && (
+                <Refresh
+                  hint={labels.refresh.hints[page]}
+                  reading={rereading || graph.reading}
+                  readAt={page === 'graph' ? (graph.access?.directory ?? directory).readAt.access : directory.readAt.tables}
+                  onRefresh={refresh}
+                />
+              )}
+              <button type="button" onClick={() => exportSurvey(survey.id)}>
+                {labels.app.exportJson}
+              </button>
+              <button type="button" class="primary" disabled={!dirty} onClick={save}>
+                {dirty ? labels.app.save : labels.app.saved}
+              </button>
+            </>
+          ) : (
+            <LanguageChoices
+              language={language}
+              names={directory?.languages ?? null}
+              onLanguage={chooseLanguage}
+              onNames={setNamesIn}
+            />
+          )}
+        </div>
       </header>
 
-      {context?.connected === false && (
-        <div class="notice error" role="alert">
-          <p>{labels.errors.notConnected}</p>
-        </div>
-      )}
+      {context?.connected === false && <Notice level="error">{labels.errors.notConnected}</Notice>}
       {error !== null && (
-        <div class="notice error" role="alert">
-          <p>{errorText(error)}</p>
-          {!directory && context?.connected !== false && (
-            <button type="button" onClick={() => setAttempt((n) => n + 1)}>
-              {labels.common.retry}
-            </button>
-          )}
-          <button type="button" class="quiet" onClick={() => setError(null)}>
-            {labels.common.close}
-          </button>
-        </div>
+        <Notice
+          level="error"
+          onRetry={!directory && context?.connected !== false ? () => setAttempt((n) => n + 1) : undefined}
+          onClose={() => setError(null)}
+        >
+          {errorText(error)}
+        </Notice>
       )}
       {failure !== null && (
-        <div class="notice error" role="alert">
-          <p>{labels.refresh.failed(errorText(failure))}</p>
-          <button type="button" onClick={refresh}>
-            {labels.common.retry}
-          </button>
-          <button
-            type="button"
-            class="quiet"
-            onClick={() => {
-              setRefreshError(null);
-              graph.clearError();
-            }}
-          >
-            {labels.common.close}
-          </button>
-        </div>
+        <Notice
+          level="error"
+          onRetry={refresh}
+          onClose={() => {
+            setRefreshError(null);
+            graph.clearError();
+          }}
+        >
+          {labels.refresh.failed(errorText(failure))}
+        </Notice>
       )}
       {survey && moved && (
-        <div class="notice" role="status">
-          <p>{labels.app.moved}</p>
-          <button type="button" class="quiet" onClick={() => setMoved(false)}>
-            {labels.common.close}
-          </button>
-        </div>
+        <Notice level="warning" onClose={() => setMoved(false)}>
+          {labels.app.moved}
+        </Notice>
       )}
       {survey && missing.length > 0 && (
-        <div class="notice" role="status">
-          <p>{labels.app.missing(missing.length, context?.environment ?? '', listItems(missing))}</p>
-          <button type="button" class="quiet" onClick={() => setMissing([])}>
-            {labels.common.close}
-          </button>
-        </div>
+        <Notice level="warning" onClose={() => setMissing([])}>
+          {labels.app.missing(missing.length, context?.environment ?? '', listItems(missing))}
+        </Notice>
       )}
       {survey && dropped.length > 0 && (
-        <div class="notice" role="status">
-          <p>{labels.app.dropped(listItems(dropped))}</p>
-          <button type="button" class="quiet" onClick={() => setDropped([])}>
-            {labels.common.close}
-          </button>
-        </div>
+        <Notice level="warning" onClose={() => setDropped([])}>
+          {labels.app.dropped(listItems(dropped))}
+        </Notice>
       )}
       {directory && directory.warnings.length > 0 && page !== 'surveys' && (
-        <div class="notice" role="status">
-          <p>{directory.warnings.map((warning) => warning.text()).join(' ')}</p>
-        </div>
+        <Notice level="warning">{directory.warnings.map((warning) => warning.text()).join(' ')}</Notice>
       )}
 
       <main>
         {page === 'surveys' && (
           <SurveyList
             surveys={surveys}
-            location={host.surveys.location}
             ready={directory !== null}
             organizationId={directory?.organization.id ?? null}
             loading={context?.connected === true && !directory && !error}
@@ -429,14 +417,7 @@ export function App({ host }: { host: Host }) {
             refresh={
               <Refresh hint={labels.refresh.hints.surveys} reading={listing} readAt={listedAt} onRefresh={refresh} />
             }
-          >
-            <LanguageChoices
-              language={language}
-              names={directory?.languages ?? null}
-              onLanguage={chooseLanguage}
-              onNames={setNamesIn}
-            />
-          </SurveyList>
+          />
         )}
         {page === 'edit' && survey && catalog && directory && (
           <SurveyEditor
@@ -468,7 +449,12 @@ export function App({ host }: { host: Host }) {
             }
           />
         )}
-        {page !== 'surveys' && !directory && !error && <p class="placeholder">{labels.app.readingEnvironment}</p>}
+        {page !== 'surveys' && !directory && !error && (
+          <div class="framed message" role="status">
+            <h2>{labels.app.readingEnvironment}</h2>
+            <Waiting />
+          </div>
+        )}
       </main>
 
       {importing && directory && catalog && (

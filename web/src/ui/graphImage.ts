@@ -1,11 +1,11 @@
 import type cytoscape from 'cytoscape';
 import { LabelError, labels } from '../labels';
-import { DEPTH_COLORS, DEPTH_WIDTHS, DEPTHS, MARKS, type Mark } from './labels';
+import { DEPTH_COLORS, DEPTH_WIDTHS, DEPTHS, GROUND, INK, MARKS, type Mark } from './labels';
 
 const MARGIN = 24;
 const HEADER = 44;
 const FOOTER = 36;
-const FONT = 'system-ui, "Segoe UI", sans-serif';
+const FONT = '"Segoe UI", system-ui, sans-serif';
 /** Limites d'un canevas dans Chromium, avec de la marge ; au-delà, l'image sortirait vide. */
 const MAX_SIDE = 16000;
 const MAX_AREA = 120e6;
@@ -16,19 +16,19 @@ export async function graphImage(cy: cytoscape.Core, title: string, marks: reado
   const width = Math.max(box.w, 760 + 200 * marks.length) + 2 * MARGIN;
   const height = box.h + HEADER + FOOTER + 2 * MARGIN;
   const scale = Math.min(2, MAX_SIDE / width, MAX_SIDE / height, Math.sqrt(MAX_AREA / (width * height)));
-  const drawing = await createImageBitmap(cy.png({ full: true, scale, bg: '#ffffff', output: 'blob' }));
+  const drawing = await createImageBitmap(cy.png({ full: true, scale, bg: GROUND, output: 'blob' }));
 
   const canvas = document.createElement('canvas');
   canvas.width = Math.ceil(width * scale);
   canvas.height = Math.ceil(height * scale);
   const context = canvas.getContext('2d')!;
   context.scale(scale, scale);
-  context.fillStyle = '#ffffff';
+  context.fillStyle = GROUND;
   context.fillRect(0, 0, width, height);
   context.drawImage(drawing, (width - box.w) / 2, MARGIN + HEADER, drawing.width / scale, drawing.height / scale);
   drawing.close();
 
-  context.fillStyle = '#191919';
+  context.fillStyle = INK;
   context.textBaseline = 'middle';
   context.font = `600 18px ${FONT}`;
   context.fillText(title, MARGIN, MARGIN + 10, width - 2 * MARGIN);
@@ -40,8 +40,10 @@ export async function graphImage(cy: cytoscape.Core, title: string, marks: reado
     context.strokeStyle = color;
     context.lineWidth = thickness;
     context.setLineDash([...dash]);
+    // Un tiret sans longueur ne se voit que par ses bouts.
+    context.lineCap = dash[0] === 0 ? 'round' : 'butt';
     context.beginPath();
-    if (outline) context.rect(x, y - 6, 28, 12);
+    if (outline) context.rect(x, y - 7, 28, 14);
     else {
       context.moveTo(x, y);
       context.lineTo(x + 28, y);

@@ -197,7 +197,7 @@ s'accompagne d'un test qui vérifie la même forme que son équivalent Web API.
 
 ## Valeurs présentes à plusieurs endroits
 
-`web/tests/repository.test.ts` vérifie les deux premières.
+`web/tests/repository.test.ts` vérifie les deux premières et les couleurs.
 
 - Hôte virtuel `urpm.xrmtoolbox.local` : `WebViewHost.cs` et `detectHost.ts`.
 - Version : `Properties/AssemblyInfo.cs`, `solution/solution.config.json`, `web/package.json`, `web/package-lock.json`. La
@@ -205,6 +205,7 @@ s'accompagne d'un test qui vérifie la même forme que son équivalent Web API.
 - Icône : `solution/icon.svg` pour l'application Dynamics, PNG de 32 et 80 px en base64 dans `AccessMapperPlugin.cs` pour
   XrmToolBox, et `UserRolePrivilegeMapper/icon.png` pour NuGet, copie du PNG de 80 px. Même dessin : changer l'un impose de
   refaire les autres. `PluginTests.cs` compare les couleurs, et les deux PNG de 80 px octet par octet.
+- Encre et fond du graphe : `INK` et `GROUND` dans `ui/labels.ts`, `--ink` et `--ground` dans `styles.css`.
 - Nature d'une table (`custom`, `processFlow`) : même liste de propriétés dans `webApiGateway.ts` et `DataverseReader.cs`.
 - Format d'enquête : le changer impose d'augmenter `SURVEY_VERSION` et de savoir relire l'ancien (`core/survey.ts`), une
   fois par version publiée de l'outil. Tant que le numéro en cours n'est dans aucune version publiée, il accueille les
@@ -252,7 +253,11 @@ s'accompagne d'un test qui vérifie la même forme que son équivalent Web API.
 - `docs/graph.en.png` et `docs/graph.fr.png` montrent le même écran, chacun dans sa langue : si le graphe ou la fiche change,
   refaire les deux avec `npm run dev`.
 - Un commentaire explique une raison ou une contrainte, pas ce que fait la ligne.
-- Couleurs du graphe : `web/src/ui/labels.ts`. Une couleur n'est jamais la seule information.
+- Couleurs : `web/src/ui/styles.css` pour l'écran, `web/src/ui/labels.ts` pour le graphe, que Cytoscape dessine sans lire le
+  CSS. Une couleur n'est jamais la seule information : la nature d'un élément se lit à sa forme, une portée aussi à l'épaisseur
+  du trait, un message à son icône. `KIND_COLORS` ne sert qu'aux exports en texte, où tous les éléments ont la même forme.
+- Un message passe par `ui/Notice.tsx` : échec, avertissement (l'affichage peut tromper, ou un choix est perdu) ou information.
+  Une simple explication reste un texte gris, sans cadre d'avertissement.
 
 ## Confidentialité
 

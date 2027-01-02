@@ -15,27 +15,27 @@ export function ExportMenu({ onImage, onText, onPowerBi }: Props) {
     action();
   };
   return (
-    <Menu label={labels.export.menu}>
-      <button type="button" class="quiet" onClick={(e) => choose(e, onImage)}>
-        {labels.export.image}
+    <Menu label={labels.export.menu} icon="export" shrinks end>
+      <button type="button" class="item" onClick={(e) => choose(e, onImage)}>
+        {labels.export.image} <small>.png</small>
       </button>
       {TEXT_FORMATS.map((format) => (
-        <button type="button" class="quiet" key={format.extension} onClick={(e) => choose(e, () => onText(format))}>
+        <button type="button" class="item" key={format.extension} onClick={(e) => choose(e, () => onText(format))}>
           {format.label} <small>.{format.extension}</small>
         </button>
       ))}
-      <p class="muted">{labels.export.note}</p>
+      <p class="hint">{labels.export.note}</p>
       <hr />
       <button
         type="button"
-        class="quiet"
+        class="item"
         disabled={!onPowerBi}
         aria-describedby="power-bi-note"
         onClick={(e) => choose(e, onPowerBi!)}
       >
         {labels.export.powerBi} <small>.zip</small>
       </button>
-      <p class="muted" id="power-bi-note">
+      <p class="hint" id="power-bi-note">
         {onPowerBi ? labels.export.powerBiNote : labels.export.powerBiOnline}
       </p>
     </Menu>

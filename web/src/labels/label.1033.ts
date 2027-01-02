@@ -48,6 +48,8 @@ export default {
     noResult: 'No results.',
     loading: 'Loading…',
     pair: (name: string, value: string) => `${name}: ${value}`,
+    /** Nom de l'icône d'un message. */
+    levels: { error: 'Failure', warning: 'Warning', information: 'Information' },
   },
 
   actions,
@@ -162,6 +164,7 @@ export default {
     reading: 'Reading users, teams, roles and entities…',
     savedSurveys: 'Saved surveys',
     none: 'No saved survey.',
+    noneHint: 'A survey appears here as soon as it is saved.',
     noneHere: 'No saved survey for this environment.',
     elsewhere: (count: number) => `Other environments (${number(count)})`,
     copy: 'Copy to this environment',
@@ -172,8 +175,6 @@ export default {
     edit: 'Edit',
     export: 'Export',
     remove: 'Delete',
-    inBrowser: 'Storage of this browser',
-    inXrmToolBox: 'XrmToolBox Settings folder',
   },
 
   editor: {
@@ -189,9 +190,19 @@ export default {
     disabledUsers: 'Disabled users',
     applicationUsers: 'Application users',
     hideTeams: 'Do not show teams in the graph',
-    hideTeamsNote: 'Warning: roles inherited from teams are ignored in the graph.',
+    hideTeamsNote: 'Roles inherited from teams are ignored in the graph.',
     showGraph: 'Show the graph',
     except: (count: number) => `except ${number(count)}`,
+    /** À côté du nom d'un onglet où rien n'est choisi. */
+    untouched: {
+      entities: 'all',
+      privileges: 'none',
+      users: 'all',
+      teams: 'all',
+      businessUnits: 'all',
+      roles: 'all',
+      links: 'by default',
+    } satisfies Record<Dimension | 'links', string>,
     links: 'Links between entities',
     mode: (tab: string) => `Mode of the ${tab} tab`,
     modes: {
@@ -346,6 +357,11 @@ export default {
     byDependency: 'Reached by dependency',
     checkAll: 'Check all',
     uncheckAll: 'Uncheck all',
+    /** Étapes de la lecture d'une origine. */
+    steps: { done: 'Done', current: 'In progress', next: 'To come' },
+    checked: (count: number, total: number) => `${number(count)} of ${number(total)}`,
+    picked: (entities: number, roles: number) =>
+      `${number(entities)} ${plural(entities, 'entity', 'entities')}, ${number(roles)} ${plural(roles, 'role', 'roles')}`,
     chooseAnother: 'Choose another origin',
     apply: 'Add to the survey',
     moreEvidence: (count: number) => `${number(count)} more`,
@@ -379,7 +395,8 @@ export default {
     noLongerShown: (name: string) => `“${name}” still exists, but has no access left to show in this graph.`,
     editFilters: 'Edit the filters',
     large: (nodes: number, entities: number, edges: number) =>
-      `This graph has ${number(nodes)} items, including ${number(entities)} ${plural(entities, 'entity', 'entities')}, and ${number(edges)} ${plural(edges, 'line', 'lines')}. It will be slow to draw and hard to read.`,
+      `This graph has ${number(nodes)} items, including ${number(entities)} ${plural(entities, 'entity', 'entities')}, and ${number(edges)} ${plural(edges, 'line', 'lines')}.`,
+    largeNote: 'It will be slow to draw and hard to read.',
     reduce: 'Reduce the survey',
     drawAnyway: 'Draw anyway',
     find: 'Find in the graph',
@@ -395,7 +412,6 @@ export default {
     keepClose: 'Keep related entities close',
     airy: 'Spacious view',
     options: 'Graph options',
-    spacing: 'Layout',
     columnGap: 'Space between columns',
     maxRows: 'Items in height before wrapping',
     resetSpacing: 'Restore the default values',
@@ -403,7 +419,6 @@ export default {
     usersKept: (count: number) => `${number(count)} ${plural(count, 'user', 'users')} kept`,
     withoutAccess: (count: number, names: string) => `, including ${number(count)} without any access shown: ${names}`,
     teamsHidden: 'Teams hidden: roles inherited from teams are ignored in the graph.',
-    sharesIgnored: 'Record sharing is not taken into account.',
     description: 'Access graph. The details can be read in the panel.',
     zoomIn: 'Zoom in',
     zoomOut: 'Zoom out',
@@ -502,7 +517,10 @@ export default {
   details: {
     width: 'Width of the details panel',
     none: 'none',
-    businessUnit: 'Business unit',
+    /** Nature d'un élément, suivie de sa division. */
+    kindIn: (kind: string, unit: string) => `${kind}, ${unit} business unit`,
+    /** Nature d'un groupe de personnes. */
+    sameAccess: 'Users with identical access',
     account: 'Account',
     members: 'Members',
     accessMode: 'Access mode',
@@ -540,10 +558,10 @@ export default {
     byHierarchy: 'Through the hierarchy, also the records of these reports and of their teams:',
     level: (level: number, names: string) => `Level ${number(level)}: ${names}`,
     back: 'Back to all access',
-    byTeam: (team: string) => `Team ${team}, `,
-    direct: 'Direct assignment, ',
+    byTeam: (team: string) => `Team ${team}`,
+    direct: 'Direct assignment',
     /** Ce qui entoure le nom du rôle, écrit en gras. */
-    grantedRole: (unit: string | null): [before: string, after: string] => ['role ', ` (business unit: ${unit ?? 'unknown'})`],
+    grantedRole: (unit: string | null): [before: string, after: string] => ['Role ', ` (business unit: ${unit ?? 'unknown'})`],
     wholeOrganization: 'Applies to the whole organization.',
     opens: (scopes: readonly string[]) => `Opens ${scopes.join(' and ')}.`,
     covered: 'Already covered by a wider path.',
@@ -557,12 +575,14 @@ export default {
     uncertain: 'Requires several rights, or rule not verified',
     uncertainNote: '“?”: requires several rights, or rule not verified, for a line table.',
     chooseCell: 'Choose a cell to see where the access comes from.',
-    noRow: 'None.',
-    entityAccess: 'Access to entities',
+    entities: (count: number) => plural(count, '1 entity', `${number(count)} entities`),
+    noEntity: 'Entities: none.',
+    noPrivilege: 'Miscellaneous privileges: none.',
+    nobody: 'Nobody in this graph.',
     whoHolds: 'Who holds it',
     whoAccesses: 'Who has access',
-    privilege: 'Privilege',
-    rolePrivileges: 'Privileges on the entities of the survey',
+    /** Nom du triangle affiché à côté d'une personne en mode d'accès Administratif. */
+    narrower: 'Access probably narrower than shown',
     administrative: (names: string) => `Administrative access mode, access probably narrower than shown: ${names}.`,
   },
 
