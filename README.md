@@ -75,8 +75,9 @@ application gives no right on the data.
 1. **From an app**: choose the app. The tool suggests its entities and those reached by its forms, views and dependencies, with
    the reason for each one. Uncheck what is not of interest, then **Add to the survey**. **From a sitemap** and **From a
    solution** work the same way.
-2. Refine in the tabs: a few entities, a team or a business unit. Each tab has its own mode: “Include only the chosen ones” or
-   “Exclude the chosen ones”. With nothing chosen, everything is kept, except for miscellaneous privileges, where nothing is.
+2. Refine in the tabs, on the left: a few entities, a team or a business unit. Each tab has its own mode: “Include only the
+   chosen ones” or “Exclude the chosen ones”. With nothing chosen, everything is kept, except for miscellaneous privileges,
+   where nothing is.
 3. **Show the graph**, then click a person, a role, an entity or a privilege to open its details panel.
 4. In the panel, choose a cell of the table: only the paths that give this access remain.
 5. **Save** to find the survey again, or **Export as JSON** to replay it elsewhere.
@@ -85,32 +86,42 @@ A graph reads well up to about ten entities. For a precise question (“who can 
 
 ## Read the graph
 
+- **Shape**: round ends for a person, rounded corners for a team, cut corners for a role, right angles for an entity or a
+  privilege.
 - **Thick, dark line**: wide scope. From thinnest to thickest: user, business unit, business unit and children, organization.
 - **Double border**: several people with identical access. Unchecking “Group identical access” separates them.
+- **Grey line**, black on a chosen path: team of a person, or assigned role. It has no scope.
 - **Dashes, to the left of people**: hierarchy security, from the manager to the people whose records they can see.
 - **Dots, to the right of entities**: related entities. This is not an access.
 - **Dashed border**: line table, whose rights come from its main table.
 - **Hidden path**: a filter changes the display, never the calculation. If a role left out or a hidden team also gives the
   access, the details panel says so.
 
-Drag the left edge of the details panel to change its width; with the keyboard, left and right arrows, Home and End.
+The legend is below the graph. In the details panel, each path reads from top to bottom: the team or the direct assignment,
+the role, the scope, then what it opens. Drag the left edge of the details panel to change its width; with the keyboard, left
+and right arrows, Home and End.
+
+### Above the graph
+
+- **Find in the graph**: searches by name, or by kind (“role” gives them all), and opens the details panel of the chosen item.
+- **Action**: choosing one or more keeps only the lines that give at least one of them. The line takes the widest scope; the
+  tooltip gives the scope of each action. Nothing chosen means “All”. Exports follow. Beyond four studied actions, they are in a
+  menu.
+- **Export the graph**: the export follows the filters, grouping and order shown. Mermaid places the items itself: it is the only
+  one that can depart from this order.
+- **Graph options**: opens their panel, to the right of the graph.
 
 ### Graph options
 
-Above the graph: the ☰ button, the search box and the legend. The button opens the options panel on the left. Options stay in
-place as long as the survey is open, even when going through the filters; they are not saved with it.
+They stay in place as long as the survey is open, even when going through the filters; they are not saved with it.
 
-- **Action**: choosing one or more keeps only the lines that give at least one of them. The line takes the widest scope; the
-  tooltip gives the scope of each action. Nothing chosen means “All”. Exports follow.
 - **Entities**: “Grouped as in Dynamics” follows the categories of the role editor. “Grouped by sitemap” follows its areas and
   groups, when the survey comes from an app or a sitemap. An entity missing from the navigation then joins the group of the main
   entity it is linked to: quote lines go with the quote. Linked to different groups, it stays “Outside the sitemap”.
 - **Keep related entities close**: places a quote and its lines, or an opportunity and its closing, side by side.
 - **Spacious view**: spreads each column over the height of the tallest one, for less crowded lines. The PNG image follows.
-- **Layout**: two sliders set the space between columns and the number of items in height before a column wraps. With groups, a
-  column can exceed this number: each group keeps at least one row. The PNG image follows, text formats only keep the order.
-- **Export the graph**, at the very bottom: the export follows the filters, grouping and order shown. Mermaid places the items
-  itself: it is the only one that can depart from this order.
+- **Space between columns** and **Items in height before wrapping**: two sliders set the layout. With groups, a column can
+  exceed that height: each group keeps at least one row. The PNG image follows, text formats only keep the order.
 
 ## Going further
 
@@ -136,7 +147,8 @@ environment is assumed to be unique: the administrator has to make sure of it.
 
 ### Refresh
 
-**Refresh** reads again what the screen shows, without reopening the tool, and gives the time of the last read:
+**Refresh**, the circular arrow next to the time of the last read, reads again what the screen shows without reopening the
+tool:
 
 - the list reads the saved surveys again;
 - the filters read the items offered and the views again;
@@ -146,7 +158,7 @@ The unsaved survey, the selected item and the options stay. If it fails, the dis
 
 ### Change the language
 
-Under **Languages**, on the main menu:
+Under **Languages**, at the top right of the main menu:
 
 - **Interface language**: at first, the one set in Dynamics, or the Windows one in XrmToolBox, and English for any other
   language. The choice is remembered. Exports follow the same language.

@@ -6,6 +6,14 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
 ## [Non publié]
 
+- Nouvelle présentation de tous les écrans. Aucun calcul ne change, et les enquêtes enregistrées s'ouvrent comme avant.
+  - Graphe : la nature d'un élément se lit à sa forme, les options sont à droite, l'export et les actions dans la barre.
+  - Recherche dans le graphe : par nom ou par nature, dans une liste.
+  - Fiche : chaque chemin d'accès se lit étape par étape, sous le tableau des droits.
+  - Filtres : les onglets à gauche, la liste au centre, les réglages de l'enquête à droite.
+  - Import : l'étape en cours s'affiche, et les entités proposées tiennent sur une ligne chacune.
+  - Échecs, avertissements et informations se distinguent par leur icône et leur couleur.
+  - L'emplacement des enquêtes et le rappel sur les partages d'enregistrements quittent l'écran ; le README les donne.
 - Import des relations : une case masque les relations natives, pour ne garder que les personnalisées.
 - Filtres : la description d'une enquête s'agrandit seulement en hauteur et ne passe plus sous la liste.
 - Liens entre entités : chaque entité se choisit dans une liste avec recherche, par nom d'affichage ou nom logique.
