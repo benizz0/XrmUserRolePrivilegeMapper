@@ -189,9 +189,9 @@ dont l'adresse finit par `dynamics.com` et dont le point de terminaison TDS est 
 
 Trois pages :
 
-- **Carte des accès** : un graphe proche de celui de l'outil. Survoler un élément met en avant tout ce qui y mène et tout ce qu'il
-  ouvre. Au-delà de 200 utilisateurs ou de 5 000 liens, rien n'est dessiné tant que les listes ne réduisent pas le choix, et le
-  titre le dit.
+- **Carte des accès** : un graphe proche de celui de l'outil, avec les mêmes formes et les mêmes couleurs. Survoler un élément met
+  en avant tout ce qui y mène et tout ce qu'il ouvre. Au-delà de 200 utilisateurs ou de 5 000 liens, rien n'est dessiné tant que
+  les listes ne réduisent pas le choix, et le titre le dit.
 - **Qui accède à quoi** : un tableau des utilisateurs par division, avec la portée la plus large de chacun pour l'action choisie.
   « – » : aucun droit trouvé, « ? » : droit indéterminé. Un clic droit sur une case, puis **Extraire**, montre les rôles et les
   équipes qui donnent ce droit. Ce tableau n'a pas de limite d'utilisateurs.
@@ -203,7 +203,12 @@ dernière lecture sont en haut du graphe et du tableau.
 
 Le rapport relit Dataverse à chaque actualisation, avec des requêtes déjà écrites. Il porte sur les entités, les privilèges, les
 rôles et les actions de l'enquête, tels qu'à l'export. Les filtres sur les utilisateurs, les équipes et les divisions sont choisis
-d'avance dans les listes, et modifiables. Trois différences avec l'outil :
+d'avance dans les listes, et modifiables.
+
+Le projet peut aller dans Git, puis dans Fabric : il a les fichiers `.platform` attendus, et un nouvel export de la même enquête
+garde les mêmes identifiants.
+
+Trois différences avec l'outil :
 
 - ces choix datent de l'export. D'une équipe choisie, seuls les membres d'alors sont cochés. Un élément renommé ou désactivé depuis
   n'est plus trouvé : le rapport le nomme sous le titre. Les options du graphe ne sont pas reprises ;
@@ -223,7 +228,8 @@ Le choix de langue est gardé au même endroit : `Settings\UserRolePrivilegeMapp
 
 **Une enquête contient des noms, des logins, l'URL et le GUID de l'environnement ; un graphe exporté contient des noms et les
 droits de chacun.** Ne pas les publier, ni les joindre à un ticket, ni les ajouter à ce dépôt. De même pour un projet Power BI : il
-contient l'URL de l'environnement et, une fois actualisé et enregistré, les noms, logins et droits de tous ceux qu'il lit.
+contient l'URL de l'environnement, les noms choisis dans les filtres et, une fois actualisé et enregistré, les noms, logins et
+droits de tous ceux qu'il lit.
 
 ## Limites
 

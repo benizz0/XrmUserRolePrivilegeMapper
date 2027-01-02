@@ -4,7 +4,8 @@ import type { SurveyScope, Targets } from './graph';
 import { checkedAction } from './lineTables';
 import { AccessMode, Depth, MEMBER_INHERITS, type Action, type Securable, type User } from './model';
 import { defaultChoices, DIRECT, type Choice, type ChoiceKind } from './powerBiChoices';
-import { graphSpec, SCOPES, scopeLabel, type PowerBiStyle } from './powerBiGraph';
+import { graphSpec, SCOPES, scopeLabel } from './powerBiGraph';
+import { reportTheme, THEME, type PowerBiStyle } from './powerBiTheme';
 
 /**
  * Projet Power BI (PBIP) d'une enquête : modèle en TMDL, rapport en PBIR, requêtes vers Dataverse en ligne.
@@ -752,9 +753,8 @@ interface Page {
 const measured = (table: string, name: string): object => ({ expr: { Measure: { ...source(table), Property: name } } });
 const measuredColor = (table: string, name: string): object => ({ solid: { color: measured(table, name) } });
 const color = (value: string): object => ({ solid: { color: literalText(value) } });
-
-/** Le thème de base écrit les titres en gris pâle, à peine lisible. */
-const INK = '#252423';
+/** Ce qu'annonce un lecteur d'écran. Power BI n'accepte pas plus de 250 caractères. */
+const described = (value: string): object => ({ general: [{ properties: { altText: literalText(oneLine(value).slice(0, 250)) } }] });
 
 /** Noir ou blanc, selon celui qui se lit le mieux sur ce fond. */
 function inkOn(background: string): string {
@@ -767,7 +767,8 @@ function inkOn(background: string): string {
 
 function reportPages(project: PowerBiProject, n: Names, choices: Choices): Page[] {
   const words = labels.powerBi;
-  const { notes } = words;
+  const { notes, alt } = words;
+  const { palette, warning: caution } = project.style;
   const { options } = project.scope.survey;
   const visual = (name: string, order: number, box: Box, content: object) => ({
     $schema: `${DEFINITION}/visualContainer/2.0.0/schema.json`,
@@ -777,42 +778,47 @@ function reportPages(project: PowerBiProject, n: Names, choices: Choices): Page[
   });
   /** Le titre dit ce que montre la page, même quand elle est vide ; le sous-titre dit d'où et de quand viennent les données. */
   const headed = (title: string) => ({
-    title: [{ properties: { show: literal('true'), text: measured(n.opened, title), titleWrap: literal('true'), fontColor: color(INK) } }],
+    title: [{ properties: { show: literal('true'), text: measured(n.opened, title) } }],
     subTitle: [{ properties: { show: literal('true'), text: measured(n.reading, 'Context') } }],
   });
-  /** Police et couleur explicites : celles du thème de base sont fines et pâles. */
-  const run = (value: string, textStyle: object) => ({ textRuns: [{ value: oneLine(value), textStyle: { fontFamily: 'Segoe UI', color: INK, ...textStyle } }] });
-  const textBox = (name: string, order: number, box: Box, paragraphs: readonly object[]): Visuals => ({
-    [name]: visual(name, order, box, { visualType: 'textbox', objects: { general: [{ properties: { paragraphs } }] } }),
+  /** Police et couleur explicites : une zone de texte ne les prend pas au thème. */
+  const run = (value: string, textStyle: object) => ({
+    textRuns: [{ value: oneLine(value), textStyle: { fontFamily: 'Segoe UI', color: palette.ink, ...textStyle } }],
+  });
+  const textBox = (name: string, order: number, box: Box, description: string, paragraphs: readonly object[], frame?: object): Visuals => ({
+    [name]: visual(name, order, box, {
+      visualType: 'textbox',
+      objects: { general: [{ properties: { paragraphs } }] },
+      visualContainerObjects: { ...described(description), ...frame },
+    }),
   });
   /** En haut du panneau : de quoi lire la page. Le reste est sur la page « À lire ». */
   const intro = (name: string, lines: readonly string[]): Visuals =>
-    textBox(name, 0, { ...LEFT, ...NOTES }, [run(project.name, { fontWeight: 'bold', fontSize: '14pt' }), ...lines.map((line) => run(line, { fontSize: '9pt' }))]);
+    textBox(name, 0, { ...LEFT, ...NOTES }, [project.name, ...lines].join('. '), [run(project.name, { fontWeight: 'bold', fontSize: '14pt' }), ...lines.map((line) => run(line, { fontSize: '9pt' }))]);
   /** Deux boutons par ligne, sous les notes. */
-  const button = (name: string, place: 0 | 1, title: string, action: object, y = BUTTONS.y): Visuals => ({
+  const button = (name: string, place: 0 | 1, title: string, description: string, action: object, y = BUTTONS.y): Visuals => ({
     [name]: visual(name, 1 + place, { ...BUTTONS, x: MARGIN + place * (BUTTONS.width + 8), y }, {
       visualType: 'actionButton',
       objects: {
-        text: [
-          { properties: { show: literal('true') } },
-          {
-            properties: { text: literalText(title), fontSize: literal('11D'), fontColor: color('#ffffff'), horizontalAlignment: literalText('center') },
-            selector: { id: 'default' },
-          },
-        ],
+        text: [{ properties: { show: literal('true') } }, { properties: { text: literalText(title) }, selector: { id: 'default' } }],
         icon: [{ properties: { show: literal('false') } }],
-        fill: [{ properties: { show: literal('true') } }, { properties: { fillColor: color('#444444'), transparency: literal('0D') }, selector: { id: 'default' } }],
-        outline: [{ properties: { show: literal('false') } }],
+        // Deux fois, et pas dans le thème : sinon Power BI garde des angles droits.
+        shape: [
+          { properties: { tileShape: literalText('rectangleRounded'), roundEdge: literal('15L') } },
+          { properties: { tileShape: literalText('rectangleRounded') }, selector: { id: 'default' } },
+        ],
+        fill: [{ properties: { show: literal('true') } }],
+        outline: [{ properties: { show: literal('true') } }],
       },
       visualContainerObjects: {
-        background: [{ properties: { show: literal('false') } }],
+        ...described(description),
         visualLink: [{ properties: { show: literal('true'), ...action } }],
       },
     }),
   });
   const goTo = (page: string) => ({ type: literalText('PageNavigation'), navigationSection: literalText(page) });
-  const toReadMe = (name: string, place: 0 | 1): Visuals => button(name, place, words.readMe, goTo(README));
-  const clear = (name: string): Visuals => button(name, 1, words.clear, { type: literalText('ClearAllSlicers') });
+  const toReadMe = (name: string, place: 0 | 1): Visuals => button(name, place, words.readMe, alt.readMe, goTo(README));
+  const clear = (name: string): Visuals => button(name, 1, words.clear, alt.clear, { type: literalText('ClearAllSlicers') });
   /** Empilés sous les boutons, chacun avec ce qu'il a de choisi à l'ouverture. Une liste à choix multiple a sa recherche. */
   const slicers = (prefix: string, list: readonly Slicer[]): Visuals =>
     Object.fromEntries(
@@ -834,7 +840,7 @@ function reportPages(project: PowerBiProject, n: Names, choices: Choices): Page[
               },
             ],
           },
-          visualContainerObjects: { title: [{ properties: { show: literal('true'), text: literalText(title), fontColor: color(INK) } }] },
+          visualContainerObjects: { title: [{ properties: { show: literal('true'), text: literalText(title) } }], ...described(alt.filter(title)) },
         }),
       ]),
     );
@@ -871,7 +877,12 @@ function reportPages(project: PowerBiProject, n: Names, choices: Choices): Page[
         // Sans cela, Deneb s'arrête à 10 000 traits.
         dataLimit: [{ properties: { override: literal('true') } }],
       },
-      visualContainerObjects: headed(title),
+      visualContainerObjects: {
+        ...headed(title),
+        ...described(alt.graph(words.matrix)),
+        // Celui du graphe : ses titres de colonnes masquent ce qui défile derrière eux.
+        background: [{ properties: { show: literal('true'), color: color(palette.ground), transparency: literal('0D') } }],
+      },
     }),
   });
   const matrix = (): Visuals => {
@@ -910,7 +921,7 @@ function reportPages(project: PowerBiProject, n: Names, choices: Choices): Page[
             },
           ],
         },
-        visualContainerObjects: headed('Summary'),
+        visualContainerObjects: { ...headed('Summary'), ...described(alt.matrix) },
       }),
     };
   };
@@ -925,8 +936,17 @@ function reportPages(project: PowerBiProject, n: Names, choices: Choices): Page[
     ['people', n.people, n.name, n.people, preset('people')],
   ];
   /** Propre à cette enquête, donc sur la page du graphe elle-même : un trait absent passerait pour un refus. */
-  const warning = (name: string, y: number): Visuals =>
-    undetermined.length ? textBox(name, 9, { ...LEFT, y, height: PAGE.height - MARGIN - y }, undetermined.map((line) => run(line, { fontSize: '9pt' }))) : {};
+  const warning = (name: string, y: number): Visuals => {
+    // Hauteur estimée d'après le texte : un grand cadre jaune presque vide alarmerait. Un texte trop long défile.
+    const lines = undetermined.reduce((total, line) => total + Math.ceil(line.length / 36), 0);
+    const height = Math.min(24 + 18 * lines, PAGE.height - MARGIN - y);
+    return undetermined.length
+      ? textBox(name, 9, { ...LEFT, y, height }, undetermined.join(' '), undetermined.map((line) => run(line, { fontSize: '9pt', color: caution.ink })), {
+          background: [{ properties: { show: literal('true'), color: color(caution.ground), transparency: literal('0D') } }],
+          border: [{ properties: { show: literal('true'), color: color(caution.line), radius: literal('6D') } }],
+        })
+      : {};
+  };
   const sections: [title: string, lines: readonly string[]][] = [
     [words.page, [notes.graph, notes.hover, notes.limit(LIMITS.people.toLocaleString(labels.locale), LIMITS.links.toLocaleString(labels.locale), words.matrix)]],
     [words.matrix, [notes.matrix, notes.cells, notes.paths]],
@@ -974,8 +994,8 @@ function reportPages(project: PowerBiProject, n: Names, choices: Choices): Page[
       title: words.readMe,
       visuals: {
         // En lecture, la page d'extraction n'a pas d'onglet : sans ce bouton, on ne pourrait pas y revenir.
-        ...button('readMeBack', 0, words.back, { type: literalText('Back') }, MARGIN),
-        ...textBox('explanations', 0, { x: MARGIN, y: 56, width: 1100, height: PAGE.height - MARGIN - 56 }, [
+        ...button('readMeBack', 0, words.back, alt.back, { type: literalText('Back') }, MARGIN),
+        ...textBox('explanations', 0, { x: MARGIN, y: 56, width: 1100, height: PAGE.height - MARGIN - 56 }, sections.map(([title]) => title).join('. '), [
           run(project.name, { fontWeight: 'bold', fontSize: '18pt' }),
           ...sections.flatMap(([title, lines]) => [
             run(' ', { fontSize: '8pt' }),
@@ -993,7 +1013,7 @@ function reportPages(project: PowerBiProject, n: Names, choices: Choices): Page[
       visuals: {
         ...intro('detailNotes', [notes.detail]),
         // Pas l'action « Précédent » de Power BI : après un détour par « À lire », elle y renverrait.
-        ...button('back', 0, words.back, goTo('matrix')),
+        ...button('back', 0, words.back, alt.toMatrix(words.matrix), goTo('matrix')),
         ...toReadMe('detailReadMe', 1),
         ...warning('detailUndetermined', SLICER.top),
         ...graph('detailGraph', 'DetailTitle'),
@@ -1030,6 +1050,27 @@ function drillFrom(columns: readonly [table: string, column: string][]): object 
   };
 }
 
+/** Ressource du rapport qui porte le thème. Son nom doit être partout le même, sinon Power BI l'ignore sans rien dire. */
+const themed = {
+  themeCollection: {
+    customTheme: { name: THEME, reportVersionAtImport: { visual: '2.0.0', report: '3.0.0', page: '2.0.0' }, type: 'RegisteredResources' },
+  },
+  resourcePackages: [{ name: 'RegisteredResources', type: 'RegisteredResources', items: [{ name: THEME, path: THEME, type: 'CustomTheme' }] }],
+};
+
+/**
+ * Fiche d'un élément pour Git et Fabric. Son identifiant vient de l'enquête : un nouvel export met à jour l'élément déjà dans
+ * l'espace de travail, au lieu d'en créer un autre. Deux éléments n'ont pas le droit au même, d'où le dernier chiffre changé.
+ */
+const platform = (type: 'Report' | 'SemanticModel', { name, scope }: PowerBiProject): string => {
+  const { id } = scope.survey;
+  return json({
+    $schema: `${SCHEMAS}/gitIntegration/platformProperties/2.0.0/schema.json`,
+    metadata: { type, displayName: oneLine(name).trim() },
+    config: { version: '2.0', logicalId: type === 'Report' ? id : id.slice(0, -1) + (parseInt(id.slice(-1), 16) ^ 1).toString(16) },
+  });
+};
+
 export function writePowerBi(project: PowerBiProject): ProjectFiles {
   const n = names();
   const choices = defaultChoices(project.scope, project.engine);
@@ -1040,6 +1081,7 @@ export function writePowerBi(project: PowerBiProject): ProjectFiles {
   const pages = reportPages(project, n, choices);
   const files: ProjectFiles = new Map([
     ['Access.pbip', json({ $schema: `${SCHEMAS}/pbip/pbipProperties/1.0.0/schema.json`, version: '1.0', artifacts: [{ report: { path: report } }], settings: { enableAutoRecovery: true } })],
+    [`${model}/.platform`, platform('SemanticModel', project)],
     [`${model}/definition.pbism`, json({ $schema: `${SCHEMAS}/item/semanticModel/definitionProperties/1.0.0/schema.json`, version: '4.2', settings: {} })],
     [`${model}/definition/database.tmdl`, 'database\n\tcompatibilityLevel: 1600\n'],
     [
@@ -1056,9 +1098,11 @@ export function writePowerBi(project: PowerBiProject): ProjectFiles {
     [`${model}/definition/expressions.tmdl`, shared.map(([name, m]) => (m.includes('\n') ? `expression ${name} =\n${indent(m, 2)}\n` : `expression ${name} = ${m}\n`)).join('\n')],
     [`${model}/definition/relationships.tmdl`, relationships(n)],
     ...tables.map((t, i): [string, string] => [`${model}/definition/tables/${i + 1}.tmdl`, writeTable(t)]),
+    [`${report}/.platform`, platform('Report', project)],
     [`${report}/definition.pbir`, json({ $schema: `${SCHEMAS}/item/report/definitionProperties/2.0.0/schema.json`, version: '4.0', datasetReference: { byPath: { path: `../${model}` } } })],
     [`${report}/definition/version.json`, json({ $schema: `${DEFINITION}/versionMetadata/1.0.0/schema.json`, version: '2.0.0' })],
-    [`${report}/definition/report.json`, json({ $schema: `${DEFINITION}/report/3.0.0/schema.json`, themeCollection: {}, publicCustomVisuals: [DENEB] })],
+    [`${report}/definition/report.json`, json({ $schema: `${DEFINITION}/report/3.0.0/schema.json`, ...themed, publicCustomVisuals: [DENEB] })],
+    [`${report}/StaticResources/RegisteredResources/${THEME}`, json(reportTheme(project.style))],
     [`${report}/definition/pages/pages.json`, json({ $schema: `${DEFINITION}/pagesMetadata/1.0.0/schema.json`, pageOrder: pages.map((p) => p.name), activePageName: pages[0]!.name })],
   ]);
   for (const { name, title, settings, visuals } of pages) {

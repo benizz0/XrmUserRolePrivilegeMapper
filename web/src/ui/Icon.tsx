@@ -62,6 +62,15 @@ export function Icon({ name, label, size }: Props) {
   );
 }
 
+/** Tracé de l'icône d'une nature d'élément, pour un carré de 18 : Vega la dessine lui-même. */
+export const KIND_PATHS: Record<NodeKind, string> = {
+  user: ICONS.user[1],
+  team: ICONS.team[1],
+  role: ICONS.role[1],
+  entity: ICONS.entity[1],
+  privilege: ICONS.privilege[1],
+};
+
 /** La même icône en adresse `data:`, pour le graphe : la CSP de XrmToolBox n'admet aucune autre image. */
 export function iconImage(name: IconName, color: string): string {
   const [side, path] = ICONS[name];

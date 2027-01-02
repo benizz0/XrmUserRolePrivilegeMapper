@@ -510,6 +510,17 @@ export default {
       filters: 'The lists open with the survey filters, as they were at export. For a chosen team, its members at that time are checked. “Clear all” removes these filters too.',
       readers: 'Anyone who opens this report sees everything the refresh account can read.',
     },
+    /** Lus par un lecteur d'écran, qui annonce déjà le titre. 250 caractères au plus. */
+    alt: {
+      graph: (page: string) =>
+        `Graph in columns: users, teams, roles, entities and privileges. A line goes from each person to what they receive. The “${page}” page gives the same rights as a table.`,
+      matrix: 'Table: one row per person, one column per entity or privilege, and the widest scope for the chosen action.',
+      filter: (title: string) => `List that filters the page: ${title}.`,
+      clear: 'Empties the lists, including the survey filters. A list that must keep a choice keeps it.',
+      readMe: 'Opens the explanations of the report.',
+      back: 'Goes back to the last page seen.',
+      toMatrix: (page: string) => `Goes back to the “${page}” page.`,
+    },
     /** Actions dont la règle demande plusieurs droits ou n'est pas vérifiée : ni accès, ni refus. */
     undetermined: (actions: string, targets: string) => `Undetermined, so not drawn: ${actions} on ${targets}. This does not mean access is denied.`,
   },

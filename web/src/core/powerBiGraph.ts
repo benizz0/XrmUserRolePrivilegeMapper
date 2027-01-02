@@ -2,13 +2,7 @@ import { labels } from '../labels';
 import type { NodeKind } from './graph';
 import { NODE_HEIGHT } from './layout';
 import { Depth } from './model';
-
-/** Couleurs et épaisseurs viennent de l'interface, comme pour les autres exports. */
-export interface PowerBiStyle {
-  kindColors: Record<NodeKind, string>;
-  depthColors: Record<Depth, string>;
-  depthWidths: Record<Depth, number>;
-}
+import type { PowerBiStyle } from './powerBiTheme';
 
 /**
  * Portées du rapport, de la plus étroite à la plus large ; leur rang commence à 1. Le niveau Utilisateur a deux lignes : reçu
@@ -28,15 +22,15 @@ const DASHES = SCOPES.map(({ teamOnly }) => (teamOnly ? [6, 4] : [1, 0]));
 /** Colonnes, dans l'ordre des chemins. Un privilège divers partage celle des entités. */
 const COLUMNS: readonly NodeKind[] = ['user', 'team', 'role', 'entity'];
 const LAST = COLUMNS.length - 1;
-/** Attribution d'un rôle, appartenance à une équipe : aucune portée à montrer. */
-const PLAIN = '#b5b5b5';
-const INK = '#191919';
+const FONT = 'Segoe UI';
 /** Légende, puis titres des colonnes. Ils suivent le défilement : au-delà d'une vingtaine de personnes, il faut défiler. */
-const HEADER = 64;
+const HEADER = 72;
 const PADDING = 8;
 const ROW = NODE_HEIGHT + 10;
-/** Largeur d'une boîte, d'après le nom le plus long de sa colonne : Vega ne sait pas mesurer un texte ici. */
-const BOX = { min: 150, max: 300, perLetter: 6.4, margin: 24 };
+/** Largeur d'une boîte, d'après le nom le plus long de sa colonne ou son titre : Vega ne sait pas mesurer un texte ici. */
+const BOX = { min: 150, max: 300, perLetter: 7, perTitleLetter: 8, margin: 28 };
+/** Côté d'une icône, et place qu'elle prend avec l'espace qui la suit. */
+const ICON = { side: 18, room: 24 };
 /** Place laissée aux traits entre deux colonnes : au-delà, les boîtes rétrécissent. */
 const GAP = 80;
 
@@ -51,8 +45,35 @@ const ON_PATH = [
   ...['after1', 'after2'].map((links) => `indata('${links}', 'TargetKey', datum.SourceKey)`),
   ...['before1', 'before2'].map((links) => `indata('${links}', 'SourceKey', datum.TargetKey)`),
 ].join(' || ');
-const LIT_LINK = `!hovered || ${ON_PATH}`;
-const LIT_NODE = "!hovered || indata('path', 'SourceKey', datum.key) || indata('path', 'TargetKey', datum.key)";
+const NODE_ON_PATH = "indata('path', 'SourceKey', datum.key) || indata('path', 'TargetKey', datum.key)";
+/** Même aspect que dans l'outil : ce que l'on pointe, son chemin, le reste qui s'efface, et la valeur sans rien de pointé. */
+const nodeColor = (colors: { hovered: string; path: string; faded: string; rest: string }): object => ({
+  signal: `!hovered ? '${colors.rest}' : datum.key === hovered ? '${colors.hovered}' : ${NODE_ON_PATH} ? '${colors.path}' : '${colors.faded}'`,
+});
+
+/** La forme de la clé distingue un privilège divers d'une entité, dans la même colonne. */
+const IS_PRIVILEGE = "indexof(datum.key, 'privilege:') === 0";
+/**
+ * Tracé d'une boîte. Comme dans l'outil, la nature se lit à la forme : gélule, coins arrondis, coins coupés, angles droits.
+ * `corner` donne la taille des coins de chaque colonne ; un coin coupé est un trait droit, un coin arrondi un arc.
+ */
+const CORNERS = [NODE_HEIGHT / 2, 6, 8, 0];
+const OUTLINE = (() => {
+  const to = (x: string, y: string) => `turn + (${x}) + ' ' + (${y})`;
+  return [
+    "'M' + corner + ' 0H' + (box - corner)",
+    to('box', 'corner'),
+    `'V' + (${NODE_HEIGHT} - corner)`,
+    to('box - corner', `${NODE_HEIGHT}`),
+    "'H' + corner",
+    to('0', `${NODE_HEIGHT} - corner`),
+    "'V' + corner",
+    to('corner', '0'),
+    "'Z'",
+  ]
+    .join(' + ')
+    .replace(/\b(corner|box|turn)\b/g, 'datum.$1');
+})();
 
 /** `Kind` d'un trait vers la colonne de chaque bout : personne-rôle, personne-équipe, équipe-rôle, rôle-entité. */
 const SOURCE_COLUMN = '[0, 0, 1, 2][datum.Kind]';
@@ -65,7 +86,8 @@ const TARGET_COLUMN = '[2, 1, 2, 3][datum.Kind]';
  * Disposition simplifiée : les entités suivent leur ordre d'export, puis chaque colonne se range en face de ce qu'elle
  * ouvre. `layout.ts` fait mieux, mais ne tourne pas dans Power BI.
  */
-export function graphSpec({ kindColors, depthColors, depthWidths }: PowerBiStyle): object {
+export function graphSpec({ palette, plainEdge, depthColors, depthWidths, icons }: PowerBiStyle): object {
+  const { ink, ground, muted, soft, sheet, control, frame } = palette;
   const ends = (name: string, end: 'Source' | 'Target', column: string) => ({
     name,
     source: 'dataset',
@@ -89,7 +111,8 @@ export function graphSpec({ kindColors, depthColors, depthWidths }: PowerBiStyle
           ]
         : [{ type: 'formula', as: 'sort', expr: 'datum.order' }]),
       { type: 'window', sort: { field: ['sort', 'label', 'key'], order: ['ascending', 'ascending', 'ascending'] }, ops: ['row_number'], as: ['row'] },
-      { type: 'formula', as: 'letters', expr: 'length(datum.label)' },
+      // Une icône prend la place de quelques lettres.
+      { type: 'formula', as: 'letters', expr: `length(datum.label) + (${IS_PRIVILEGE} ? 6 : 0)` },
       { type: 'joinaggregate', ops: ['count', 'max'], fields: [null, 'letters'], as: ['rows', 'longest'] },
       { type: 'formula', as: 'place', expr: '(datum.row - 0.5) / datum.rows' },
     ],
@@ -117,10 +140,12 @@ export function graphSpec({ kindColors, depthColors, depthWidths }: PowerBiStyle
   const headers = COLUMNS.map((kind, i) => ({
     text: kind === 'entity' ? labels.powerBi.targets : labels.kinds[kind],
     column: i,
-    color: kindColors[kind],
+    icon: icons[kind],
   }));
-  const wished = (i: number) =>
-    `(data('column${i}').length ? clamp(data('column${i}')[0].longest * ${BOX.perLetter} + ${BOX.margin}, ${BOX.min}, ${BOX.max}) : ${BOX.min})`;
+  const wished = (i: number) => {
+    const min = Math.max(BOX.min, ICON.room + headers[i]!.text.length * BOX.perTitleLetter);
+    return `(data('column${i}').length ? clamp(data('column${i}')[0].longest * ${BOX.perLetter} + ${BOX.margin}, ${min}, ${BOX.max}) : ${min})`;
+  };
   const each = (expr: (i: number) => string) => `[${COLUMNS.map((_, i) => expr(i)).join(', ')}]`;
   const total = COLUMNS.map((_, i) => `wished[${i}]`).join(' + ');
   /** Ce qui reste en haut du cadre quand le graphe défile. */
@@ -170,7 +195,16 @@ export function graphSpec({ kindColors, depthColors, depthWidths }: PowerBiStyle
       { name: 'reachable', source: ['column1', 'column2'] },
       aims(0, 'reachable'),
       column(0, 'reachable'),
-      { name: 'placed', source: ['column0', 'column1', 'column2', 'column3'] },
+      {
+        name: 'placed',
+        source: ['column0', 'column1', 'column2', 'column3'],
+        transform: [
+          { type: 'formula', as: 'box', expr: 'boxes[datum.column]' },
+          { type: 'formula', as: 'corner', expr: `${JSON.stringify(CORNERS)}[datum.column]` },
+          { type: 'formula', as: 'turn', expr: "datum.column < 2 ? 'A' + datum.corner + ' ' + datum.corner + ' 0 0 1 ' : 'L'" },
+          { type: 'formula', as: 'outline', expr: OUTLINE },
+        ],
+      },
       {
         name: 'links',
         source: 'dataset',
@@ -200,33 +234,47 @@ export function graphSpec({ kindColors, depthColors, depthWidths }: PowerBiStyle
         encode: {
           update: {
             path: { field: 'path' },
-            stroke: { signal: byRank(SCOPES.map((s) => depthColors[s.depth]), `'${PLAIN}'`) },
-            strokeWidth: { signal: byRank(SCOPES.map((s) => depthWidths[s.depth]), '1.25') },
+            stroke: {
+              signal: `hovered && !(${ON_PATH}) ? '${depthColors[Depth.None]}' : ${byRank(SCOPES.map((s) => depthColors[s.depth]), `hovered ? '${ink}' : '${plainEdge.color}'`)}`,
+            },
+            strokeWidth: {
+              signal: `hovered && !(${ON_PATH}) ? 1 : ${byRank(SCOPES.map((s) => depthWidths[s.depth]), `hovered ? 2.25 : ${plainEdge.width}`)}`,
+            },
             strokeDash: { signal: byRank(DASHES, '[1, 0]') },
-            strokeOpacity: { signal: `${LIT_LINK} ? 0.85 : 0.08` },
+            // Le chemin pointé devant les autres ; à part cela, le plus large dessous, car il cacherait les autres.
+            zindex: { signal: `(hovered && (${ON_PATH}) ? 10 : 0) + (datum.Kind === 3 ? ${SCOPES.length} - datum.Rank : ${SCOPES.length})` },
             tooltip: { signal: "datum.SourceName + ' > ' + datum.TargetName + (datum.Rights ? ' : ' + datum.Rights : '')" },
           },
         },
       },
       {
         name: 'box',
-        type: 'rect',
+        type: 'path',
         from: { data: 'placed' },
         encode: {
           update: {
             x: { signal: 'lefts[datum.column]' },
             y: { signal: `${HEADER} + datum.place * rows - ${NODE_HEIGHT / 2}` },
-            width: { signal: 'boxes[datum.column]' },
-            height: { value: NODE_HEIGHT },
-            cornerRadius: { value: 5 },
-            fill: { value: '#ffffff' },
-            // La forme de la clé distingue un privilège divers d'une entité, dans la même colonne.
-            stroke: {
-              signal: `indexof(datum.key, 'privilege:') === 0 ? '${kindColors.privilege}' : ${JSON.stringify(COLUMNS.map((k) => kindColors[k]))}[datum.column]`,
-            },
-            strokeWidth: { signal: 'datum.key === hovered ? 2.5 : 1.25' },
-            opacity: { signal: `${LIT_NODE} ? 1 : 0.25` },
+            path: { field: 'outline' },
+            fill: nodeColor({ hovered: ink, path: sheet, faded: soft, rest: sheet }),
+            stroke: nodeColor({ hovered: ink, path: ink, faded: frame, rest: control }),
+            strokeWidth: { value: 1.5 },
             tooltip: { field: 'label' },
+          },
+        },
+      },
+      {
+        // Seule différence entre un privilège divers et une entité, qui partagent une colonne et sa forme.
+        type: 'path',
+        interactive: false,
+        from: { data: 'placed' },
+        encode: {
+          update: {
+            x: { signal: 'lefts[datum.column] + 8' },
+            y: { signal: `${HEADER} + datum.place * rows - ${ICON.side / 2}` },
+            path: { signal: `${IS_PRIVILEGE} ? '${icons.privilege}' : ''` },
+            stroke: nodeColor({ hovered: sheet, path: ink, faded: muted, rest: ink }),
+            strokeWidth: { value: 1.5 },
           },
         },
       },
@@ -236,15 +284,17 @@ export function graphSpec({ kindColors, depthColors, depthWidths }: PowerBiStyle
         from: { data: 'placed' },
         encode: {
           update: {
-            x: { signal: 'lefts[datum.column] + 10' },
+            x: { signal: 'lefts[datum.column] + datum.box / 2' },
             y: { signal: `${HEADER} + datum.place * rows` },
             text: { field: 'label' },
-            limit: { signal: 'boxes[datum.column] - 20' },
-            opacity: { signal: `${LIT_NODE} ? 1 : 0.25` },
+            // Centré, donc la place de l'icône compte des deux côtés.
+            limit: { signal: `datum.box - (${IS_PRIVILEGE} ? ${2 * (ICON.room + 8)} : 20)` },
+            align: { value: 'center' },
             baseline: { value: 'middle' },
-            font: { value: 'Segoe UI' },
-            fontSize: { value: 12 },
-            fill: { value: INK },
+            font: { value: FONT },
+            fontSize: { value: 13 },
+            fontWeight: { signal: 'datum.column === 2 ? 600 : 500' },
+            fill: nodeColor({ hovered: sheet, path: ink, faded: muted, rest: ink }),
           },
         },
       },
@@ -257,7 +307,7 @@ export function graphSpec({ kindColors, depthColors, depthWidths }: PowerBiStyle
             y: pinned(-PADDING),
             width: { signal: `width + ${2 * PADDING}` },
             height: { value: HEADER },
-            fill: { value: '#ffffff' },
+            fill: { value: ground },
           },
         },
       },
@@ -266,27 +316,27 @@ export function graphSpec({ kindColors, depthColors, depthWidths }: PowerBiStyle
         from: { data: 'headers' },
         encode: {
           update: {
-            x: { signal: 'lefts[datum.column]' },
-            y: pinned(42),
+            x: { signal: `lefts[datum.column] + ${ICON.room}` },
+            y: pinned(46),
             text: { field: 'text' },
-            font: { value: 'Segoe UI' },
-            fontSize: { value: 14 },
-            fontWeight: { value: 'bold' },
-            fill: { value: INK },
+            baseline: { value: 'middle' },
+            font: { value: FONT },
+            fontSize: { value: 16 },
+            fontWeight: { value: 600 },
+            fill: { value: ink },
           },
         },
       },
       {
-        // La couleur de la colonne est ici, pas dans son titre : celles des équipes et des rôles sont trop claires pour un texte.
-        type: 'rect',
+        type: 'path',
         from: { data: 'headers' },
         encode: {
           update: {
             x: { signal: 'lefts[datum.column]' },
-            y: pinned(48),
-            width: { signal: 'boxes[datum.column]' },
-            height: { value: 3 },
-            fill: { field: 'color' },
+            y: pinned(46 - ICON.side / 2),
+            path: { field: 'icon' },
+            stroke: { value: ink },
+            strokeWidth: { value: 1.5 },
           },
         },
       },
@@ -313,9 +363,9 @@ export function graphSpec({ kindColors, depthColors, depthWidths }: PowerBiStyle
             y: pinned(10),
             text: { field: 'text' },
             baseline: { value: 'middle' },
-            font: { value: 'Segoe UI' },
-            fontSize: { value: 12 },
-            fill: { value: INK },
+            font: { value: FONT },
+            fontSize: { value: 13 },
+            fill: { value: ink },
           },
         },
       },
@@ -328,9 +378,9 @@ export function graphSpec({ kindColors, depthColors, depthWidths }: PowerBiStyle
             y: { signal: 'height / 2' },
             text: { signal: `data('dataset').length ? '' : ${JSON.stringify(labels.powerBi.emptyGraph)}` },
             align: { value: 'center' },
-            font: { value: 'Segoe UI' },
+            font: { value: FONT },
             fontSize: { value: 16 },
-            fill: { value: INK },
+            fill: { value: ink },
           },
         },
       },

@@ -11,6 +11,7 @@ npm --prefix web ci                 # dépendances de l'interface
 npm --prefix web run dev            # interface sur un environnement fictif
 npm --prefix web run typecheck
 npm --prefix web test
+npm --prefix web run check:powerbi    # rapport Power BI soumis au validateur de Microsoft, réseau nécessaire
 dotnet build UserRolePrivilegeMapper.slnx -c Release
 dotnet test UserRolePrivilegeMapper.Tests
 powershell -ExecutionPolicy Bypass -File scripts\Invoke-Checks.ps1    # tous les contrôles de la CI
@@ -81,6 +82,10 @@ Une interface, deux hôtes. `web/src/gateway/detectHost.ts` choisit l'hôte au d
   - La page d'extraction reste à part de la première : Power BI y garde les filtres de la dernière case choisie.
   - Au-delà de `LIMITS`, le graphe ne dessine rien : limite d'affichage, jamais une règle de droits. Le titre l'annonce, la
     matrice l'ignore. `LinkRank` et `LinkRights` sont alors vides toutes les deux, sinon les traits restent dans le visuel.
+  - Aspect : `core/powerBiTheme.ts` pour tout le rapport, le visuel seulement pour ce que le thème n'impose pas (coins des boutons,
+    zones de texte). Graphe : mêmes formes et mêmes couleurs que `ui/GraphCanvas.tsx`, à changer ensemble.
+  - `.platform` : identifiants tirés de celui de l'enquête, pour que Fabric reconnaisse un nouvel export. Ne pas les tirer au
+    hasard. Pas encore essayé avec Fabric ; Power BI Desktop garde ces fichiers tels quels en enregistrant.
 - Une règle de droits non vérifiée s'affiche « ? », jamais comme un refus ni comme un accès.
 - **Aucun texte affiché hors de `web/src/labels`**, boîtes de dialogue de XrmToolBox comprises : la page envoie leurs
   textes. La solution et l'application Dynamics aussi : `scripts/build.mjs` y écrit la section `solution` et `app.title`
@@ -205,7 +210,8 @@ s'accompagne d'un test qui vérifie la même forme que son équivalent Web API.
 - Icône : `solution/icon.svg` pour l'application Dynamics, PNG de 32 et 80 px en base64 dans `AccessMapperPlugin.cs` pour
   XrmToolBox, et `UserRolePrivilegeMapper/icon.png` pour NuGet, copie du PNG de 80 px. Même dessin : changer l'un impose de
   refaire les autres. `PluginTests.cs` compare les couleurs, et les deux PNG de 80 px octet par octet.
-- Encre et fond du graphe : `INK` et `GROUND` dans `ui/labels.ts`, `--ink` et `--ground` dans `styles.css`.
+- Couleurs du graphe et du rapport Power BI : `PALETTE` et `WARNING` dans `ui/labels.ts`, `:root` et `.notice.warning` dans
+  `styles.css`.
 - Nature d'une table (`custom`, `processFlow`) : même liste de propriétés dans `webApiGateway.ts` et `DataverseReader.cs`.
 - Format d'enquête : le changer impose d'augmenter `SURVEY_VERSION` et de savoir relire l'ancien (`core/survey.ts`), une
   fois par version publiée de l'outil. Tant que le numéro en cours n'est dans aucune version publiée, il accueille les
@@ -228,11 +234,13 @@ s'accompagne d'un test qui vérifie la même forme que son équivalent Web API.
   `cluster`, PlantUML que par des liens cachés sans `package`. Vérifié avec les deux moteurs ; à refaire si on y touche.
 - Power Query : une requête qui lit la source n'en cite aucune autre, sinon le pare-feu la bloque. `Table.Buffer` garde les
   jointures en mémoire : traduites en SQL, Dataverse les refuse quand deux colonnes ne diffèrent que par la casse.
-- Projet Power BI : fichiers en UTF-8 sans BOM, schémas de Power BI Desktop 2.148 (octobre 2025). Aucun test ne l'ouvre : après un
-  changement, l'essayer dans Power BI Desktop, et garder le projet généré hors du dépôt. Après la première actualisation, Power BI
-  annonce des modifications en attente ; cause inconnue.
+- Projet Power BI : fichiers en UTF-8 sans BOM, schémas de Power BI Desktop 2.148 (octobre 2025). Le validateur de Microsoft
+  (`scripts/check-power-bi.mjs`) contrôle les fichiers, pas l'affichage ni les requêtes : après un changement, l'essayer dans
+  Power BI Desktop, et garder le projet généré hors du dépôt. Après la première actualisation, Power BI annonce des modifications
+  en attente ; cause inconnue.
 - Bouton « Précédent » de Power BI : il ramène à la dernière page vue, pas à celle d'où vient l'extraction. Le « Retour » de la
-  page d'extraction vise donc la matrice ; le validateur de Microsoft s'en étonne (`PBIR_DRILLTHROUGH_BACK_BUTTON_MISSING`).
+  page d'extraction vise donc la matrice ; le validateur de Microsoft s'en étonne (`PBIR_DRILLTHROUGH_BACK_BUTTON_MISSING`),
+  seul avertissement que le contrôle accepte.
 - Visuel Power BI : deux champs de même `nativeQueryRef` le mettent en erreur, ce que ni les schémas ni le validateur de Microsoft ne
   signalent. Dans une mesure lue trait par trait, pas de `FILTER(ALL(...))` : 28 secondes au lieu de 2 pour 3 000 personnes.
 - Déplacer une ligne passe par les événements de pointeur, pas par le glisser-déposer du navigateur : il dépend de

@@ -9,7 +9,7 @@ import { createSurvey, type FilterMode, type Survey } from '../src/core/survey';
 import { loadAssignments, loadDirectory } from '../src/data/directory';
 import { createDemoGateway } from '../src/gateway/demoHost';
 import { labels, setLanguage } from '../src/labels';
-import { DEPTH_COLORS, DEPTH_WIDTHS, KIND_COLORS } from '../src/ui/labels';
+import { POWER_BI_STYLE } from '../src/ui/powerBiStyle';
 
 let directory: Directory;
 let assignments: Assignments;
@@ -37,7 +37,7 @@ function projectOf(configure?: Configure, rename: (e: EntityInfo) => EntityInfo 
     scope,
     targets: { ...targets, entities: targets.entities.map(rename) },
     engine,
-    style: { kindColors: KIND_COLORS, depthColors: DEPTH_COLORS, depthWidths: DEPTH_WIDTHS },
+    style: POWER_BI_STYLE,
   });
 }
 
@@ -325,17 +325,43 @@ describe('projet Power BI', () => {
     expect(JSON.parse(inner.replace(/''/g, "'")).data[0]).toEqual({ name: 'dataset' });
   });
 
-  it('les textes du graphe se lisent : la couleur des équipes et des rôles est trop claire pour un titre', () => {
-    const { marks } = graphSpec({ kindColors: KIND_COLORS, depthColors: DEPTH_COLORS, depthWidths: DEPTH_WIDTHS }) as {
-      marks: { type: string; encode: { update: { fill?: unknown } } }[];
-    };
-    const texts = marks.filter((mark) => mark.type === 'text');
-    expect(texts).toHaveLength(4);
-    for (const { encode } of texts) expect(encode.update.fill).toEqual({ value: '#191919' });
+  it('le thème est déclaré sous un seul nom : sinon Power BI garde le sien sans rien dire', () => {
+    const files = projectOf();
+    const report = JSON.parse(files.get('Access.Report/definition/report.json')!);
+    const [{ items: [item] }] = report.resourcePackages;
+    const theme = JSON.parse(files.get(`Access.Report/StaticResources/RegisteredResources/${item.path}`)!);
+    expect([theme.name, item.name, report.themeCollection.customTheme.name]).toEqual(Array(3).fill(item.path));
+  });
+
+  it.each([1033, 1036])('%i : chaque visuel a son texte alternatif, que Power BI limite à 250 caractères', (lcid) => {
+    setLanguage(lcid);
+    // Assez d'entités et de privilèges indéterminés pour que l'avertissement soit là.
+    const visuals = [...projectOf()].filter(([path]) => path.endsWith('/visual.json'));
+    expect(visuals.some(([path]) => path.includes('undetermined'))).toBe(true);
+    for (const [path, text] of visuals) {
+      const value: string = JSON.parse(text).visual.visualContainerObjects.general[0].properties.altText.expr.Literal.Value;
+      const read = value.slice(1, -1).replace(/''/g, "'");
+      expect(read.trim(), path).not.toBe('');
+      expect(read.length, path).toBeLessThanOrEqual(250);
+    }
+  });
+
+  it("Fabric reconnaît le rapport et le modèle d'un export à l'autre, sans les confondre", () => {
+    const survey = createSurvey('Test', 'Démo', '');
+    const again = (s: Survey) => Object.assign(s, { id: survey.id });
+    const fiches = (files: ProjectFiles) =>
+      ['Report', 'SemanticModel'].map((type) => JSON.parse(files.get(`Access.${type}/.platform`)!) as { metadata: object; config: { logicalId: string } });
+    const [report, model] = fiches(projectOf(again));
+    expect(report!.metadata).toEqual({ type: 'Report', displayName: "L'enquête" });
+    expect(model!.metadata).toEqual({ type: 'SemanticModel', displayName: "L'enquête" });
+    for (const { config } of [report!, model!]) expect(config.logicalId).toMatch(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+    expect(report!.config.logicalId).not.toBe(model!.config.logicalId);
+    expect(fiches(projectOf(again))).toEqual([report, model]);
+    expect(fiches(projectOf())[0]!.config.logicalId).not.toBe(report!.config.logicalId);
   });
 
   it('la description du graphe ne cite que des données déclarées avant : Vega ne le signalerait que dans Power BI', () => {
-    const graph = graphSpec({ kindColors: KIND_COLORS, depthColors: DEPTH_COLORS, depthWidths: DEPTH_WIDTHS }) as {
+    const graph = graphSpec(POWER_BI_STYLE) as {
       data: { name: string }[];
       marks: object[];
     };

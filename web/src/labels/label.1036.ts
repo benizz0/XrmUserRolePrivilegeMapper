@@ -478,6 +478,16 @@ export default {
       filters: "Les listes s'ouvrent sur les filtres de l'enquête, tels qu'à l'export. D'une équipe choisie, les membres d'alors sont cochés. « Tout effacer » retire aussi ces filtres.",
       readers: "Qui ouvre ce rapport voit tout ce que lit le compte d'actualisation.",
     },
+    alt: {
+      graph: (page) =>
+        `Graphe en colonnes : utilisateurs, équipes, rôles, entités et privilèges. Un trait va de chaque personne à ce qu'elle reçoit. La page « ${page} » donne les mêmes droits en tableau.`,
+      matrix: "Tableau : une ligne par personne, une colonne par entité ou privilège, et la portée la plus large pour l'action choisie.",
+      filter: (title) => `Liste qui filtre la page : ${title}.`,
+      clear: "Vide les listes, filtres de l'enquête compris. Une liste qui doit garder un choix le garde.",
+      readMe: 'Ouvre les explications du rapport.',
+      back: 'Revient à la dernière page vue.',
+      toMatrix: (page) => `Revient à la page « ${page} ».`,
+    },
     undetermined: (actions, targets) => `Indéterminé, donc pas dessiné : ${actions} sur ${targets}. Ce n'est pas un refus.`,
   },
 

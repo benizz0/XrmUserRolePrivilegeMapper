@@ -177,8 +177,9 @@ ending in `dynamics.com` and the TDS endpoint enabled, as it is by default.
 
 Three pages:
 
-- **Access map**: a graph close to the one in the tool. Pointing at an item highlights everything that leads to it and everything
-  it opens. Above 200 users or 5,000 links, nothing is drawn until the lists narrow the choice, and the title says so.
+- **Access map**: a graph close to the one in the tool, with the same shapes and colors. Pointing at an item highlights everything
+  that leads to it and everything it opens. Above 200 users or 5,000 links, nothing is drawn until the lists narrow the choice, and
+  the title says so.
 - **Who can access what**: a table of users by business unit, with the widest scope each one has for the chosen action. "–" means no
   right found, "?" an undetermined right. Right-clicking a cell, then **Drill through**, shows the roles and teams that give this
   right. This table has no limit on the number of users.
@@ -190,7 +191,12 @@ top of the graph and of the table.
 
 The report reads Dataverse again each time it is refreshed, with queries already written. It covers the entities, privileges, roles
 and actions of the survey, as they were when exporting. The filters on users, teams and business units are chosen in advance in the
-lists, and can be changed. Three differences with the tool:
+lists, and can be changed.
+
+The project can go into Git, then into Fabric: it has the `.platform` files they expect, and exporting the same survey again keeps
+the same identifiers.
+
+Three differences with the tool:
 
 - these choices date from the export. For a chosen team, only its members at that time are checked. An item renamed or disabled
   since is no longer found: the report names it under the title. The options of the graph are not included;
@@ -210,7 +216,8 @@ The language choice is kept in the same place: `Settings\UserRolePrivilegeMapper
 
 **A survey contains names, logins, and the URL and GUID of the environment; an exported graph contains names and the rights of
 each person.** Do not publish them, attach them to an issue or add them to this repository. The same goes for a Power BI project: it
-contains the URL of the environment and, once refreshed and saved, the names, logins and rights of everyone it reads.
+contains the URL of the environment, the names chosen in the filters and, once refreshed and saved, the names, logins and rights of
+everyone it reads.
 
 ## Limitations
 

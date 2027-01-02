@@ -31,6 +31,7 @@ import { Icon } from './Icon';
 import { DEPTH_COLORS, DEPTH_WIDTHS, DEPTHS, edgeDepth, edgeText, KIND_COLORS, MARKS, PLAIN_EDGE, type Mark } from './labels';
 import { Notice } from './Notice';
 import { PANEL_WIDTH, PanelResizer, panelWidth } from './PanelResizer';
+import { POWER_BI_STYLE } from './powerBiStyle';
 import type { Access } from './useAccess';
 import { Waiting } from './Waiting';
 
@@ -251,7 +252,7 @@ function Graph({ access, url, options, onOptions, onEdit, onExport }: Props & { 
       scope,
       targets,
       engine,
-      style: { kindColors: KIND_COLORS, depthColors: DEPTH_COLORS, depthWidths: DEPTH_WIDTHS },
+      style: POWER_BI_STYLE,
     });
     return new Blob([zip(files, new Date())], { type: 'application/zip' });
   };

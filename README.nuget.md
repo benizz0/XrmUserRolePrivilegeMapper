@@ -46,7 +46,7 @@ The tool only reads Dataverse and sends nothing elsewhere. Surveys are JSON file
 
 **A survey contains names, logins, and the URL and GUID of the environment; an exported graph contains names and the rights of
 each person.** Do not publish them or attach them to an issue. The same goes for a Power BI project: it contains the URL of the
-environment and, once refreshed and saved, the names, logins and rights of everyone it reads.
+environment, the names chosen in the filters and, once refreshed and saved, the names, logins and rights of everyone it reads.
 
 ## Main limitations
 
