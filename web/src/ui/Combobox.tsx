@@ -1,34 +1,42 @@
+import type { ComponentChildren } from 'preact';
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { refEntries, refText, searchRefs } from '../core/refSearch';
-import type { Ref } from '../core/survey';
 import { labels } from '../labels';
+import { Icon, type IconName } from './Icon';
 
 /** Rendre des milliers de lignes fige la page : la liste s'allonge quand on approche de sa fin. */
 const ROWS = 50;
 /** Distance à la fin, en pixels, qui fait dessiner la suite. */
 const NEAR_END = 300;
 
-interface Props {
+interface Props<T extends { id: string }> {
   label: string;
-  /** Dans l'ordre d'affichage. */
-  refs: readonly Ref[];
+  /** Dans le champ, à la place du nom écrit au-dessus. */
+  icon?: IconName;
+  /** Éléments à proposer, dans l'ordre d'affichage. À garder d'un rendu à l'autre : la recherche suit la frappe. */
+  find(search: string): readonly T[];
+  /** Ce que montre le champ une fois l'élément choisi. */
+  textOf(item: T): string;
+  /** Contenu d'une ligne de la liste. */
+  children(item: T): ComponentChildren;
+  /** Donne sous la liste le nombre d'éléments trouvés. */
+  counted?: boolean;
   /** Élément choisi, ou texte saisi tant qu'aucun ne l'est. */
-  value: Ref | string;
-  onChange(value: Ref | string): void;
+  value: T | string;
+  onChange(value: T | string): void;
 }
 
 /** Champ de recherche et sa liste, selon le motif « combobox » : https://www.w3.org/WAI/ARIA/apg/patterns/combobox/ */
-export function Combobox({ label, refs, value, onChange }: Props) {
+export function Combobox<T extends { id: string }>(props: Props<T>) {
+  const { label, icon, find, textOf, children, counted, value, onChange } = props;
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const [drawn, setDrawn] = useState(ROWS);
-  const entries = useMemo(() => refEntries(refs), [refs]);
   // Un élément choisi n'est pas une recherche : rouvrir la liste les remontre tous.
   const search = typeof value === 'string' ? value : '';
-  const found = useMemo(() => (open ? searchRefs(entries, search) : []), [open, entries, search]);
+  const found = useMemo(() => (open ? find(search) : []), [open, find, search]);
   const rows = found.slice(0, drawn);
 
   useLayoutEffect(() => {
@@ -47,9 +55,9 @@ export function Combobox({ label, refs, value, onChange }: Props) {
     setActive(first);
     setDrawn(ROWS);
   };
-  const choose = (ref: Ref) => {
+  const choose = (item: T) => {
     setOpen(false);
-    onChange(ref);
+    onChange(item);
   };
   const move = (to: number) => {
     if (to < 0 || to >= found.length) return;
@@ -75,12 +83,19 @@ export function Combobox({ label, refs, value, onChange }: Props) {
   };
 
   return (
-    <div class="combobox">
-      <label for={id}>{label}</label>
+    <div class={icon ? 'combobox inside' : 'combobox'}>
+      <label for={id} class={icon ? 'sr' : undefined}>
+        {label}
+      </label>
       <div>
+        <Icon name={icon ?? 'down'} />
         <input
           ref={input}
           id={id}
+          type={icon ? 'search' : 'text'}
+          // Exigé par les types de Preact pour ce rôle ; la liste est celle d'en dessous.
+          list={undefined}
+          placeholder={icon ? label : labels.common.search}
           role="combobox"
           autocomplete="off"
           spellcheck={false}
@@ -88,7 +103,7 @@ export function Combobox({ label, refs, value, onChange }: Props) {
           aria-expanded={rows.length > 0}
           aria-controls={rows.length > 0 ? `${id}-list` : undefined}
           aria-activedescendant={rows[active] && `${id}-${active}`}
-          value={typeof value === 'string' ? value : refText(value)}
+          value={typeof value === 'string' ? value : textOf(value)}
           onInput={(e) => {
             const text = e.currentTarget.value;
             onChange(text);
@@ -117,23 +132,26 @@ export function Combobox({ label, refs, value, onChange }: Props) {
                 if (left < NEAR_END && drawn < found.length) setDrawn(drawn + ROWS);
               }}
             >
-              {rows.map((ref, i) => (
+              {rows.map((item, i) => (
                 <li
-                  key={ref.id}
+                  key={item.id}
                   id={`${id}-${i}`}
                   role="option"
                   aria-selected={i === active}
                   aria-setsize={found.length}
                   aria-posinset={i + 1}
-                  onClick={() => choose(ref)}
+                  onClick={() => choose(item)}
                 >
-                  {ref.label} <small>{ref.key}</small>
+                  {children(item)}
                 </li>
               ))}
             </ul>
           )}
           {/* Toujours présent : un lecteur d'écran n'annonce que les changements d'une zone déjà dans la page. */}
-          <p role="status">{open && found.length === 0 && labels.common.noResult}</p>
+          <p role="status">
+            {open && found.length === 0 && labels.common.noResult}
+            {counted && found.length > 0 && labels.pager.position(1, 1, found.length)}
+          </p>
         </div>
       </div>
     </div>

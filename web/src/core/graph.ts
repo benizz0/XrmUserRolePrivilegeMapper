@@ -59,7 +59,7 @@ function admits({ mode, refs }: Filter): (id: string) => boolean {
 }
 
 /** Seuls les éléments choisis sont retenus. */
-const restricts = ({ mode, refs }: Filter): boolean => mode === 'include' && refs.length > 0;
+export const restricts = ({ mode, refs }: Filter): boolean => mode === 'include' && refs.length > 0;
 
 /** Vrai pour une personne choisie aussi : l'éditeur s'en sert pour dire que ce choix n'aura pas d'effet. */
 export const leftOutAsApplication = (user: User, options: SurveyOptions): boolean =>
@@ -88,6 +88,10 @@ export class SurveyScope {
     this.units = businessUnitsInScope(directory, survey);
   }
 
+  unit(id: Guid): boolean {
+    return this.units.has(id);
+  }
+
   /** `team` dit aussi quels membres une équipe désigne : masquer les équipes ne doit pas les écarter. */
   drawsTeam(id: Guid): boolean {
     return !this.survey.options.hideTeams && this.team(id);
@@ -96,7 +100,7 @@ export class SurveyScope {
   /** Utilisateurs possibles avant de connaître les appartenances aux équipes. */
   candidate(user: User): boolean {
     const { filters, options } = this.survey;
-    if (!this.units.has(user.businessUnitId)) return false;
+    if (!this.unit(user.businessUnitId)) return false;
     if (user.disabled && !options.includeDisabledUsers) return false;
     if (leftOutAsApplication(user, options)) return false;
     // Une personne non choisie peut encore venir d'une équipe choisie.

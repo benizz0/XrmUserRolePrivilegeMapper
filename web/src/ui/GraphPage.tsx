@@ -1,4 +1,5 @@
 import type cytoscape from 'cytoscape';
+import type { ComponentChildren } from 'preact';
 import { useMemo, useRef, useState } from 'preact/hooks';
 import { arrange } from '../core/arrangement';
 import { entityLinks } from '../core/entityLinks';
@@ -13,21 +14,32 @@ import {
   type GraphNode,
   type Targets,
 } from '../core/graph';
-import { layoutColumns } from '../core/layout';
+import { COLUMNS, layoutColumns } from '../core/layout';
 import { Depth, type Directory } from '../core/model';
+import { supportsPowerBi, writePowerBi } from '../core/powerBi';
+import { namedEntries, searchNamed } from '../core/refSearch';
+import { zip } from '../core/zip';
 import { errorText, formatDate, labels } from '../labels';
+import { ActionChoice } from './ActionChoice';
+import { Combobox } from './Combobox';
 import { DetailsPanel, type Question } from './DetailsPanel';
 import { ExportMenu } from './ExportMenu';
 import { GraphCanvas } from './GraphCanvas';
 import { graphImage } from './graphImage';
 import { GraphOptionsPanel, type GraphOptions } from './GraphOptions';
-import { DEPTH_COLORS, DEPTH_WIDTHS, DEPTHS, edgeDepth, edgeText, KIND_COLORS, MARKS, type Mark } from './labels';
+import { Icon } from './Icon';
+import { DEPTH_COLORS, DEPTH_WIDTHS, DEPTHS, edgeDepth, edgeText, KIND_COLORS, MARKS, PLAIN_EDGE, type Mark } from './labels';
+import { Notice } from './Notice';
 import { PANEL_WIDTH, PanelResizer, panelWidth } from './PanelResizer';
+import { POWER_BI_STYLE } from './powerBiStyle';
 import type { Access } from './useAccess';
+import { Waiting } from './Waiting';
 
 interface Props {
   /** null : pas encore lu. */
   access: Access | null;
+  /** Adresse de l'environnement. */
+  url: string;
   /** Avec `access`, c'est une actualisation qui a échoué : la page qui contient celle-ci le dit. */
   error: unknown;
   /** Tenues par l'application : cette page disparaît quand on passe aux filtres. */
@@ -35,7 +47,7 @@ interface Props {
   onOptions(change: Partial<GraphOptions>): void;
   onRetry(): void;
   onEdit(): void;
-  onExport(extension: string, content: () => string | Promise<Blob>): void;
+  onExport(extension: string, content: () => string | Blob | Promise<Blob>): void;
 }
 
 /** Au-delà de l'un ou de l'autre, dessiner prend du temps et le résultat ne se lit pas : on demande d'abord. */
@@ -46,6 +58,9 @@ const GROUP_FROM = 20;
 /** Le même élément. À défaut, celui de même nature qui le contient : une personne peut passer d'un groupe à un autre. */
 const findAgain = ({ nodes }: AccessGraph, { id, kind, members }: GraphNode): GraphNode | undefined =>
   nodes.find((n) => n.id === id) ?? nodes.find((n) => n.kind === kind && n.members.some((m) => members.includes(m)));
+
+/** Nature d'un élément, au pluriel pour un groupe de personnes. */
+const kindName = ({ kind, members }: GraphNode): string => (members.length > 1 ? labels.kinds : labels.kind)[kind];
 
 function stillExists(directory: Directory, { kind, members }: GraphNode): boolean {
   const known = {
@@ -66,19 +81,42 @@ const canAsk = (graph: AccessGraph, { entities, privileges }: Targets, { princip
 
 export function GraphPage(props: Props) {
   if (props.access) return <Graph {...props} access={props.access} />;
-  if (props.error === null) return <p class="placeholder">{labels.graph.reading}</p>;
+  if (props.error === null) {
+    return (
+      <Blank>
+        <div role="status">
+          <h2>{labels.graph.reading}</h2>
+        </div>
+        <Waiting />
+      </Blank>
+    );
+  }
   return (
-    <div class="notice error" role="alert">
-      <p>{errorText(props.error)}</p>
-      <button type="button" onClick={props.onRetry}>
-        {labels.common.retry}
-      </button>
+    <Notice level="error" onRetry={props.onRetry}>
+      {errorText(props.error)}
+    </Notice>
+  );
+}
+
+/** L'écran du graphe sans graphe : les titres de ses colonnes, et ce qu'il y a à savoir. */
+function Blank({ children }: { children: ComponentChildren }) {
+  return (
+    <div class="blank">
+      <div class="columns" aria-hidden="true">
+        {COLUMNS.map(([kind]) => (
+          <span key={kind}>
+            <Icon name={kind!} />
+            {labels.kinds[kind!]}
+          </span>
+        ))}
+      </div>
+      <section class="framed message">{children}</section>
     </div>
   );
 }
 
 /** Reste en place d'une actualisation à l'autre : l'élément choisi est gardé. */
-function Graph({ access, options, onOptions, onEdit, onExport }: Props & { access: Access }) {
+function Graph({ access, url, options, onOptions, onEdit, onExport }: Props & { access: Access }) {
   const { directory, survey, scope, targets, engine } = access;
   const cy = useRef<cytoscape.Core | null>(null);
   const { grouping, byUnit, entities, linked, airy, spacing } = options;
@@ -94,6 +132,8 @@ function Graph({ access, options, onOptions, onEdit, onExport }: Props & { acces
   const [target, setTarget] = useState<{ id: string } | null>(null);
   const [drawLarge, setDrawLarge] = useState(false);
   const [width, setWidth] = useState(PANEL_WIDTH);
+  const [search, setSearch] = useState('');
+  const optionsButton = useRef<HTMLButtonElement>(null);
 
   const { grouped, unlinked } = useMemo(() => {
     const single = buildGraph(engine, scope, targets, { groupIdenticalUsers: false });
@@ -132,39 +172,51 @@ function Graph({ access, options, onOptions, onEdit, onExport }: Props & { acces
     setTarget({ id });
   };
 
+  const find = useMemo(() => {
+    const entries = namedEntries(graph.nodes, (n) => n.label, kindName);
+    return (text: string) => searchNamed(entries, text);
+  }, [graph]);
+
   const lost = selected && !node && (
-    <div class="notice" role="status">
-      <p>{(stillExists(directory, selected) ? labels.graph.noLongerShown : labels.graph.gone)(selected.label)}</p>
-      <button type="button" class="quiet" onClick={() => select(null)}>
-        {labels.common.close}
-      </button>
-    </div>
+    <Notice level="information" onClose={() => select(null)}>
+      {(stillExists(directory, selected) ? labels.graph.noLongerShown : labels.graph.gone)(selected.label)}
+    </Notice>
+  );
+  const teamsHidden = survey.options.hideTeams && (
+    <Notice level="warning" boxed still>
+      {labels.graph.teamsHidden}
+    </Notice>
   );
   if (graph.edges.length === 0) {
     return (
       <>
         {lost}
-        <div class="placeholder">
-          <p>{graph.usersInScope === 0 ? labels.graph.noUser : labels.graph.noAccess(graph.usersInScope)}</p>
-          {graph.usersInScope > 0 && survey.options.hideTeams && <p>{labels.graph.teamsHidden}</p>}
-          <button type="button" onClick={onEdit}>
-            {labels.graph.editFilters}
-          </button>
-        </div>
+        <Blank>
+          <h2>{graph.usersInScope === 0 ? labels.graph.noUser : labels.graph.noAccess(graph.usersInScope)}</h2>
+          {graph.usersInScope > 0 && teamsHidden}
+          <div class="actions">
+            <button type="button" class="primary" onClick={onEdit}>
+              {labels.graph.editFilters}
+            </button>
+          </div>
+        </Blank>
       </>
     );
   }
   if ((graph.nodes.length > LARGE_GRAPH.nodes || graph.edges.length > LARGE_GRAPH.edges) && !drawLarge) {
     return (
-      <div class="placeholder">
-        <p>{labels.graph.large(graph.nodes.length, targets.entities.length, graph.edges.length)}</p>
-        <button type="button" class="primary" onClick={onEdit}>
-          {labels.graph.reduce}
-        </button>
-        <button type="button" onClick={() => setDrawLarge(true)}>
-          {labels.graph.drawAnyway}
-        </button>
-      </div>
+      <Blank>
+        <h2>{labels.graph.large(graph.nodes.length, targets.entities.length, graph.edges.length)}</h2>
+        <p>{labels.graph.largeNote}</p>
+        <div class="actions">
+          <button type="button" class="primary" onClick={onEdit}>
+            {labels.graph.reduce}
+          </button>
+          <button type="button" onClick={() => setDrawLarge(true)}>
+            {labels.graph.drawAnyway}
+          </button>
+        </div>
+      </Blank>
     );
   }
 
@@ -180,7 +232,7 @@ function Graph({ access, options, onOptions, onEdit, onExport }: Props & { acces
     group: arrangement.group,
     edge: (edge) => {
       if (edge.kind === 'link') return { label: '', color: MARKS.link.color, width: MARKS.link.width };
-      if (edge.kind !== 'privilege') return { label: '', color: '#8a8a8a', width: 1 };
+      if (edge.kind !== 'privilege') return { label: '', ...PLAIN_EDGE };
       const depth = edgeDepth(edge, shownVerbs);
       return { label: edgeText(edge, shownVerbs), color: DEPTH_COLORS[depth], width: DEPTH_WIDTHS[depth] };
     },
@@ -192,110 +244,140 @@ function Graph({ access, options, onOptions, onEdit, onExport }: Props & { acces
     edges: graph.edges.filter((e) => e.kind !== 'privilege' || edgeDepth(e, shownVerbs) !== Depth.None),
   });
 
-  const findable = graph.nodes.map((n) => ({ id: n.id, text: `${n.label} · ${labels.kinds[n.kind]}` }));
+  /** Décrit l'enquête, pas le graphe affiché : ses options n'y sont pas. */
+  const powerBiProject = () => {
+    const files = writePowerBi({
+      name: survey.name,
+      url,
+      scope,
+      targets,
+      engine,
+      style: POWER_BI_STYLE,
+    });
+    return new Blob([zip(files, new Date())], { type: 'application/zip' });
+  };
+
+  const closeOptions = () => {
+    // Avant de fermer : l'élément masqué perdrait le focus, et le clavier repartirait du début de la page.
+    optionsButton.current!.focus();
+    onOptions({ open: false });
+  };
   return (
-    <div class="graph-page">
-      <div class="toolbar">
-        <button
-          type="button"
-          title={labels.graph.options}
-          aria-label={labels.graph.options}
-          aria-expanded={options.open}
-          aria-controls="graph-options"
-          onClick={() => onOptions({ open: !options.open })}
-        >
-          ☰
-        </button>
-        <input
-          type="search"
-          list="graph-nodes"
-          placeholder={labels.graph.find}
-          aria-label={labels.graph.find}
-          onInput={(e) => {
-            const found = findable.find((o) => o.text === e.currentTarget.value);
-            if (found) open(found.id);
-          }}
-        />
-        <datalist id="graph-nodes">
-          {findable.map((o) => (
-            <option key={o.id} value={o.text} />
-          ))}
-        </datalist>
-        <ul class="legend" aria-label={labels.graph.legend}>
-          {DEPTHS.map((d, i) => (
-            <li key={d}>
-              <i style={{ background: DEPTH_COLORS[d], height: `${1.5 + i * 1.2}px` }} />
-              {labels.depths[d]}
-            </li>
-          ))}
-          {marks.map((mark) => (
-            <li key={mark}>
-              <i class={mark} />
-              {labels.marks[mark]}
-            </li>
-          ))}
-        </ul>
-      </div>
+    <>
       {lost}
-      <div class="graph-body">
-        <GraphOptionsPanel
-          id="graph-options"
-          options={{ ...options, verbs }}
-          onChange={onOptions}
-          verbs={survey.options.verbs}
-          grouped={grouped}
-          hasSiteMap={hasSiteMap}
-        >
-          <ExportMenu
-            onImage={() => onExport('png', () => graphImage(cy.current!, title, marks))}
-            onText={(format) => onExport(format.extension, () => format.write(shownGraph(), style))}
-          />
-        </GraphOptionsPanel>
-        <div class="graph-main" style={{ '--panel-width': panelWidth(width) }}>
-          <GraphCanvas
-            cy={cy}
-            graph={graph}
-            directory={directory}
-            arrangement={arrangement}
-            layout={layout}
-            verbs={shownVerbs}
-            highlight={highlight}
-            target={target}
-            panelWidth={width}
-            onSelect={select}
-          />
-          {node && (
-            <>
-              <PanelResizer controls="details" width={width} beside={options.open} onResize={setWidth} />
-              <DetailsPanel
-                id="details"
-                engine={engine}
-                scope={scope}
-                graph={graph}
-                targets={targets}
-                node={node}
-                question={question}
-                onAsk={setAsked}
-                onOpen={open}
-                onClose={() => select(null)}
+      <div class="graph-page" style={{ '--panel-width': panelWidth(width) }}>
+        <div class="graph">
+          <div class="toolbar">
+            <Combobox
+              label={labels.graph.find}
+              icon="search"
+              find={find}
+              textOf={(n) => n.label}
+              counted
+              value={search}
+              onChange={(found) => {
+                setSearch(typeof found === 'string' ? found : '');
+                if (typeof found !== 'string') open(found.id);
+              }}
+            >
+              {(n) => (
+                <>
+                  <Icon name={n.kind} size={16} />
+                  <span>{n.label}</span> <small>{kindName(n)}</small>
+                </>
+              )}
+            </Combobox>
+            <ActionChoice verbs={survey.options.verbs} chosen={verbs} onChange={(chosen) => onOptions({ verbs: chosen })} />
+            <div class="actions apart">
+              <ExportMenu
+                onImage={() => onExport('png', () => graphImage(cy.current!, title, marks))}
+                onText={(format) => onExport(format.extension, () => format.write(shownGraph(), style))}
+                onPowerBi={supportsPowerBi(url) ? () => onExport('zip', powerBiProject) : null}
               />
-            </>
-          )}
+              <button
+                type="button"
+                ref={optionsButton}
+                title={labels.graph.options}
+                aria-expanded={options.open}
+                aria-controls="graph-options"
+                onClick={() => onOptions({ open: !options.open })}
+              >
+                <Icon name="options" />
+                <span class="shrinks">{labels.graph.options}</span>
+              </button>
+            </div>
+          </div>
+          <div class="graph-body">
+            <GraphCanvas
+              cy={cy}
+              graph={graph}
+              directory={directory}
+              arrangement={arrangement}
+              layout={layout}
+              verbs={shownVerbs}
+              highlight={highlight}
+              selected={node?.id ?? null}
+              target={target}
+              panelWidth={width}
+              onSelect={select}
+            />
+            <GraphOptionsPanel
+              id="graph-options"
+              options={options}
+              onChange={onOptions}
+              grouped={grouped}
+              hasSiteMap={hasSiteMap}
+              onClose={closeOptions}
+            />
+          </div>
+          <div class="status">
+            <ul class="legend" aria-label={labels.graph.legend}>
+              {DEPTHS.map((d) => (
+                <li key={d}>
+                  <i style={{ background: DEPTH_COLORS[d], height: `${DEPTH_WIDTHS[d]}px` }} />
+                  {labels.depths[d]}
+                </li>
+              ))}
+              {marks.map((mark) => (
+                <li key={mark}>
+                  <i class={mark} />
+                  {labels.marks[mark]}
+                </li>
+              ))}
+            </ul>
+            <p>
+              {labels.graph.usersKept(graph.usersInScope)}
+              {graph.usersWithoutAccess.length > 0 && (
+                <span title={graph.usersWithoutAccess.map((u) => u.name).join('\n')}>
+                  {labels.graph.withoutAccess(
+                    graph.usersWithoutAccess.length,
+                    graph.usersWithoutAccess.slice(0, 5).map((u) => u.name).join(', ') + (graph.usersWithoutAccess.length > 5 ? '…' : ''),
+                  )}
+                </span>
+              )}
+              .
+            </p>
+            {teamsHidden}
+          </div>
         </div>
-      </div>
-      <p class="status">
-        {labels.graph.usersKept(graph.usersInScope)}
-        {graph.usersWithoutAccess.length > 0 && (
-          <span title={graph.usersWithoutAccess.map((u) => u.name).join('\n')}>
-            {labels.graph.withoutAccess(
-              graph.usersWithoutAccess.length,
-              graph.usersWithoutAccess.slice(0, 5).map((u) => u.name).join(', ') + (graph.usersWithoutAccess.length > 5 ? '…' : ''),
-            )}
-          </span>
+        {node && (
+          <>
+            <PanelResizer controls="details" width={width} onResize={setWidth} />
+            <DetailsPanel
+              id="details"
+              engine={engine}
+              scope={scope}
+              graph={graph}
+              targets={targets}
+              node={node}
+              question={question}
+              onAsk={setAsked}
+              onOpen={open}
+              onClose={() => select(null)}
+            />
+          </>
         )}
-        . {survey.options.hideTeams && `${labels.graph.teamsHidden} `}
-        {labels.graph.sharesIgnored}
-      </p>
-    </div>
+      </div>
+    </>
   );
 }

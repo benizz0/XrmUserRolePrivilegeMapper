@@ -2,12 +2,12 @@ import type { Arrangement } from './arrangement';
 import type { AccessGraph, GraphNode, NodeKind } from './graph';
 
 export const NODE_WIDTH = 190;
-export const NODE_HEIGHT = 28;
-const ROW = NODE_HEIGHT + 10;
+export const NODE_HEIGHT = 32;
+const ROW = NODE_HEIGHT + 8;
 const SUBCOLUMN = NODE_WIDTH + 24;
-const GROUP_GAP = 46;
+const GROUP_GAP = 40;
 /** Entre deux familles d'une même colonne : laisse la place du second titre. */
-const SECTION_GAP = 100;
+const SECTION_GAP = 88;
 const SWEEPS = 6;
 
 /** Une colonne empile une ou plusieurs familles : les privilèges sans table passent sous les entités. */
@@ -40,7 +40,7 @@ export interface Point {
 export interface Layout {
   /** Dans l'ordre d'affichage : colonne par colonne, de haut en bas. Les exports le suivent. */
   positions: Map<string, Point>;
-  /** Milieu horizontal et haut de chaque famille, pour les titres. */
+  /** Bord gauche et haut de chaque famille, pour les titres. */
   headers: { kind: NodeKind; x: number; y: number }[];
 }
 
@@ -117,11 +117,11 @@ export function layoutColumns(
     const spare = (shownHeight - height) / rowCount;
     const pitch = ROW + spare;
     let top = -shownHeight / 2;
-    sections.forEach(({ kind, blocks, width, rows }, s) => {
+    sections.forEach(({ kind, blocks, rows }, s) => {
       // Les titres du haut s'alignent d'une colonne à l'autre. Le suivant reste près de sa famille : à mi-chemin, il
       // semblerait aussi bien appartenir à celle du dessus.
       const headerTop = s === 0 ? top : top + spare / 2;
-      headers.push({ kind, x: left + ((width - 1) * SUBCOLUMN) / 2, y: headerTop - 56 });
+      headers.push({ kind, x: left - NODE_WIDTH / 2, y: headerTop - 56 });
       blocks.forEach((block, b) => {
         block.forEach((node, i) => {
           positions.set(node.id, {

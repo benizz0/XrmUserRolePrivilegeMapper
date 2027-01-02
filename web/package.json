@@ -7,13 +7,15 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "check:powerbi": "node ../scripts/check-power-bi.mjs"
   },
   "dependencies": {
     "cytoscape": "^3.35.1",
     "preact": "^11.3.0"
   },
   "devDependencies": {
+    "@microsoft/powerbi-report-authoring-cli": "0.5.0",
     "jsdom": "^31.3.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",

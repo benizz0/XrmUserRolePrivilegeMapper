@@ -19,6 +19,7 @@ function Invoke-Step([string]$Name, [scriptblock]$Action) {
 Invoke-Step 'Compilation du plugin' { dotnet build (Join-Path $root 'UserRolePrivilegeMapper.slnx') -c Release --nologo -v quiet }
 Invoke-Step "Types de l'interface" { npm --prefix $web run typecheck }
 Invoke-Step "Tests de l'interface" { npm --prefix $web test }
+Invoke-Step 'Rapport Power BI (validateur de Microsoft)' { npm --prefix $web run check:powerbi }
 Invoke-Step 'Tests du plugin' {
     dotnet test (Join-Path $root 'UserRolePrivilegeMapper.Tests') -c Release --no-build --nologo
 }

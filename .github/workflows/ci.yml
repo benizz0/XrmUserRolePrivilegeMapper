@@ -34,6 +34,8 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
       - run: npm test
+      - name: Soumettre le rapport Power BI au validateur de Microsoft
+        run: npm run check:powerbi
 
   plugin:
     name: Plugin et solution (compilation et tests)

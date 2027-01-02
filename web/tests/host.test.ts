@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { detectHost } from '../src/gateway/detectHost';
+import { BrowserSurveyStore } from '../src/storage/browserStorage';
 
 const xrm = { getClientUrl: () => 'https://demo.example/org', getVersion: () => '9.2.0.0', userSettings: { languageId: 1036 } };
 
@@ -9,7 +10,7 @@ it('ressource web ouverte seule : contexte donné par ClientGlobalContext', asyn
   vi.stubGlobal('GetGlobalContext', () => xrm);
   const host = await detectHost();
   expect(host.kind).toBe('solution');
-  expect(host.surveys.location).toBe('Stockage de ce navigateur');
+  expect(host.surveys).toBeInstanceOf(BrowserSurveyStore);
   expect(host.language.initial).toBe(1036);
 });
 

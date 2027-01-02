@@ -82,8 +82,6 @@ export interface SurveySummary {
 }
 
 export interface SurveyStore {
-  /** Où les enquêtes sont conservées, pour l'afficher à l'utilisateur. */
-  readonly location: string;
   list(): Promise<SurveySummary[]>;
   load(id: Guid): Promise<string>;
   save(id: Guid, json: string): Promise<void>;

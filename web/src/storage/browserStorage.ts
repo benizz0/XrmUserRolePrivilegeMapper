@@ -12,10 +12,6 @@ export class BrowserSurveyStore implements SurveyStore {
     this.prefix = `urpm:${organizationUrl.toLowerCase()}:`;
   }
 
-  get location() {
-    return labels.surveys.inBrowser;
-  }
-
   list(): Promise<SurveySummary[]> {
     const summaries: SurveySummary[] = [];
     for (let i = 0; i < this.storage.length; i++) {

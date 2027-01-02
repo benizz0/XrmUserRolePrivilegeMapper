@@ -48,6 +48,9 @@ export interface Team {
   type: number;
 }
 
+/** Valeur de `role.isinherited` pour laquelle les membres d'une équipe reçoivent aussi le niveau Utilisateur en propre. */
+export const MEMBER_INHERITS = 1;
+
 export interface Role {
   id: Guid;
   name: string;

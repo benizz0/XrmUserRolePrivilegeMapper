@@ -5,7 +5,7 @@ import { leftOutAsApplication, SurveyScope, type AccessGraph, type GraphNode, ty
 import { DEFAULT_SPACING, layoutColumns, NODE_HEIGHT, NODE_WIDTH, SPACING_LIMITS } from '../src/core/layout';
 import { AccessMode, Depth, type Directory, type User } from '../src/core/model';
 import { privilegeLabel } from '../src/core/privilegeLabels';
-import { refEntries, refText, searchRefs } from '../src/core/refSearch';
+import { namedEntries, refEntries, refText, searchNamed, searchRefs } from '../src/core/refSearch';
 import {
   copySurvey,
   createSurvey,
@@ -64,6 +64,31 @@ describe("recherche d'un élément", () => {
 
   it('retrouve un élément par le texte affiché une fois choisi', () => {
     for (const r of refs) expect(found(refText(r))).toEqual([r.key]);
+  });
+});
+
+describe('recherche par nom et nature', () => {
+  const items = [
+    ['Contrôleur', 'Utilisateur'],
+    ['Lecture globale', 'Rôle'],
+    ['Équipe Rôdage', 'Équipe'],
+    ['Petit rôle', 'Utilisateur'],
+    ['Commercial', 'Rôle'],
+  ] as const;
+  const entries = namedEntries(items, ([name]) => name, ([, kind]) => kind);
+  const found = (search: string) => searchNamed(entries, search).map(([name]) => name);
+
+  it('un mot qui commence ainsi passe devant un nom qui le contient, puis devant la nature', () => {
+    expect(found('ro')).toEqual(['Équipe Rôdage', 'Petit rôle', 'Contrôleur', 'Lecture globale', 'Commercial']);
+  });
+
+  it('sans tenir compte des accents ni de la casse, et sans répéter un élément', () => {
+    expect(found(' ROLE ')).toEqual(['Petit rôle', 'Contrôleur', 'Lecture globale', 'Commercial']);
+  });
+
+  it('une recherche vide rend tout dans l’ordre reçu, une recherche sans résultat rien', () => {
+    expect(found(' ')).toEqual(items.map(([name]) => name));
+    expect(found('xyz')).toEqual([]);
   });
 });
 

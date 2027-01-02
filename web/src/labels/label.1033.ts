@@ -48,6 +48,8 @@ export default {
     noResult: 'No results.',
     loading: 'Loading…',
     pair: (name: string, value: string) => `${name}: ${value}`,
+    /** Nom de l'icône d'un message. */
+    levels: { error: 'Failure', warning: 'Warning', information: 'Information' },
   },
 
   actions,
@@ -162,6 +164,7 @@ export default {
     reading: 'Reading users, teams, roles and entities…',
     savedSurveys: 'Saved surveys',
     none: 'No saved survey.',
+    noneHint: 'A survey appears here as soon as it is saved.',
     noneHere: 'No saved survey for this environment.',
     elsewhere: (count: number) => `Other environments (${number(count)})`,
     copy: 'Copy to this environment',
@@ -172,8 +175,6 @@ export default {
     edit: 'Edit',
     export: 'Export',
     remove: 'Delete',
-    inBrowser: 'Storage of this browser',
-    inXrmToolBox: 'XrmToolBox Settings folder',
   },
 
   editor: {
@@ -189,9 +190,19 @@ export default {
     disabledUsers: 'Disabled users',
     applicationUsers: 'Application users',
     hideTeams: 'Do not show teams in the graph',
-    hideTeamsNote: 'Warning: roles inherited from teams are ignored in the graph.',
+    hideTeamsNote: 'Roles inherited from teams are ignored in the graph.',
     showGraph: 'Show the graph',
     except: (count: number) => `except ${number(count)}`,
+    /** À côté du nom d'un onglet où rien n'est choisi. */
+    untouched: {
+      entities: 'all',
+      privileges: 'none',
+      users: 'all',
+      teams: 'all',
+      businessUnits: 'all',
+      roles: 'all',
+      links: 'by default',
+    } satisfies Record<Dimension | 'links', string>,
     links: 'Links between entities',
     mode: (tab: string) => `Mode of the ${tab} tab`,
     modes: {
@@ -346,6 +357,11 @@ export default {
     byDependency: 'Reached by dependency',
     checkAll: 'Check all',
     uncheckAll: 'Uncheck all',
+    /** Étapes de la lecture d'une origine. */
+    steps: { done: 'Done', current: 'In progress', next: 'To come' },
+    checked: (count: number, total: number) => `${number(count)} of ${number(total)}`,
+    picked: (entities: number, roles: number) =>
+      `${number(entities)} ${plural(entities, 'entity', 'entities')}, ${number(roles)} ${plural(roles, 'role', 'roles')}`,
     chooseAnother: 'Choose another origin',
     apply: 'Add to the survey',
     moreEvidence: (count: number) => `${number(count)} more`,
@@ -379,7 +395,8 @@ export default {
     noLongerShown: (name: string) => `“${name}” still exists, but has no access left to show in this graph.`,
     editFilters: 'Edit the filters',
     large: (nodes: number, entities: number, edges: number) =>
-      `This graph has ${number(nodes)} items, including ${number(entities)} ${plural(entities, 'entity', 'entities')}, and ${number(edges)} ${plural(edges, 'line', 'lines')}. It will be slow to draw and hard to read.`,
+      `This graph has ${number(nodes)} items, including ${number(entities)} ${plural(entities, 'entity', 'entities')}, and ${number(edges)} ${plural(edges, 'line', 'lines')}.`,
+    largeNote: 'It will be slow to draw and hard to read.',
     reduce: 'Reduce the survey',
     drawAnyway: 'Draw anyway',
     find: 'Find in the graph',
@@ -395,7 +412,6 @@ export default {
     keepClose: 'Keep related entities close',
     airy: 'Spacious view',
     options: 'Graph options',
-    spacing: 'Layout',
     columnGap: 'Space between columns',
     maxRows: 'Items in height before wrapping',
     resetSpacing: 'Restore the default values',
@@ -403,7 +419,6 @@ export default {
     usersKept: (count: number) => `${number(count)} ${plural(count, 'user', 'users')} kept`,
     withoutAccess: (count: number, names: string) => `, including ${number(count)} without any access shown: ${names}`,
     teamsHidden: 'Teams hidden: roles inherited from teams are ignored in the graph.',
-    sharesIgnored: 'Record sharing is not taken into account.',
     description: 'Access graph. The details can be read in the panel.',
     zoomIn: 'Zoom in',
     zoomOut: 'Zoom out',
@@ -421,14 +436,102 @@ export default {
     menu: 'Export the graph',
     image: 'PNG image',
     note: 'The file contains the names shown.',
+    powerBi: 'Power BI project',
+    powerBiNote: 'Extract, then open Access.pbip. The report opens with the survey filters.',
+    powerBiOnline: 'Online environments only, with an address ending in dynamics.com.',
     /** Dans les formats sans légende, ajouté au nom d'une table de lignes. */
     withRightsFrom: (name: string, table: string) => `${name} (rights of ${table})`,
+  },
+
+  /** Projet Power BI : noms des tables et des colonnes, textes de la page. */
+  powerBi: {
+    page: 'Access map',
+    matrix: 'Who can access what',
+    /** Page ouverte depuis une case de la matrice. */
+    detail: 'Where these rights come from',
+    targets: 'Entities and privileges',
+    actions: 'Actions',
+    examined: 'Rights studied',
+    reading: 'Data read',
+    held: 'Assignments',
+    opened: 'Rights',
+    edges: 'Graph links',
+    name: 'Name',
+    login: 'Login',
+    unit: 'Business unit',
+    mode: 'Access mode',
+    kind: 'Type',
+    action: 'Action',
+    scope: 'Scope',
+    widest: 'Widest scope',
+    direct: 'Assigned directly',
+    limited: 'Restricted',
+    /** Après le nom d'un compte dont le mode d'accès retire des droits. */
+    unsure: '(?)',
+    /** Portée d'un rôle « privilèges d'équipe seulement » reçu d'une équipe, au niveau Utilisateur. */
+    teamOnly: 'Team only',
+    /** Cases de la matrice sans portée. */
+    nothing: '–',
+    unknown: '?',
+    result: (choices: string, right: string) => `${choices}: ${right}`,
+    noRight: 'no right found',
+    unknownRight: 'undetermined right',
+    /** Titre d'une page, recalculé à chaque choix. */
+    summary: (holders: string, people: string) => `Users with at least one right among these choices: ${holders} of ${people}`,
+    nobody: (people: string) => `No right found for these choices. Users in scope: ${people}.`,
+    undecided: 'Undetermined rights for these choices: this does not mean access is denied.',
+    partlyUnknown: 'Some of these rights are undetermined.',
+    context: (environment: string, readOn: string) => `Environment: ${environment}. Last read: ${readOn}.`,
+    /** Éléments présélectionnés que l'environnement n'a plus sous ce nom. */
+    lost: (names: string) => `Survey choices not found here (deleted, renamed, disabled or left out by the survey options): ${names}.`,
+    /** À la place du graphe, dans son titre. */
+    tooLarge: (people: string, links: string) =>
+      `Graph too large to read: ${people} users, ${links} links. Choose fewer users, roles or entities to draw it.`,
+    /** Au milieu d'un graphe vide. */
+    emptyGraph: 'Nothing to draw: the title says why.',
+    back: 'Back',
+    /** Vide toutes les listes de la page. */
+    clear: 'Clear all',
+    /** Page des explications, et bouton qui l'ouvre. */
+    readMe: 'Read me',
+    sections: { meaning: 'Scopes and accounts', missing: 'What this report does not show', privacy: 'Privacy' },
+    notes: {
+      graph: 'Shows which role each person holds, through which team, and what it opens.',
+      hover: 'Point at a name to highlight its paths.',
+      limit: (people: string, links: string, page: string) =>
+        `Above ${people} users or ${links} links, the graph waits for a narrower choice. The “${page}” page has no such limit.`,
+      matrix: 'Widest scope given by the roles of each person, held directly or through a team, for the chosen action.',
+      cells: '–: no right found. ?: undetermined right, which does not mean access is denied.',
+      paths: 'Right-click a cell, then Drill through: the roles and teams that give this right.',
+      detail: 'Roles and teams that give the rights chosen on the previous page, with the same filters.',
+      teamOnly: 'Team only: the User level covers records owned by the team, not those of the person.',
+      missing: 'Not included: hierarchy security, matrix ownership, record sharing, and which path is really useful. Use the tool for that.',
+      unsure: '(?): restricted access mode. This account has fewer rights than shown.',
+      filters: 'The lists open with the survey filters, as they were at export. For a chosen team, its members at that time are checked. “Clear all” removes these filters too.',
+      readers: 'Anyone who opens this report sees everything the refresh account can read.',
+    },
+    /** Lus par un lecteur d'écran, qui annonce déjà le titre. 250 caractères au plus. */
+    alt: {
+      graph: (page: string) =>
+        `Graph in columns: users, teams, roles, entities and privileges. A line goes from each person to what they receive. The “${page}” page gives the same rights as a table.`,
+      matrix: 'Table: one row per person, one column per entity or privilege, and the widest scope for the chosen action.',
+      filter: (title: string) => `List that filters the page: ${title}.`,
+      clear: 'Empties the lists, including the survey filters. A list that must keep a choice keeps it.',
+      readMe: 'Opens the explanations of the report.',
+      back: 'Goes back to the last page seen.',
+      toMatrix: (page: string) => `Goes back to the “${page}” page.`,
+    },
+    /** Actions dont la règle demande plusieurs droits ou n'est pas vérifiée : ni accès, ni refus. */
+    undetermined: (actions: string, targets: string) => `Undetermined, so not drawn: ${actions} on ${targets}. This does not mean access is denied.`,
   },
 
   details: {
     width: 'Width of the details panel',
     none: 'none',
-    businessUnit: 'Business unit',
+    /** Nature d'un élément, suivie de sa division. */
+    kindIn: (kind: string, unit: string) => `${kind}, ${unit} business unit`,
+    /** Nature d'un groupe de personnes. */
+    sameAccess: 'Users with identical access',
     account: 'Account',
     members: 'Members',
     accessMode: 'Access mode',
@@ -466,10 +569,10 @@ export default {
     byHierarchy: 'Through the hierarchy, also the records of these reports and of their teams:',
     level: (level: number, names: string) => `Level ${number(level)}: ${names}`,
     back: 'Back to all access',
-    byTeam: (team: string) => `Team ${team}, `,
-    direct: 'Direct assignment, ',
+    byTeam: (team: string) => `Team ${team}`,
+    direct: 'Direct assignment',
     /** Ce qui entoure le nom du rôle, écrit en gras. */
-    grantedRole: (unit: string | null): [before: string, after: string] => ['role ', ` (business unit: ${unit ?? 'unknown'})`],
+    grantedRole: (unit: string | null): [before: string, after: string] => ['Role ', ` (business unit: ${unit ?? 'unknown'})`],
     wholeOrganization: 'Applies to the whole organization.',
     opens: (scopes: readonly string[]) => `Opens ${scopes.join(' and ')}.`,
     covered: 'Already covered by a wider path.',
@@ -483,12 +586,14 @@ export default {
     uncertain: 'Requires several rights, or rule not verified',
     uncertainNote: '“?”: requires several rights, or rule not verified, for a line table.',
     chooseCell: 'Choose a cell to see where the access comes from.',
-    noRow: 'None.',
-    entityAccess: 'Access to entities',
+    entities: (count: number) => plural(count, '1 entity', `${number(count)} entities`),
+    noEntity: 'Entities: none.',
+    noPrivilege: 'Miscellaneous privileges: none.',
+    nobody: 'Nobody in this graph.',
     whoHolds: 'Who holds it',
     whoAccesses: 'Who has access',
-    privilege: 'Privilege',
-    rolePrivileges: 'Privileges on the entities of the survey',
+    /** Nom du triangle affiché à côté d'une personne en mode d'accès Administratif. */
+    narrower: 'Access probably narrower than shown',
     administrative: (names: string) => `Administrative access mode, access probably narrower than shown: ${names}.`,
   },
 

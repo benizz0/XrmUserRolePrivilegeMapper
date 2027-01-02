@@ -19,7 +19,7 @@ vi.mock('../src/ui/GraphCanvas', () => ({
 
 let root: HTMLElement;
 let host: Host;
-const exported: { name: string; content: string }[] = [];
+const exported: { name: string; content: string; raw: string | Blob }[] = [];
 const importJson = vi.fn<() => Promise<string | null>>();
 
 beforeEach(() => {
@@ -31,7 +31,7 @@ beforeEach(() => {
     gateway: createDemoGateway(),
     surveys: new BrowserSurveyStore('demo'),
     files: {
-      exportFile: async (name, content) => Boolean(exported.push({ name, content: String(content) })),
+      exportFile: async (name, content) => Boolean(exported.push({ name, content: String(content), raw: content })),
       importJson,
     },
     language: new BrowserLanguage(1036),
@@ -44,7 +44,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const buttons = () => [...root.querySelectorAll('button')];
+const buttons = () => [...root.querySelectorAll('button')].filter((b) => !b.closest('[hidden]'));
 const named = (name: string) =>
   buttons().find((b) =>
     (b.getAttribute('aria-label') || b.title || b.textContent!).replace(/\s+/g, ' ').trim().startsWith(name),
@@ -68,6 +68,29 @@ const field = (label: string) =>
   });
 const check = async (label: string) => (await field(label)).click();
 const sees = (text: string) => vi.waitFor(() => expect(root.textContent).toContain(text));
+/** Cherche un élément du graphe par son nom, et ouvre sa fiche. */
+async function find(name: string) {
+  const input = await vi.waitFor(() => {
+    const found = root.querySelector<HTMLInputElement>('.toolbar [role=combobox]');
+    if (!found) throw new Error(`Recherche absente : ${root.textContent}`);
+    return found;
+  });
+  input.value = name;
+  input.dispatchEvent(new InputEvent('input', { bubbles: true }));
+  const option = await vi.waitFor(() => {
+    const options = [...root.querySelectorAll<HTMLElement>('.toolbar [role=option]')];
+    const found = options.find((o) => o.querySelector('span')!.textContent === name);
+    if (!found) throw new Error(`« ${name} » absent : ${options.map((o) => o.textContent).join(', ')}`);
+    return found;
+  });
+  option.click();
+}
+/** Attend un chemin d'accès qui passe par cette attribution et ce rôle. */
+const comesBy = (by: string, role: string) =>
+  vi.waitFor(() => {
+    const routes = [...root.querySelectorAll('.route')].map((r) => [...r.children].slice(0, 2).map((step) => step.textContent));
+    expect(routes).toContainEqual([by, expect.stringContaining(role)]);
+  });
 const start = (gateway: Partial<DataverseGateway> = {}) => {
   host.gateway = { ...host.gateway, ...gateway };
   render(<App host={host} />, root);
@@ -1101,23 +1124,18 @@ describe('graphe', () => {
     s.filters.entities.refs = [{ id: 'account', key: 'account', label: 'Compte' }];
     s.filters.privileges.refs = [{ id: '?', key: 'prvExportToExcel', label: 'Exporter vers Excel' }];
   };
-  const find = async (text: string) => {
-    const input = await vi.waitFor(() => root.querySelector<HTMLInputElement>('.toolbar input[type=search]')!);
-    input.value = text;
-    input.dispatchEvent(new InputEvent('input', { bubbles: true }));
-  };
 
   it("explique d'où vient un privilège divers", async () => {
     await store(choose);
     start();
     await click('Enquête test');
     await sees('utilisateurs retenus');
-    await find('Exporter vers Excel · Privilèges divers');
+    await find('Exporter vers Excel');
     await sees('Qui le détient');
     expect(root.querySelector('.details')!.textContent).toContain('prvExportToExcel');
     await click('Claire Dumas, Détenu');
-    await sees('Équipe Direction, rôle Lecture globale');
-    await sees('Attribution directe, rôle Responsable des ventes');
+    await comesBy('Équipe Direction', 'Rôle Lecture globale');
+    await comesBy('Attribution directe', 'Rôle Responsable des ventes');
   });
 
   it('masquer les équipes s’enregistre, et le graphe comme la fiche disent ce qui manque', async () => {
@@ -1126,9 +1144,12 @@ describe('graphe', () => {
     await click('Modifier');
     const option = await field('Ne pas afficher les équipes');
     expect(option.checked).toBe(false);
-    const note = document.getElementById(option.getAttribute('aria-describedby')!)!;
-    expect(note.textContent).toBe('Attention : les rôles hérités des équipes sont ignorés dans le graphe.');
+    expect(option.getAttribute('aria-describedby')).toBeNull();
     option.click();
+    await vi.waitFor(() => {
+      const note = document.getElementById(option.getAttribute('aria-describedby') ?? '');
+      expect(note?.textContent).toBe('Les rôles hérités des équipes sont ignorés dans le graphe.');
+    });
     await click('Enregistrer');
     await vi.waitFor(async () => expect(parseSurvey(await host.surveys.load(id)).options.hideTeams).toBe(true));
 
@@ -1136,11 +1157,11 @@ describe('graphe', () => {
     await sees('utilisateurs retenus');
     expect(drawn.layout!.headers.map((h) => h.kind)).toEqual(['user', 'role', 'entity', 'privilege']);
     expect(root.querySelector('.status')!.textContent).toContain('Équipes masquées');
-    await find('Exporter vers Excel · Privilèges divers');
+    await find('Exporter vers Excel');
     await click('Claire Dumas, Détenu');
-    await sees('Équipe Direction, rôle Lecture globale');
+    await comesBy('Équipe Direction', 'Rôle Lecture globale');
     await sees('Un de ces chemins est masqué dans le graphe');
-    await find('Claire Dumas · Utilisateurs');
+    await find('Claire Dumas');
     await sees('masquées dans le graphe');
   });
 
@@ -1163,7 +1184,7 @@ describe('graphe', () => {
     await click('Enquête test');
     await sees('Droits de la table principale');
     await sees('Entités liées');
-    await find('Ligne de devis · Entités');
+    await find('Ligne de devis');
     await sees('Viennent de Devis : lire une ligne y demande « Lire », écrire « Écrire »');
     await sees('créer « Créer » + « Ajouter à ».');
     expect(root.querySelector('.details td.none')!.textContent).toBe('?');
@@ -1187,10 +1208,38 @@ describe('graphe', () => {
     start();
     await click('Enquête test');
     await sees('Regrouper les accès identiques');
-    await find('Support France · Équipes');
-    await sees('Accès aux entités');
+    await find('Support France');
     const cells = () => [...root.querySelectorAll('.details tr')].find((r) => r.textContent!.includes('Ligne de devis'))?.querySelectorAll('td');
     await vi.waitFor(() => expect([...(cells() ?? [])].map((c) => c.textContent)).toEqual(['?', '–']));
+  });
+
+  it('le projet Power BI part en zip, sans rien relire', async () => {
+    await store(choose);
+    const fetchAll = vi.fn(host.gateway.fetchAll);
+    const context = await host.gateway.getContext();
+    start({ fetchAll, getContext: async () => ({ ...context, url: 'https://demo.crm.dynamics.com' }) });
+    await click('Enquête test');
+    await sees('Décompresser');
+    const reads = fetchAll.mock.calls.length;
+    await click('Projet Power BI');
+    await vi.waitFor(() => expect(exported).toHaveLength(1));
+    expect(exported[0]!.name).toBe('Enquête test.zip');
+    // Sans compression, les textes se lisent dans l'archive.
+    const archive = new TextDecoder().decode(await (exported[0]!.raw as Blob).arrayBuffer());
+    expect(archive.startsWith('PK')).toBe(true);
+    expect(archive).toContain('Access.pbip');
+    expect(archive).toContain('expression Environment = "demo.crm.dynamics.com"');
+    expect(archive).toContain('Enquête test');
+    expect(fetchAll).toHaveBeenCalledTimes(reads);
+  });
+
+  it("le projet Power BI est grisé hors de Dataverse en ligne, avec la raison", async () => {
+    await store(choose);
+    start();
+    await click('Enquête test');
+    await sees('Seulement pour un environnement en ligne');
+    expect(named('Projet Power BI')!.disabled).toBe(true);
+    expect(named('Image PNG')!.disabled).toBe(false);
   });
 
   it('la vue aérée, décochée au départ, ne change que les positions', async () => {
@@ -1227,24 +1276,60 @@ describe('graphe', () => {
     slider.dispatchEvent(new InputEvent('input', { bubbles: true }));
   };
 
-  it('la barre garde la recherche, le bouton du panneau et la légende ; le panneau, fermé au départ, a le reste', async () => {
+  it('la barre garde la recherche, les actions et l’export ; le panneau, fermé au départ, a le reste', async () => {
     await store(choose);
     start();
     await click('Enquête test');
     await sees('utilisateurs retenus');
-    expect([...root.querySelector('.toolbar')!.children].map((e) => e.tagName)).toEqual(['BUTTON', 'INPUT', 'DATALIST', 'UL']);
+    const toolbar = root.querySelector('.toolbar')!;
+    expect(toolbar.querySelector('[role=combobox]')).not.toBeNull();
+    for (const text of ['Toutes', 'Lire', 'Exporter le graphe']) expect(toolbar.textContent).toContain(text);
     const button = named('Options du graphe')!;
     const state = () => [button.getAttribute('aria-expanded'), panel().hidden];
     expect(state()).toEqual(['false', true]);
     expect(button.getAttribute('aria-controls')).toBe(panel().id);
-    for (const text of ['Action', 'Par division', 'Regrouper les accès', 'Entités', 'Garder proches', 'Vue aérée', 'Exporter le graphe']) {
+    for (const text of ['Par division', 'Regrouper les accès', 'Entités', 'Garder proches', 'Vue aérée']) {
       expect(panel().textContent).toContain(text);
     }
-    expect(panel().lastElementChild!.textContent).toContain('Exporter le graphe');
     await click('Options du graphe');
     await vi.waitFor(() => expect(state()).toEqual(['true', false]));
     await click('Options du graphe');
     await vi.waitFor(() => expect(state()).toEqual(['false', true]));
+
+    // Fermé depuis le panneau, le focus revient au bouton qui l'a ouvert.
+    for (const close of [
+      () => panel().querySelector('button')!.click(),
+      () => panel().querySelector('input')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
+    ]) {
+      await click('Options du graphe');
+      await vi.waitFor(() => expect(state()).toEqual(['true', false]));
+      panel().querySelector('input')!.focus();
+      close();
+      await vi.waitFor(() => expect(state()).toEqual(['false', true]));
+      expect(document.activeElement).toBe(button);
+    }
+  });
+
+  it('la recherche propose tous les éléments, avec leur nature, et ouvre la fiche', async () => {
+    await store(choose);
+    start();
+    await click('Enquête test');
+    await sees('utilisateurs retenus');
+    const input = root.querySelector<HTMLInputElement>('.toolbar [role=combobox]')!;
+    const offered = () => [...root.querySelectorAll('.toolbar [role=option]')].map((o) => o.textContent!.trim());
+    input.click();
+    await vi.waitFor(() => expect(offered()).toContain('Claire Dumas Utilisateur'));
+    expect(offered()).toContain('Exporter vers Excel Privilège divers');
+    input.value = 'role';
+    input.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    await vi.waitFor(() => expect(offered()).toContain('Lecture globale Rôle'));
+    expect(offered().every((o) => o.endsWith('Rôle'))).toBe(true);
+    input.value = 'personne de ce nom';
+    input.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    await sees('Aucun résultat.');
+    await find('Claire Dumas');
+    await vi.waitFor(() => expect(root.querySelector('.details h2')!.textContent).toBe('Claire Dumas'));
+    expect(input.value).toBe('');
   });
 
   it('les curseurs règlent la disposition, montrent leur valeur et se rétablissent', async () => {
@@ -1273,6 +1358,7 @@ describe('graphe', () => {
     await vi.waitFor(() => expect(columns('user').length).toBeGreaterThan(users.length));
     expect(await values()).toEqual(['200', '5']);
 
+    await click('Options du graphe');
     await click('Rétablir');
     await vi.waitFor(() => expect(drawn.layout).toEqual(usual));
     expect(await values()).toEqual(['130', '24']);
@@ -1290,8 +1376,9 @@ describe('graphe', () => {
     await click('Options du graphe');
     await slide('Espace entre', 200);
     await check('Vue aérée');
-    await check('Créer');
-    await vi.waitFor(() => expect(panel().querySelector('summary')!.textContent).toBe('Action : Créer'));
+    await click('Créer');
+    const pressed = () => [...root.querySelectorAll('.toolbar [aria-pressed=true]')].map((b) => b.textContent);
+    await vi.waitFor(() => expect(pressed()).toEqual(['Créer']));
 
     await click('Filtres');
     // Une action que l'enquête n'étudie plus ne peut pas rester choisie : le graphe n'aurait plus aucun trait.
@@ -1300,7 +1387,7 @@ describe('graphe', () => {
     expect((await field('Espace entre')).value).toBe('200');
     expect((await field('Vue aérée')).checked).toBe(true);
     expect(panel().hidden).toBe(false);
-    expect(panel().querySelector('summary')!.textContent).toBe('Action : Toutes');
+    expect(pressed()).toEqual(['Toutes']);
 
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     await click('Enquêtes');
@@ -1308,24 +1395,6 @@ describe('graphe', () => {
     expect((await field('Espace entre')).value).toBe('130');
     expect((await field('Vue aérée')).checked).toBe(false);
     expect(panel().hidden).toBe(true);
-  });
-
-  it('ouvrir les options réduit la place de la fiche, les fermer la lui rend', async () => {
-    const room = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(1000);
-    await store(choose);
-    start();
-    await click('Enquête test');
-    await sees('utilisateurs retenus');
-    await find('Exporter vers Excel · Privilèges divers');
-    const max = (expected: string) =>
-      vi.waitFor(() => expect(root.querySelector('[role=separator]')!.getAttribute('aria-valuemax')).toBe(expected));
-    await max('680');
-    room.mockReturnValue(740);
-    await click('Options du graphe');
-    await max('420');
-    room.mockReturnValue(1000);
-    await click('Options du graphe');
-    await max('680');
   });
 
   it('le panneau se règle à la souris et au clavier, dans ses limites, et garde sa largeur', async () => {
@@ -1337,20 +1406,20 @@ describe('graphe', () => {
     await click('Enquête test');
     await sees('utilisateurs retenus');
     expect(root.querySelector('[role=separator]')).toBeNull();
-    await find('Exporter vers Excel · Privilèges divers');
+    await find('Exporter vers Excel');
     const separator = await vi.waitFor(() => root.querySelector<HTMLElement>('[role=separator]')!);
     const value = (name: string) => Number(separator.getAttribute(`aria-value${name}`));
     const width = (expected: number) => vi.waitFor(() => expect(value('now')).toBe(expected));
     const key = (name: string, init: KeyboardEventInit = {}) =>
       separator.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...init }));
     const pointer = (type: string, clientX: number) => separator.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX }));
-    await vi.waitFor(() => expect([value('min'), value('now'), value('max')]).toEqual([320, 420, 680]));
+    await vi.waitFor(() => expect([value('min'), value('now'), value('max')]).toEqual([320, 400, 680]));
     expect(root.querySelector(`#${separator.getAttribute('aria-controls')}`)).toBe(root.querySelector('.details'));
 
     key('ArrowLeft');
-    await width(440);
-    key('ArrowRight');
     await width(420);
+    key('ArrowRight');
+    await width(400);
     key('End');
     await width(680);
     key('ArrowLeft');
@@ -1369,12 +1438,12 @@ describe('graphe', () => {
     pointer('pointerup', 520);
     pointer('pointermove', 100);
 
-    await find('Compte · Entités');
+    await find('Compte');
     await vi.waitFor(() => expect(root.querySelector('.details h2')!.textContent).toBe('Compte'));
     expect(value('now')).toBe(500);
     await click('Fermer');
     await vi.waitFor(() => expect(root.querySelector('.details')).toBeNull());
-    await find('Exporter vers Excel · Privilèges divers');
+    await find('Exporter vers Excel');
     const reopened = await vi.waitFor(() => root.querySelector('[role=separator]')!);
     expect(reopened.getAttribute('aria-valuenow')).toBe('500');
 
@@ -1397,16 +1466,41 @@ describe('graphe', () => {
     expect(exported[0]!.content).toMatch(/^@startuml\n[\s\S]*"Compte"[\s\S]*"Exporter vers Excel"[\s\S]*@enduml\s*$/);
   });
 
-  it('plusieurs actions se choisissent, restent visibles menu fermé, et les exports suivent', async () => {
+  it('jusqu’à quatre actions, chacune a son bouton, et plusieurs se choisissent', async () => {
     await store((s) => {
       choose(s);
       s.options.verbs = ['Create', 'Read', 'Delete'];
     });
     start();
     await click('Enquête test');
-    await click('Options du graphe');
+    await sees('utilisateurs retenus');
+    const pressed = (expected: string[]) =>
+      vi.waitFor(() =>
+        expect([...root.querySelectorAll('.toolbar [aria-pressed=true]')].map((b) => b.textContent)).toEqual(expected),
+      );
+    await pressed(['Toutes']);
+    await click('Supprimer');
+    await pressed(['Supprimer']);
+    await click('Créer');
+    await pressed(['Créer', 'Supprimer']);
+    await click('Graphviz DOT');
+    await vi.waitFor(() => expect(exported).toHaveLength(1));
+    expect(exported[0]!.content).not.toContain('Lire');
+    await click('Supprimer');
+    await pressed(['Créer']);
+    await click('Toutes');
+    await pressed(['Toutes']);
+  });
+
+  it('au-delà, un menu les propose, les montre une fois fermé, et les exports suivent', async () => {
+    await store((s) => {
+      choose(s);
+      s.options.verbs = ['Create', 'Read', 'Write', 'Delete', 'Assign'];
+    });
+    start();
+    await click('Enquête test');
     const summary = await vi.waitFor(() => {
-      const found = [...root.querySelectorAll<HTMLElement>('.graph-options summary')].find((s) => s.textContent!.startsWith('Action'));
+      const found = [...root.querySelectorAll<HTMLElement>('.toolbar summary')].find((s) => s.textContent!.startsWith('Action'));
       if (!found) throw new Error('Menu des actions absent');
       return found;
     });
@@ -1496,7 +1590,6 @@ describe('choix des langues', () => {
     start();
     await field('Langue des noms');
     expect(choices()).toBe(2);
-    expect(root.querySelector('.topbar select')).toBeNull();
     await click('Modifier');
     await sees('Actions étudiées');
     expect(choices()).toBe(0);
@@ -1508,13 +1601,12 @@ describe('choix des langues', () => {
     expect(choices()).toBe(2);
   });
 
-  it('placés avant les enquêtes enregistrées, chacun avec son explication', async () => {
+  it('rangés dans un menu, chacun avec son explication', async () => {
     await store();
     start();
     await field('Langue des noms');
     await sees('Enquête test');
-    const titles = [...root.querySelectorAll('h2')].map((h) => h.textContent);
-    expect(titles).toEqual(['Nouvelle enquête', 'Langues', 'Enquêtes enregistrées']);
+    expect(root.querySelector('.languages')!.closest('details')!.querySelector('summary')!.textContent).toBe('Langues');
     const hints = [...root.querySelectorAll('.languages select')].map(
       (s) => document.getElementById(s.getAttribute('aria-describedby')!)!.textContent,
     );
@@ -1586,17 +1678,10 @@ describe('langue', () => {
     await pick(1033);
     await click('Enquête test');
     await sees('users kept');
-    // La liste de recherche dit quand le graphe est prêt.
-    const wanted = 'Export to Excel · Miscellaneous privileges';
-    const input = await vi.waitFor(() => {
-      expect([...root.querySelectorAll<HTMLOptionElement>('datalist option')].map((o) => o.value)).toContain(wanted);
-      return root.querySelector<HTMLInputElement>('.toolbar input[type=search]')!;
-    });
-    input.value = wanted;
-    input.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    await find('Export to Excel');
     await sees('Who holds it');
     await click('Claire Dumas, Held');
-    await sees('Team Direction, role Lecture globale (business unit: ');
+    await comesBy('Team Direction', 'Role Lecture globale (business unit');
     expect(await frenchLeft()).toEqual([]);
     await click('Graphviz DOT');
     await vi.waitFor(() => expect(exported).toHaveLength(1));
@@ -1799,7 +1884,7 @@ describe('actualiser', () => {
     (table: string): Change =>
     (asked, rows) =>
       asked === table ? Promise.reject(new Error('Service indisponible')) : rows;
-  const button = () => buttons().find((b) => b.textContent === 'Actualiser')!;
+  const button = () => buttons().find((b) => b.getAttribute('aria-label') === 'Actualiser')!;
   const reading = () => button().getAttribute('aria-disabled') === 'true';
   /** Clique, puis attend la fin de la lecture. */
   const refresh = async () => {
@@ -1809,11 +1894,6 @@ describe('actualiser', () => {
     await vi.waitFor(() => expect(reading()).toBe(true));
     await vi.waitFor(() => expect(reading()).toBe(false));
     slow = false;
-  };
-  const find = async (text: string) => {
-    const input = await vi.waitFor(() => root.querySelector<HTMLInputElement>('.toolbar input[type=search]')!);
-    input.value = text;
-    input.dispatchEvent(new InputEvent('input', { bubbles: true }));
   };
   const KEPT = "Actualisation impossible, l'affichage précédent est conservé : Service indisponible";
   const onAccount = (s: Survey) => {
@@ -1937,9 +2017,9 @@ describe('actualiser', () => {
     const { state, gateway } = changing();
     await openGraph(gateway);
     await check('Vue aérée');
-    await find('Claire Dumas · Utilisateurs');
+    await find('Claire Dumas');
     await click('Compte, Lire');
-    await sees('Équipe Direction, rôle Lecture globale');
+    await comesBy('Équipe Direction', 'Rôle Lecture globale');
     const layout = drawn.layout;
     const teams = await host.gateway.fetchAll(
       '<fetch><entity name="team"><attribute name="teamid"/><attribute name="name"/></entity></fetch>',
@@ -1950,7 +2030,7 @@ describe('actualiser', () => {
     await refresh();
     await vi.waitFor(() => expect(root.querySelector('.why')!.textContent).not.toContain('Équipe Direction'));
     expect(root.querySelector('.details h2')!.textContent).toBe('Claire Dumas');
-    await sees('Attribution directe, rôle Responsable des ventes');
+    await comesBy('Attribution directe', 'Rôle Responsable des ventes');
     expect((await field('Vue aérée')).checked).toBe(true);
     expect(drawn.layout).not.toBe(layout);
     expect(gateway.getEntities).toHaveBeenCalledTimes(1);
@@ -1963,8 +2043,8 @@ describe('actualiser', () => {
   it('pendant la lecture, le graphe et la fiche restent ; un second clic ne relit rien', async () => {
     const { state, gateway } = changing();
     await openGraph(gateway);
-    await find('Claire Dumas · Utilisateurs');
-    await sees('Accès aux entités');
+    await find('Claire Dumas');
+    await sees('Choisir une case');
     let release: () => void = () => undefined;
     state.change = (table, rows) =>
       table === 'roleprivileges' ? new Promise((resolve) => (release = () => resolve(rows))) : rows;
@@ -1988,8 +2068,8 @@ describe('actualiser', () => {
     });
     const { state, gateway } = changing();
     await openGraph(gateway);
-    await find('Claire Dumas · Utilisateurs');
-    await sees('Accès aux entités');
+    await find('Claire Dumas');
+    await sees('Choisir une case');
     const layout = drawn.layout;
     const time = () => root.querySelector('.topbar [role=status]')!.textContent;
     const before = time();
@@ -2011,8 +2091,8 @@ describe('actualiser', () => {
   it('dit si l’élément choisi n’existe plus, ou s’il n’a seulement plus d’accès', async () => {
     const { state, gateway } = changing();
     await openGraph(gateway);
-    await find('Claire Dumas · Utilisateurs');
-    await sees('Accès aux entités');
+    await find('Claire Dumas');
+    await sees('Choisir une case');
     state.change = without('systemuser', 'fullname', 'Claire Dumas');
     await refresh();
     await sees("« Claire Dumas » n'existe plus dans l'environnement.");
@@ -2020,8 +2100,8 @@ describe('actualiser', () => {
     await click('Fermer');
     await vi.waitFor(() => expect(root.textContent).not.toContain("n'existe plus"));
 
-    await find('Inès Garnier · Utilisateurs');
-    await sees('Accès aux entités');
+    await find('Inès Garnier');
+    await sees('Choisir une case');
     state.change = (table, rows) => (table === 'systemuserroles' ? [] : rows);
     await refresh();
     await sees("« Inès Garnier » existe toujours, mais n'a plus d'accès à montrer");
@@ -2041,8 +2121,8 @@ describe('actualiser', () => {
     state.change = (table, rows) =>
       table === 'systemuserroles' ? [...rows, { systemuserid: idOf('Commercial Paris 3'), roleid: roleid! }] : rows;
     await openGraph(gateway);
-    await find('Commercial Paris 3 · Utilisateurs');
-    await sees('Accès aux entités');
+    await find('Commercial Paris 3');
+    await sees('Choisir une case');
     state.change = (_table, rows) => rows;
     await refresh();
     await vi.waitFor(() => expect(root.querySelector('.details h2')!.textContent).toBe('9 utilisateurs, Paris'));

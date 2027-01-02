@@ -11,6 +11,7 @@ npm --prefix web ci                 # dépendances de l'interface
 npm --prefix web run dev            # interface sur un environnement fictif
 npm --prefix web run typecheck
 npm --prefix web test
+npm --prefix web run check:powerbi    # rapport Power BI soumis au validateur de Microsoft, réseau nécessaire
 dotnet build UserRolePrivilegeMapper.slnx -c Release
 dotnet test UserRolePrivilegeMapper.Tests
 powershell -ExecutionPolicy Bypass -File scripts\Invoke-Checks.ps1    # tous les contrôles de la CI
@@ -67,6 +68,24 @@ Une interface, deux hôtes. `web/src/gateway/detectHost.ts` choisit l'hôte au d
 - Relation native : `IsCustomRelationship` à faux, sans regarder ses tables. Mesuré en ligne : faux pour presque toutes les
   relations créées avec une table personnalisée (propriétaire, créé par, activités, notes), vrai pour celles propres aux
   applications Microsoft (`msdyn_`). `IsManaged` ne les départage pas : il est vrai aussi pour une solution managée du client.
+- Projet Power BI (`core/powerBi.ts`, `core/powerBiGraph.ts`) : il décrit l'enquête, pas le graphe affiché. Aucune règle de droits
+  en M ni en DAX : `core` la calcule à l'export et le projet reçoit des tables fixes. Ce que le rapport ne montre pas, il le dit.
+  - `Scopes` donne la portée de chaque niveau, « équipe seulement » comprise. `GrantId` relie une attribution à ses droits : le
+    rôle, plus `:team` quand un rôle « privilèges d'équipe seulement » vient d'une équipe.
+  - `Examined` liste les actions étudiées de chaque cible : sans elle, « aucun droit », « indéterminé » et « action inexistante »
+    donneraient la même case vide.
+  - Power BI regroupe par nom, sans tenir compte de la casse. Tout nom affiché passe donc par `Unique` (M) ou `uniqueNames`.
+  - Filtres sur les personnes, équipes et divisions : choisis d'avance dans les listes (`core/powerBiChoices.ts`). Une liste
+    cherche par nom, donc `named` refait `Unique` étape par étape : changer l'un impose de changer l'autre. `Lost` nomme les choix
+    que l'actualisation ne trouve plus : sans lui, une personne renommée disparaîtrait sans rien dire.
+  - Power BI croise ses listes, alors qu'une équipe choisie désigne ses membres : ils sont donc choisis un à un.
+  - La page d'extraction reste à part de la première : Power BI y garde les filtres de la dernière case choisie.
+  - Au-delà de `LIMITS`, le graphe ne dessine rien : limite d'affichage, jamais une règle de droits. Le titre l'annonce, la
+    matrice l'ignore. `LinkRank` et `LinkRights` sont alors vides toutes les deux, sinon les traits restent dans le visuel.
+  - Aspect : `core/powerBiTheme.ts` pour tout le rapport, le visuel seulement pour ce que le thème n'impose pas (coins des boutons,
+    zones de texte). Graphe : mêmes formes et mêmes couleurs que `ui/GraphCanvas.tsx`, à changer ensemble.
+  - `.platform` : identifiants tirés de celui de l'enquête, pour que Fabric reconnaisse un nouvel export. Ne pas les tirer au
+    hasard. Pas encore essayé avec Fabric ; Power BI Desktop garde ces fichiers tels quels en enregistrant.
 - Une règle de droits non vérifiée s'affiche « ? », jamais comme un refus ni comme un accès.
 - **Aucun texte affiché hors de `web/src/labels`**, boîtes de dialogue de XrmToolBox comprises : la page envoie leurs
   textes. La solution et l'application Dynamics aussi : `scripts/build.mjs` y écrit la section `solution` et `app.title`
@@ -183,7 +202,7 @@ s'accompagne d'un test qui vérifie la même forme que son équivalent Web API.
 
 ## Valeurs présentes à plusieurs endroits
 
-`web/tests/repository.test.ts` vérifie les deux premières.
+`web/tests/repository.test.ts` vérifie les deux premières et les couleurs.
 
 - Hôte virtuel `urpm.xrmtoolbox.local` : `WebViewHost.cs` et `detectHost.ts`.
 - Version : `Properties/AssemblyInfo.cs`, `solution/solution.config.json`, `web/package.json`, `web/package-lock.json`. La
@@ -191,6 +210,8 @@ s'accompagne d'un test qui vérifie la même forme que son équivalent Web API.
 - Icône : `solution/icon.svg` pour l'application Dynamics, PNG de 32 et 80 px en base64 dans `AccessMapperPlugin.cs` pour
   XrmToolBox, et `UserRolePrivilegeMapper/icon.png` pour NuGet, copie du PNG de 80 px. Même dessin : changer l'un impose de
   refaire les autres. `PluginTests.cs` compare les couleurs, et les deux PNG de 80 px octet par octet.
+- Couleurs du graphe et du rapport Power BI : `PALETTE` et `WARNING` dans `ui/labels.ts`, `:root` et `.notice.warning` dans
+  `styles.css`.
 - Nature d'une table (`custom`, `processFlow`) : même liste de propriétés dans `webApiGateway.ts` et `DataverseReader.cs`.
 - Format d'enquête : le changer impose d'augmenter `SURVEY_VERSION` et de savoir relire l'ancien (`core/survey.ts`), une
   fois par version publiée de l'outil. Tant que le numéro en cours n'est dans aucune version publiée, il accueille les
@@ -211,6 +232,17 @@ s'accompagne d'un test qui vérifie la même forme que son équivalent Web API.
   Dynamics ont `IsCustomEntity` à faux : tester `IsBPFEntity` d'abord.
 - Ni Graphviz ni PlantUML ne gardent l'ordre d'écriture. Graphviz ne l'impose que par une chaîne `rank=same` hors des
   `cluster`, PlantUML que par des liens cachés sans `package`. Vérifié avec les deux moteurs ; à refaire si on y touche.
+- Power Query : une requête qui lit la source n'en cite aucune autre, sinon le pare-feu la bloque. `Table.Buffer` garde les
+  jointures en mémoire : traduites en SQL, Dataverse les refuse quand deux colonnes ne diffèrent que par la casse.
+- Projet Power BI : fichiers en UTF-8 sans BOM, schémas de Power BI Desktop 2.148 (octobre 2025). Le validateur de Microsoft
+  (`scripts/check-power-bi.mjs`) contrôle les fichiers, pas l'affichage ni les requêtes : après un changement, l'essayer dans
+  Power BI Desktop, et garder le projet généré hors du dépôt. Après la première actualisation, Power BI annonce des modifications
+  en attente ; cause inconnue.
+- Bouton « Précédent » de Power BI : il ramène à la dernière page vue, pas à celle d'où vient l'extraction. Le « Retour » de la
+  page d'extraction vise donc la matrice ; le validateur de Microsoft s'en étonne (`PBIR_DRILLTHROUGH_BACK_BUTTON_MISSING`),
+  seul avertissement que le contrôle accepte.
+- Visuel Power BI : deux champs de même `nativeQueryRef` le mettent en erreur, ce que ni les schémas ni le validateur de Microsoft ne
+  signalent. Dans une mesure lue trait par trait, pas de `FILTER(ALL(...))` : 28 secondes au lieu de 2 pour 3 000 personnes.
 - Déplacer une ligne passe par les événements de pointeur, pas par le glisser-déposer du navigateur : il dépend de
   l'hôte et ne marche pas au doigt.
 - PlantUML refuse une épaisseur de trait décimale et lit le fichier dans l'encodage du poste : accents et signes spéciaux
@@ -229,7 +261,11 @@ s'accompagne d'un test qui vérifie la même forme que son équivalent Web API.
 - `docs/graph.en.png` et `docs/graph.fr.png` montrent le même écran, chacun dans sa langue : si le graphe ou la fiche change,
   refaire les deux avec `npm run dev`.
 - Un commentaire explique une raison ou une contrainte, pas ce que fait la ligne.
-- Couleurs du graphe : `web/src/ui/labels.ts`. Une couleur n'est jamais la seule information.
+- Couleurs : `web/src/ui/styles.css` pour l'écran, `web/src/ui/labels.ts` pour le graphe, que Cytoscape dessine sans lire le
+  CSS. Une couleur n'est jamais la seule information : la nature d'un élément se lit à sa forme, une portée aussi à l'épaisseur
+  du trait, un message à son icône. `KIND_COLORS` ne sert qu'aux exports en texte, où tous les éléments ont la même forme.
+- Un message passe par `ui/Notice.tsx` : échec, avertissement (l'affichage peut tromper, ou un choix est perdu) ou information.
+  Une simple explication reste un texte gris, sans cadre d'avertissement.
 
 ## Confidentialité
 
